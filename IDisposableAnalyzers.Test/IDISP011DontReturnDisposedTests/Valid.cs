@@ -1295,4 +1295,64 @@ namespace N
 }";
         RoslynAssert.Valid(Analyzer, code);
     }
+
+    [Test]
+    public static void DisposedAfterReturnOfLocalDeclaredInWhileLoop()
+    {
+        var code = @"
+namespace N
+{
+    using System.IO;
+
+    public class C
+    {
+        public Stream? M(string fileName, int retries)
+        {
+            while (retries-- > 0)
+            {
+                var stream = File.OpenRead(fileName);
+                if (stream.CanSeek)
+                {
+                    return stream;
+                }
+
+                stream.Dispose();
+            }
+
+            return null;
+        }
+    }
+}";
+        RoslynAssert.Valid(Analyzer, code);
+    }
+
+    [Test]
+    public static void DisposedAfterReturnOfLocalDeclaredInForLoop()
+    {
+        var code = @"
+namespace N
+{
+    using System.IO;
+
+    public class C
+    {
+        public Stream? M(string fileName)
+        {
+            for (var i = 0; i < 3; i++)
+            {
+                var stream = File.OpenRead(fileName);
+                if (stream.CanSeek)
+                {
+                    return stream;
+                }
+
+                stream.Dispose();
+            }
+
+            return null;
+        }
+    }
+}";
+        RoslynAssert.Valid(Analyzer, code);
+    }
 }

@@ -17,7 +17,8 @@ internal static partial class Disposable
             foreach (var invocation in walker.Invocations)
             {
                 if (invocation.IsExecutedBefore(expression) == ExecutedBefore.No ||
-                    IsInNestedAnonymousFunction(invocation, block))
+                    IsInNestedAnonymousFunction(invocation, block) ||
+                    IsLocalRedeclaredInLoopBefore(invocation, block))
                 {
                     continue;
                 }
@@ -75,6 +76,49 @@ internal static partial class Disposable
             // A lambda inside the scope is not known to run before the expression.
             return node.FirstAncestor<AnonymousFunctionExpressionSyntax>() is { } lambda &&
                    scope.Contains(lambda);
+        }
+
+        bool IsLocalRedeclaredInLoopBefore(InvocationExpressionSyntax invocation, BlockSyntax scope)
+        {
+            // A dispose after the expression only runs before it through the back edge of a loop.
+            // When the local is declared inside the body of that loop, the back edge declares a new instance.
+            // An assignment is about the previous value of the local, which this does not apply to.
+            if (symbol is not ILocalSymbol ||
+                expression is AssignmentExpressionSyntax ||
+                invocation.SpanStart < expression.SpanStart ||
+                symbol.DeclaringSyntaxReferences.Length != 1)
+            {
+                return false;
+            }
+
+            var declaration = symbol.DeclaringSyntaxReferences[0].GetSyntax(cancellationToken);
+            foreach (var ancestor in expression.Ancestors())
+            {
+                if (ReferenceEquals(ancestor, scope))
+                {
+                    return false;
+                }
+
+                if (LoopBody(ancestor) is { } body)
+                {
+                    return body.Contains(invocation) &&
+                           body.Contains(declaration);
+                }
+            }
+
+            return false;
+
+            static StatementSyntax? LoopBody(SyntaxNode node)
+            {
+                return node switch
+                {
+                    WhileStatementSyntax { Statement: { } statement } => statement,
+                    DoStatementSyntax { Statement: { } statement } => statement,
+                    ForStatementSyntax { Statement: { } statement } => statement,
+                    CommonForEachStatementSyntax { Statement: { } statement } => statement,
+                    _ => null,
+                };
+            }
         }
 
         bool IsReassignedAfter(SyntaxNode scope, DisposeCall disposeCall)
