@@ -135,4 +135,115 @@ namespace N
 }";
         RoslynAssert.CodeFix(Analyzer, Fix, ExpectedDiagnostic, before, after);
     }
+
+    [Test]
+    public static void LocalDeclaredBeforeDisposeUsedAfter()
+    {
+        var before = @"
+namespace N
+{
+    using System.IO;
+
+    public sealed class C
+    {
+        public int M()
+        {
+            var stream = File.OpenRead(string.Empty);
+            var b = stream.ReadByte();
+            ↓stream.Dispose();
+            return b;
+        }
+    }
+}";
+
+        var after = @"
+namespace N
+{
+    using System.IO;
+
+    public sealed class C
+    {
+        public int M()
+        {
+            int b;
+            using (var stream = File.OpenRead(string.Empty))
+            {
+                b = stream.ReadByte();
+            }
+
+            return b;
+        }
+    }
+}";
+        RoslynAssert.CodeFix(Analyzer, Fix, ExpectedDiagnostic, before, after);
+    }
+
+    [Test]
+    public static void ExplicitlyTypedLocalsDeclaredBeforeDisposeOneUsedAfter()
+    {
+        var before = @"
+namespace N
+{
+    using System.IO;
+
+    public sealed class C
+    {
+        public long M()
+        {
+            var stream = File.OpenRead(string.Empty);
+            int a = stream.ReadByte(), b = stream.ReadByte();
+            long length = stream.Length + a;
+            ↓stream.Dispose();
+            return length + b;
+        }
+    }
+}";
+
+        var after = @"
+namespace N
+{
+    using System.IO;
+
+    public sealed class C
+    {
+        public long M()
+        {
+            int a, b;
+            long length;
+            using (var stream = File.OpenRead(string.Empty))
+            {
+                a = stream.ReadByte();
+                b = stream.ReadByte();
+                length = stream.Length + a;
+            }
+
+            return length + b;
+        }
+    }
+}";
+        RoslynAssert.CodeFix(Analyzer, Fix, ExpectedDiagnostic, before, after);
+    }
+
+    [Test]
+    public static void NoFixWhenAnonymousLocalDeclaredBeforeDisposeUsedAfter()
+    {
+        var code = @"
+namespace N
+{
+    using System.IO;
+
+    public sealed class C
+    {
+        public int M()
+        {
+            var stream = File.OpenRead(string.Empty);
+            var x = new { B = stream.ReadByte() };
+            ↓stream.Dispose();
+            return x.B;
+        }
+    }
+}";
+
+        RoslynAssert.NoFix(Analyzer, Fix, ExpectedDiagnostic, code);
+    }
 }

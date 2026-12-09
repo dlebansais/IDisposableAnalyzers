@@ -4,6 +4,7 @@ using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Composition;
+using System.Diagnostics.CodeAnalysis;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
@@ -121,7 +122,8 @@ internal class AddUsingFix : DocumentEditorCodeFixProvider
                     diagnostic);
             }
             else if (diagnostic.Id == Descriptors.IDISP017PreferUsing.Id &&
-                     syntaxRoot?.FindNode(diagnostic.Location.SourceSpan) is InvocationExpressionSyntax invocation)
+                     syntaxRoot?.FindNode(diagnostic.Location.SourceSpan) is InvocationExpressionSyntax invocation &&
+                     await CanReplaceWithUsingAsync(context.Document, invocation, context.CancellationToken).ConfigureAwait(false))
             {
                 context.RegisterCodeFix(
                     "Replace with using.",
@@ -186,14 +188,128 @@ internal class AddUsingFix : DocumentEditorCodeFixProvider
                          .WithLeadingTriviaFrom(statement.Expression));
     }
 
+    private static async Task<bool> CanReplaceWithUsingAsync(Document document, InvocationExpressionSyntax invocation, CancellationToken cancellationToken)
+    {
+        var semanticModel = await document.GetSemanticModelAsync(cancellationToken).ConfigureAwait(false);
+        if (semanticModel is null)
+        {
+            return false;
+        }
+
+        if (TryFindDisposedLocal(invocation, semanticModel, cancellationToken, out _, out var localDeclarationStatement, out var expressionStatement) &&
+            localDeclarationStatement.Parent is BlockSyntax block &&
+            block == expressionStatement.Parent)
+        {
+            return TryFindHoisted(block, localDeclarationStatement, expressionStatement, semanticModel, cancellationToken, out _);
+        }
+
+        return true;
+    }
+
+    private static bool TryFindDisposedLocal(InvocationExpressionSyntax invocation, SemanticModel semanticModel, CancellationToken cancellationToken, [NotNullWhen(true)] out VariableDeclarationSyntax? declaration, [NotNullWhen(true)] out LocalDeclarationStatementSyntax? localDeclarationStatement, [NotNullWhen(true)] out ExpressionStatementSyntax? expressionStatement)
+    {
+        if (DisposeCall.MatchAny(invocation, semanticModel, cancellationToken) is { } call &&
+            call.FindDisposed(semanticModel, cancellationToken) is { } disposed &&
+            semanticModel.TryGetSymbol(disposed, cancellationToken, out ILocalSymbol? local) &&
+            local.TrySingleDeclaration(cancellationToken, out declaration) &&
+            invocation.TryFirstAncestor(out expressionStatement) &&
+            declaration.Parent is LocalDeclarationStatementSyntax statement)
+        {
+            localDeclarationStatement = statement;
+            return true;
+        }
+
+        declaration = null;
+        localDeclarationStatement = null;
+        expressionStatement = null;
+        return false;
+    }
+
+    private static bool TryFindHoisted(BlockSyntax block, LocalDeclarationStatementSyntax localDeclarationStatement, ExpressionStatementSyntax expressionStatement, SemanticModel semanticModel, CancellationToken cancellationToken, out IReadOnlyList<LocalDeclarationStatementSyntax> hoisted)
+    {
+        var moved = block.Statements.SkipWhile(x => x != localDeclarationStatement).Skip(1).TakeWhile(x => x != expressionStatement).ToArray();
+        var result = new List<LocalDeclarationStatementSyntax>();
+        hoisted = result;
+        if (moved.Length == 0)
+        {
+            return true;
+        }
+
+        var movedSpan = Microsoft.CodeAnalysis.Text.TextSpan.FromBounds(moved[0].SpanStart, expressionStatement.SpanStart);
+        foreach (var after in block.Statements.SkipWhile(x => x != expressionStatement).Skip(1))
+        {
+            foreach (var identifierName in after.DescendantNodesAndSelf().OfType<IdentifierNameSyntax>())
+            {
+                if (semanticModel.GetSymbolInfo(identifierName, cancellationToken).Symbol is { } symbol &&
+                    symbol is ILocalSymbol or IMethodSymbol { MethodKind: MethodKind.LocalFunction } &&
+                    symbol.DeclaringSyntaxReferences.Any(x => movedSpan.Contains(x.Span)))
+                {
+                    if (symbol is ILocalSymbol local &&
+                        local.DeclaringSyntaxReferences.TrySingle(out var reference) &&
+                        reference.GetSyntax(cancellationToken) is VariableDeclaratorSyntax { Parent: VariableDeclarationSyntax { Parent: LocalDeclarationStatementSyntax declarationStatement } } &&
+                        CanHoist(declarationStatement, semanticModel, cancellationToken))
+                    {
+                        if (!result.Contains(declarationStatement))
+                        {
+                            result.Add(declarationStatement);
+                        }
+                    }
+                    else
+                    {
+                        return false;
+                    }
+                }
+            }
+        }
+
+        result.Sort((x, y) => x.SpanStart.CompareTo(y.SpanStart));
+        return true;
+    }
+
+    private static bool CanHoist(LocalDeclarationStatementSyntax statement, SemanticModel semanticModel, CancellationToken cancellationToken)
+    {
+        if (statement.IsConst ||
+            statement.UsingKeyword.IsKind(SyntaxKind.UsingKeyword) ||
+            statement.Declaration.Type is RefTypeSyntax ||
+            statement.Declaration.Variables.Any(x => x.Initializer?.Value is InitializerExpressionSyntax))
+        {
+            return false;
+        }
+
+        return !statement.Declaration.Type.IsVar ||
+               (statement.Declaration.Variables.TrySingle(out var declarator) &&
+                semanticModel.GetDeclaredSymbol(declarator, cancellationToken) is ILocalSymbol { Type: { } type } &&
+                IsNameable(type));
+
+        static bool IsNameable(ITypeSymbol type)
+        {
+            return type switch
+            {
+                IErrorTypeSymbol => false,
+                { IsAnonymousType: true } => false,
+                IArrayTypeSymbol arrayType => IsNameable(arrayType.ElementType),
+                IPointerTypeSymbol pointerType => IsNameable(pointerType.PointedAtType),
+                INamedTypeSymbol namedType => namedType.TypeArguments.All(x => IsNameable(x)),
+                _ => true,
+            };
+        }
+    }
+
+    private static TypeSyntax HoistedType(LocalDeclarationStatementSyntax statement, SemanticModel semanticModel, CancellationToken cancellationToken)
+    {
+        if (statement.Declaration.Type.IsVar &&
+            statement.Declaration.Variables.TrySingle(out var declarator) &&
+            semanticModel.GetDeclaredSymbol(declarator, cancellationToken) is ILocalSymbol { Type: { } type })
+        {
+            return SyntaxFactory.ParseTypeName(type.ToMinimalDisplayString(semanticModel, statement.SpanStart));
+        }
+
+        return statement.Declaration.Type.WithoutTrivia();
+    }
+
     private static void ReplaceWithUsing(DocumentEditor editor, InvocationExpressionSyntax invocation, CancellationToken cancellationToken)
     {
-        if (DisposeCall.MatchAny(invocation, editor.SemanticModel, cancellationToken) is { } call &&
-            call.FindDisposed(editor.SemanticModel, cancellationToken) is { } disposed &&
-            editor.SemanticModel.TryGetSymbol(disposed, cancellationToken, out ILocalSymbol? local) &&
-            local.TrySingleDeclaration(cancellationToken, out VariableDeclarationSyntax? declaration) &&
-            invocation.TryFirstAncestor(out ExpressionStatementSyntax? expressionStatement) &&
-            declaration.Parent is LocalDeclarationStatementSyntax localDeclarationStatement)
+        if (TryFindDisposedLocal(invocation, editor.SemanticModel, cancellationToken, out var declaration, out var localDeclarationStatement, out var expressionStatement))
         {
             if (expressionStatement.Parent is BlockSyntax { Parent: FinallyClauseSyntax { Parent: TryStatementSyntax { Block: { } tryBlock } tryStatement } } &&
                 !tryStatement.Catches.Any())
@@ -226,20 +342,49 @@ internal class AddUsingFix : DocumentEditorCodeFixProvider
                 }
             }
             else if (localDeclarationStatement.Parent is BlockSyntax block &&
-                     block == expressionStatement.Parent)
+                     block == expressionStatement.Parent &&
+                     TryFindHoisted(block, localDeclarationStatement, expressionStatement, editor.SemanticModel, cancellationToken, out var hoisted))
             {
                 var statements = new List<StatementSyntax>();
                 foreach (var statement in block.Statements.SkipWhile(x => x != localDeclarationStatement).Skip(1))
                 {
                     editor.RemoveNode(statement);
-                    if (statement != expressionStatement)
-                    {
-                        statements.Add(statement);
-                    }
-                    else
+                    if (statement == expressionStatement)
                     {
                         break;
                     }
+
+                    if (statement is LocalDeclarationStatementSyntax hoistedStatement &&
+                        hoisted.Contains(hoistedStatement))
+                    {
+                        foreach (var variable in hoistedStatement.Declaration.Variables)
+                        {
+                            if (variable.Initializer is { Value: { } value })
+                            {
+                                statements.Add(
+                                    SyntaxFactory.ExpressionStatement(
+                                        SyntaxFactory.AssignmentExpression(
+                                            SyntaxKind.SimpleAssignmentExpression,
+                                            SyntaxFactory.IdentifierName(variable.Identifier.WithoutTrivia()),
+                                            value.WithoutTrivia())));
+                            }
+                        }
+                    }
+                    else
+                    {
+                        statements.Add(statement);
+                    }
+                }
+
+                if (hoisted.Count > 0)
+                {
+                    editor.InsertBefore(
+                        localDeclarationStatement,
+                        hoisted.Select(x => SyntaxFactory.LocalDeclarationStatement(
+                                                             SyntaxFactory.VariableDeclaration(
+                                                                 HoistedType(x, editor.SemanticModel, cancellationToken),
+                                                                 SyntaxFactory.SeparatedList(x.Declaration.Variables.Select(v => SyntaxFactory.VariableDeclarator(v.Identifier.WithoutTrivia())))))
+                                                         .WithAdditionalAnnotations(Formatter.Annotation)));
                 }
 
                 editor.ReplaceNode(
