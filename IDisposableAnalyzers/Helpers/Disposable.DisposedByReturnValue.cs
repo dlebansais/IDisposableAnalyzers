@@ -67,84 +67,11 @@ internal static partial class Disposable
     {
         switch (target)
         {
-            case { Symbol: { ContainingSymbol: IMethodSymbol constructor } parameter, Source.Parent: ArgumentListSyntax { Parent: BaseObjectCreationExpressionSyntax objectCreation } }:
-                if (constructor.ContainingType == KnownSymbols.SingleAssignmentDisposable ||
-                    constructor.ContainingType == KnownSymbols.RxDisposable ||
-                    constructor.ContainingType == KnownSymbols.CompositeDisposable)
+            case { Symbol.ContainingSymbol: IMethodSymbol constructor, Source.Parent: ArgumentListSyntax { Parent: BaseObjectCreationExpressionSyntax objectCreation } argumentList }:
+                if (DisposedByConstructedInstance(target, constructor, argumentList, recursion))
                 {
                     creation = objectCreation;
                     return true;
-                }
-
-                if (Disposable.IsAssignableFrom(target.Symbol.ContainingType, recursion.SemanticModel.Compilation) ||
-                    target.Symbol.ContainingType.IsAssignableTo(KnownSymbols.IAsyncDisposable, recursion.SemanticModel.Compilation))
-                {
-                    if (constructor.TryFindParameter("leaveOpen", out var leaveOpenParameter))
-                    {
-                        if (EffectiveValue(objectCreation, leaveOpenParameter) is false)
-                        {
-                            creation = objectCreation;
-                            return true;
-                        }
-
-                        creation = null;
-                        return false;
-                    }
-
-                    if (constructor.ContainingType == KnownSymbols.BinaryReader ||
-                        constructor.ContainingType == KnownSymbols.BinaryWriter ||
-                        constructor.ContainingType == KnownSymbols.StreamReader ||
-                        constructor.ContainingType == KnownSymbols.StreamWriter ||
-                        constructor.ContainingType == KnownSymbols.CryptoStream ||
-                        constructor.ContainingType == KnownSymbols.DeflateStream ||
-                        constructor.ContainingType == KnownSymbols.Attachment ||
-                        constructor.ContainingType == KnownSymbols.GZipStream ||
-                        constructor.ContainingType == KnownSymbols.StreamMemoryBlockProvider ||
-                        constructor.ContainingType == KnownSymbols.ECDsaCng)
-                    {
-                        creation = objectCreation;
-                        return true;
-                    }
-
-                    if (constructor.TryFindParameter("disposeHandler", out var disposeHandlerParameter))
-                    {
-                        if (EffectiveValue(objectCreation, disposeHandlerParameter) is true)
-                        {
-                            creation = objectCreation;
-                            return true;
-                        }
-
-                        creation = null;
-                        return false;
-                    }
-
-                    if (parameter.Type.IsAssignableTo(KnownSymbols.HttpMessageHandler, recursion.SemanticModel.Compilation) &&
-                        constructor.ContainingType.IsAssignableTo(KnownSymbols.HttpClient, recursion.SemanticModel.Compilation))
-                    {
-                        creation = objectCreation;
-                        return true;
-                    }
-
-                    if (DisposedByReturnValue(target, recursion))
-                    {
-                        creation = objectCreation;
-                        return true;
-                    }
-
-                    static bool? EffectiveValue(BaseObjectCreationExpressionSyntax objectCreation, IParameterSymbol parameter)
-                    {
-                        if (objectCreation.TryFindArgument(parameter, out var leaveOpenArgument))
-                        {
-                            return leaveOpenArgument.Expression switch
-                            {
-                                LiteralExpressionSyntax { RawKind: (int)SyntaxKind.FalseLiteralExpression } => false,
-                                LiteralExpressionSyntax { RawKind: (int)SyntaxKind.TrueLiteralExpression } => true,
-                                _ => null,
-                            };
-                        }
-
-                        return parameter.ExplicitDefaultValue as bool?;
-                    }
                 }
 
                 break;
@@ -167,6 +94,70 @@ internal static partial class Disposable
 
         creation = null;
         return false;
+    }
+
+    // The instance that receives the argument is the created object, or the instance under construction for a constructor initializer or a primary constructor base type.
+    private static bool DisposedByConstructedInstance(Target<ArgumentSyntax, IParameterSymbol, SyntaxNode> target, IMethodSymbol constructor, ArgumentListSyntax argumentList, Recursion recursion)
+    {
+        if (constructor.ContainingType == KnownSymbols.SingleAssignmentDisposable ||
+            constructor.ContainingType == KnownSymbols.RxDisposable ||
+            constructor.ContainingType == KnownSymbols.CompositeDisposable)
+        {
+            return true;
+        }
+
+        if (!Disposable.IsAssignableFrom(target.Symbol.ContainingType, recursion.SemanticModel.Compilation) &&
+            !target.Symbol.ContainingType.IsAssignableTo(KnownSymbols.IAsyncDisposable, recursion.SemanticModel.Compilation))
+        {
+            return false;
+        }
+
+        if (constructor.TryFindParameter("leaveOpen", out var leaveOpenParameter))
+        {
+            return EffectiveValue(leaveOpenParameter) is false;
+        }
+
+        if (constructor.ContainingType == KnownSymbols.BinaryReader ||
+            constructor.ContainingType == KnownSymbols.BinaryWriter ||
+            constructor.ContainingType == KnownSymbols.StreamReader ||
+            constructor.ContainingType == KnownSymbols.StreamWriter ||
+            constructor.ContainingType == KnownSymbols.CryptoStream ||
+            constructor.ContainingType == KnownSymbols.DeflateStream ||
+            constructor.ContainingType == KnownSymbols.Attachment ||
+            constructor.ContainingType == KnownSymbols.GZipStream ||
+            constructor.ContainingType == KnownSymbols.StreamMemoryBlockProvider ||
+            constructor.ContainingType == KnownSymbols.ECDsaCng)
+        {
+            return true;
+        }
+
+        if (constructor.TryFindParameter("disposeHandler", out var disposeHandlerParameter))
+        {
+            return EffectiveValue(disposeHandlerParameter) is true;
+        }
+
+        if (target.Symbol.Type.IsAssignableTo(KnownSymbols.HttpMessageHandler, recursion.SemanticModel.Compilation) &&
+            constructor.ContainingType.IsAssignableTo(KnownSymbols.HttpClient, recursion.SemanticModel.Compilation))
+        {
+            return true;
+        }
+
+        return DisposedByReturnValue(target, recursion);
+
+        bool? EffectiveValue(IParameterSymbol parameter)
+        {
+            if (argumentList.TryFind(parameter, out var argument))
+            {
+                return argument.Expression switch
+                {
+                    LiteralExpressionSyntax { RawKind: (int)SyntaxKind.FalseLiteralExpression } => false,
+                    LiteralExpressionSyntax { RawKind: (int)SyntaxKind.TrueLiteralExpression } => true,
+                    _ => null,
+                };
+            }
+
+            return parameter.ExplicitDefaultValue as bool?;
+        }
     }
 
     private static bool DisposedByReturnValue<TSource, TSymbol, TNode>(Target<TSource, TSymbol, TNode> target, Recursion recursion)

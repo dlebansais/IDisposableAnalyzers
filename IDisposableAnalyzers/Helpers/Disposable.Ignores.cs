@@ -133,6 +133,17 @@ internal static partial class Disposable
             return IgnoresParameter(target.Symbol, target.Declaration, target.Source, parentExpression, recursion);
         }
 
+        // The instance under construction receives the arguments of a constructor initializer or of a primary constructor base type.
+        if (target is { Source.Parent: ArgumentListSyntax { Parent: ConstructorInitializerSyntax or PrimaryConstructorBaseTypeSyntax } argumentList, Symbol.ContainingSymbol: IMethodSymbol constructor })
+        {
+            if (target.Declaration is null)
+            {
+                return !DisposedByConstructedInstance(target, constructor, argumentList, recursion);
+            }
+
+            return IgnoresParameter(target.Symbol, target.Declaration, target.Source, parentExpression: null, recursion);
+        }
+
         return false;
     }
 
@@ -152,7 +163,8 @@ internal static partial class Disposable
         };
     }
 
-    private static bool IgnoresParameter(IParameterSymbol parameter, SyntaxNode declaration, SyntaxNode source, ExpressionSyntax parentExpression, Recursion recursion)
+    // A null parentExpression is the instance under construction, which is not ignored.
+    private static bool IgnoresParameter(IParameterSymbol parameter, SyntaxNode declaration, SyntaxNode source, ExpressionSyntax? parentExpression, Recursion recursion)
     {
         if (InitializesPositionalProperty(parameter, recursion.CancellationToken, out var positionalProperty) &&
             !IgnoresAssigned(positionalProperty))
@@ -202,10 +214,21 @@ internal static partial class Disposable
             if (DisposeMethod.FindFirst(assignedMember.ContainingType, recursion.SemanticModel.Compilation, Search.TopLevel) is { } disposeMethod &&
                 DisposableMember.IsDisposed(assignedMember, disposeMethod, recursion.SemanticModel, recursion.CancellationToken))
             {
-                return Ignores(parentExpression, recursion);
+                return parentExpression is not null &&
+                       Ignores(parentExpression, recursion);
             }
 
-            if (parentExpression.Parent!.IsEither(SyntaxKind.ArrowExpressionClause, SyntaxKind.ReturnStatement))
+            // A derived type can dispose a member of its base type, for example through a property.
+            if (parentExpression is null &&
+                source.TryFirstAncestor(out TypeDeclarationSyntax? typeDeclaration) &&
+                recursion.SemanticModel.SemanticModelFor(typeDeclaration)?.GetDeclaredSymbol(typeDeclaration, recursion.CancellationToken) is { } constructedType &&
+                DisposableMember.IsDisposed(assignedMember, constructedType, recursion.SemanticModel, recursion.CancellationToken))
+            {
+                return false;
+            }
+
+            if (parentExpression is { Parent: { } parent } &&
+                parent.IsEither(SyntaxKind.ArrowExpressionClause, SyntaxKind.ReturnStatement))
             {
                 return true;
             }
