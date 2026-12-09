@@ -39,6 +39,10 @@ internal static partial class Disposable
                      type == KnownSymbols.CompositeDisposable:
                 creation = objectCreation;
                 return true;
+            case { Parent: CollectionElementSyntax { Parent: CollectionExpressionSyntax collectionExpression } }
+                when recursion.SemanticModel.GetTypeInfoSafe(collectionExpression, recursion.CancellationToken).ConvertedType == KnownSymbols.CompositeDisposable:
+                creation = collectionExpression;
+                return true;
             case { Parent: ConditionalAccessExpressionSyntax conditional }
                 when conditional.WhenNotNull == candidate &&
                      recursion.Target(candidate) is { } target &&

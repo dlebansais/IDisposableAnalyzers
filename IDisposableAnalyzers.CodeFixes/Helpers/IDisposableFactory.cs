@@ -326,14 +326,14 @@ internal static class IDisposableFactory
             using (var walker = MutationWalker.For(disposable, semanticModel, cancellationToken))
             {
                 if (walker.TrySingle(out var mutation) &&
-                    mutation is AssignmentExpressionSyntax { Left: { } single, Right: ObjectCreationExpressionSyntax _, Parent: ExpressionStatementSyntax { Parent: BlockSyntax { Parent: ConstructorDeclarationSyntax _ } } } &&
+                    mutation is AssignmentExpressionSyntax { Left: { } single, Right: ObjectCreationExpressionSyntax or CollectionExpressionSyntax, Parent: ExpressionStatementSyntax { Parent: BlockSyntax { Parent: ConstructorDeclarationSyntax _ } } } &&
                     disposable.Symbol.ContainingType.Constructors.Length == 1)
                 {
                     return new MemberAccessContext(single.WithoutTrivia(), null);
                 }
 
                 if (walker.IsEmpty &&
-                    disposable.Initializer(cancellationToken) is { Value: ObjectCreationExpressionSyntax _ })
+                    disposable.Initializer(cancellationToken) is { Value: ObjectCreationExpressionSyntax or CollectionExpressionSyntax })
                 {
                     return new MemberAccessContext(
                         MemberAccess(disposable, semanticModel, cancellationToken),

@@ -197,6 +197,13 @@ internal static partial class Disposable
         return false;
     }
 
+    // A collection expression has no natural type: the collection it creates has the type it is converted to.
+    private static bool IsCreatedCollection(CollectionExpressionSyntax collectionExpression, SemanticModel semanticModel, CancellationToken cancellationToken)
+    {
+        return semanticModel.GetTypeInfoSafe(collectionExpression, cancellationToken).ConvertedType is { } type &&
+               IsAssignableFrom(type, semanticModel.Compilation);
+    }
+
     /// <summary>
     /// Check if any path returns a created IDisposable.
     /// </summary>
@@ -221,6 +228,11 @@ internal static partial class Disposable
                 case null:
                     return false;
             }
+        }
+
+        if (candidate is CollectionExpressionSyntax collectionExpression)
+        {
+            return IsCreatedCollection(collectionExpression, semanticModel, cancellationToken);
         }
 
         if (semanticModel.TryGetSymbol(candidate, cancellationToken, out var symbol))

@@ -89,6 +89,8 @@ internal static partial class Disposable
                 => WrappedAndIgnored(),
             { Parent: InitializerExpressionSyntax { Parent: ExpressionSyntax creation } }
                 => Ignores(creation, recursion),
+            { Parent: CollectionElementSyntax { Parent: CollectionExpressionSyntax collectionExpression } }
+                => Ignores(Identity(collectionExpression, recursion) ?? collectionExpression, recursion),
             _ => false,
         };
 

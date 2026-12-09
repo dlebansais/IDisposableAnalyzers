@@ -115,6 +115,7 @@ internal sealed class RecursiveValues : IEnumerator<ExpressionSyntax>
         switch (assignedValue)
         {
             case ArrayCreationExpressionSyntax _:
+            case CollectionExpressionSyntax _:
             case DefaultExpressionSyntax _:
             case ElementAccessExpressionSyntax _:
             case ImplicitArrayCreationExpressionSyntax _:

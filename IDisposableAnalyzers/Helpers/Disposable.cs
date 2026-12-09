@@ -16,6 +16,8 @@ internal static partial class Disposable
         BaseObjectCreationExpressionSyntax objectCreation
             => semanticModel.TryGetType(objectCreation, cancellationToken, out var type) &&
                IsAssignableFrom(type, semanticModel.Compilation),
+        CollectionExpressionSyntax collectionExpression
+            => IsCreatedCollection(collectionExpression, semanticModel, cancellationToken),
         _ => semanticModel.TryGetType(candidate, cancellationToken, out var type) &&
              IsPotentiallyAssignableFrom(type, semanticModel.Compilation),
     };
