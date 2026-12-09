@@ -83,5 +83,27 @@ namespace N
 }";
             RoslynAssert.Valid(Analyzer, code);
         }
+
+        [Test]
+        public static void AbstractClassWithNonVirtualDisposeAsync()
+        {
+            var code = @"
+namespace N
+{
+    using System;
+    using System.Threading.Tasks;
+
+    public abstract class C : IAsyncDisposable
+    {
+        public ValueTask DisposeAsync()
+        {
+            return ValueTask.CompletedTask;
+        }
+
+        public abstract void M();
+    }
+}";
+            RoslynAssert.Valid(Analyzer, code);
+        }
     }
 }

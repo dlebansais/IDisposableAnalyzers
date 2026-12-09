@@ -174,4 +174,24 @@ namespace N
 }";
         RoslynAssert.Valid(Analyzer, code);
     }
+
+    [Test]
+    public static void AbstractClassWithNonVirtualDispose()
+    {
+        var code = @"
+namespace N
+{
+    using System;
+
+    public abstract class C : IDisposable
+    {
+        public void Dispose()
+        {
+        }
+
+        public abstract void M();
+    }
+}";
+        RoslynAssert.Valid(Analyzer, code);
+    }
 }

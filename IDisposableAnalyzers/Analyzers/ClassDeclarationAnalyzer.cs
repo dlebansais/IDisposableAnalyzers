@@ -28,7 +28,7 @@ internal class ClassDeclarationAnalyzer : DiagnosticAnalyzer
             return;
         }
 
-        if (context.ContainingSymbol is not INamedTypeSymbol { IsSealed: false } type)
+        if (context.ContainingSymbol is not INamedTypeSymbol { IsSealed: false, IsAbstract: false } type)
         {
             return;
         }
