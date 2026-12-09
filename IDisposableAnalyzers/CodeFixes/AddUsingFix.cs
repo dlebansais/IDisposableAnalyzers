@@ -34,6 +34,8 @@ internal class AddUsingFix : DocumentEditorCodeFixProvider
     {
         var syntaxRoot = await context.Document.GetSyntaxRootAsync(context.CancellationToken)
                                       .ConfigureAwait(false);
+        var semanticModel = await context.Document.GetSemanticModelAsync(context.CancellationToken)
+                                         .ConfigureAwait(false);
 
         foreach (var diagnostic in context.Diagnostics)
         {
@@ -87,23 +89,29 @@ internal class AddUsingFix : DocumentEditorCodeFixProvider
                                 "using",
                                 diagnostic);
 
+                            if (CanAddUsingToEndOfBlock(localDeclaration, semanticModel, context.CancellationToken))
+                            {
+                                context.RegisterCodeFix(
+                                    "Add using to end of block.",
+                                    (editor, cancellationToken) => AddUsingToEndOfBlock(editor, localDeclaration, cancellationToken),
+                                    "Add using to end of block.",
+                                    diagnostic);
+                            }
+
+                            break;
+                        case LocalDeclarationStatementSyntax { Declaration: { }, Parent: SwitchSectionSyntax _ } localDeclaration
+                            when CanAddUsingToEndOfBlock(localDeclaration, semanticModel, context.CancellationToken):
                             context.RegisterCodeFix(
                                 "Add using to end of block.",
-                                (editor, _) => AddUsingToEndOfBlock(editor, localDeclaration),
+                                (editor, cancellationToken) => AddUsingToEndOfBlock(editor, localDeclaration, cancellationToken),
                                 "Add using to end of block.",
                                 diagnostic);
                             break;
-                        case LocalDeclarationStatementSyntax { Declaration: { }, Parent: SwitchSectionSyntax _ } localDeclaration:
+                        case ExpressionStatementSyntax { Parent: BlockSyntax _ } expressionStatement
+                            when CanAddUsingToEndOfBlock(expressionStatement, semanticModel, context.CancellationToken):
                             context.RegisterCodeFix(
                                 "Add using to end of block.",
-                                (editor, _) => AddUsingToEndOfBlock(editor, localDeclaration),
-                                "Add using to end of block.",
-                                diagnostic);
-                            break;
-                        case ExpressionStatementSyntax { Parent: BlockSyntax _ } expressionStatement:
-                            context.RegisterCodeFix(
-                                "Add using to end of block.",
-                                (editor, _) => AddUsingToEndOfBlock(editor, expressionStatement),
+                                (editor, cancellationToken) => AddUsingToEndOfBlock(editor, expressionStatement, cancellationToken),
                                 "Add using to end of block.",
                                 diagnostic);
                             break;
@@ -113,11 +121,12 @@ internal class AddUsingFix : DocumentEditorCodeFixProvider
             else if (diagnostic.Id == Descriptors.IDISP004DoNotIgnoreCreated.Id &&
                      syntaxRoot is { } &&
                      syntaxRoot.TryFindNodeOrAncestor(diagnostic, out ExpressionStatementSyntax? statement) &&
-                     statement.Parent is BlockSyntax)
+                     statement.Parent is BlockSyntax &&
+                     CanAddUsingToEndOfBlock(statement, semanticModel, context.CancellationToken))
             {
                 context.RegisterCodeFix(
                     "Add using to end of block.",
-                    (editor, _) => AddUsingToEndOfBlock(editor, statement),
+                    (editor, cancellationToken) => AddUsingToEndOfBlock(editor, statement, cancellationToken),
                     "Add using to end of block.",
                     diagnostic);
             }
@@ -134,21 +143,74 @@ internal class AddUsingFix : DocumentEditorCodeFixProvider
         }
     }
 
-    private static IReadOnlyList<StatementSyntax> StatementsAfter(StatementSyntax statement)
+    private static bool CanAddUsingToEndOfBlock(StatementSyntax statement, SemanticModel? semanticModel, CancellationToken cancellationToken)
     {
-        return statement switch
+        return semanticModel is { } &&
+               TryGetStatementsAfter(statement, semanticModel, cancellationToken, out _);
+    }
+
+    private static bool TryGetStatementsAfter(StatementSyntax statement, SemanticModel semanticModel, CancellationToken cancellationToken, out IReadOnlyList<StatementSyntax> result)
+    {
+        var (scope, candidates) = statement switch
         {
-            { Parent: BlockSyntax { Statements: { } statements } } => statements
-                                                                      .Where(s => s.SpanStart > statement.SpanStart)
-                                                                      .Where(x => !x.IsKind(SyntaxKind.LocalFunctionStatement))
-                                                                      .ToArray(),
-            { Parent: SwitchSectionSyntax { Statements: { } statements } } => statements
-                                                                              .Where(s => s.SpanStart > statement.SpanStart)
-                                                                              .Where(x => !x.IsKind(SyntaxKind.LocalFunctionStatement))
-                                                                              .TakeWhile(x => !x.IsKind(SyntaxKind.BreakStatement))
-                                                                              .ToArray(),
+            { Parent: BlockSyntax { Statements: { } statements } block } => ((SyntaxNode)block, statements.Where(s => s.SpanStart > statement.SpanStart).ToArray()),
+            { Parent: SwitchSectionSyntax { Statements: { } statements, Parent: { } switchStatement } } => (switchStatement, statements
+                                                                                                                             .Where(s => s.SpanStart > statement.SpanStart)
+                                                                                                                             .TakeWhile(x => !x.IsKind(SyntaxKind.BreakStatement))
+                                                                                                                             .ToArray()),
             _ => throw new InvalidOperationException("Statement is not in a block."),
         };
+
+        // Local functions stay outside the using block unless they use a local that is moved into it, directly or through another moved local function.
+        var moved = candidates.Where(x => !x.IsKind(SyntaxKind.LocalFunctionStatement)).ToList();
+        var declared = new HashSet<ISymbol>(SymbolEqualityComparer.Default);
+        AddDeclared(statement);
+        foreach (var movedStatement in moved)
+        {
+            AddDeclared(movedStatement);
+        }
+
+        var localFunctions = candidates.OfType<LocalFunctionStatementSyntax>().ToList();
+        var changed = true;
+        while (changed)
+        {
+            changed = false;
+            foreach (var localFunction in localFunctions.ToArray())
+            {
+                if (localFunction.DescendantNodes().OfType<IdentifierNameSyntax>().Any(x => IsDeclared(x)))
+                {
+                    localFunctions.Remove(localFunction);
+                    moved.Add(localFunction);
+                    AddDeclared(localFunction);
+                    changed = true;
+                }
+            }
+        }
+
+        result = candidates.Where(x => moved.Contains(x)).ToArray();
+
+        // A use of a moved symbol that stays outside the using block would no longer compile.
+        var insideSpans = moved.Select(x => x.FullSpan).Append(statement.FullSpan).ToArray();
+        return !scope.DescendantNodes()
+                     .OfType<IdentifierNameSyntax>()
+                     .Any(x => !insideSpans.Any(span => span.Contains(x.Span)) && IsDeclared(x));
+
+        void AddDeclared(SyntaxNode node)
+        {
+            foreach (var descendant in node.DescendantNodesAndSelf())
+            {
+                if (semanticModel.GetDeclaredSymbol(descendant, cancellationToken) is (ILocalSymbol or IMethodSymbol { MethodKind: MethodKind.LocalFunction }) and var symbol)
+                {
+                    declared.Add(symbol);
+                }
+            }
+        }
+
+        bool IsDeclared(IdentifierNameSyntax identifierName)
+        {
+            return semanticModel.GetSymbolInfo(identifierName, cancellationToken).Symbol is { } symbol &&
+                   declared.Contains(symbol.OriginalDefinition);
+        }
     }
 
     private static void RemoveStatements(DocumentEditor editor, IEnumerable<StatementSyntax> statements)
@@ -159,9 +221,9 @@ internal class AddUsingFix : DocumentEditorCodeFixProvider
         }
     }
 
-    private static void AddUsingToEndOfBlock(DocumentEditor editor, LocalDeclarationStatementSyntax statement)
+    private static void AddUsingToEndOfBlock(DocumentEditor editor, LocalDeclarationStatementSyntax statement, CancellationToken cancellationToken)
     {
-        var statements = StatementsAfter(statement);
+        _ = TryGetStatementsAfter(statement, editor.SemanticModel, cancellationToken, out var statements);
         RemoveStatements(editor, statements);
         editor.ReplaceNode(
             statement,
@@ -173,9 +235,9 @@ internal class AddUsingFix : DocumentEditorCodeFixProvider
                          .WithLeadingTriviaFrom(statement.Declaration));
     }
 
-    private static void AddUsingToEndOfBlock(DocumentEditor editor, ExpressionStatementSyntax statement)
+    private static void AddUsingToEndOfBlock(DocumentEditor editor, ExpressionStatementSyntax statement, CancellationToken cancellationToken)
     {
-        var statements = StatementsAfter(statement);
+        _ = TryGetStatementsAfter(statement, editor.SemanticModel, cancellationToken, out var statements);
         RemoveStatements(editor, statements);
 
         editor.ReplaceNode(

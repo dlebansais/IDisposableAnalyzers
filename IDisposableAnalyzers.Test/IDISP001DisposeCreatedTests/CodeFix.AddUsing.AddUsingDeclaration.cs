@@ -597,6 +597,102 @@ public static partial class CodeFix
             RoslynAssert.FixAll(Analyzer, Fix, ExpectedDiagnostic, before, after, fixTitle: "Add using to end of block.");
         }
 
+        [Test]
+        public static void LocalCapturedByLocalFunction()
+        {
+            var before = """
+                namespace N
+                {
+                    using System.IO;
+
+                    public sealed class C
+                    {
+                        public int M()
+                        {
+                            ↓var stream = File.OpenRead(string.Empty);
+                            return Read();
+
+                            int Read() => stream.ReadByte();
+                        }
+                    }
+                }
+                """;
+
+            var after = """
+                namespace N
+                {
+                    using System.IO;
+
+                    public sealed class C
+                    {
+                        public int M()
+                        {
+                            using (var stream = File.OpenRead(string.Empty))
+                            {
+                                return Read();
+
+                                int Read() => stream.ReadByte();
+                            }
+                        }
+                    }
+                }
+                """;
+            RoslynAssert.CodeFix(Analyzer, Fix, ExpectedDiagnostic, before, after, fixTitle: "Add using to end of block.");
+            RoslynAssert.FixAll(Analyzer, Fix, ExpectedDiagnostic, before, after, fixTitle: "Add using to end of block.");
+        }
+
+        [Test]
+        public static void LocalCapturedByLocalFunctionCalledByLocalFunction()
+        {
+            var before = """
+                namespace N
+                {
+                    using System.IO;
+
+                    public sealed class C
+                    {
+                        public int M()
+                        {
+                            ↓var stream = File.OpenRead(string.Empty);
+                            return Read();
+
+                            int Read() => ReadByte();
+
+                            int ReadByte() => stream.ReadByte() + Offset();
+
+                            int Offset() => 1;
+                        }
+                    }
+                }
+                """;
+
+            var after = """
+                namespace N
+                {
+                    using System.IO;
+
+                    public sealed class C
+                    {
+                        public int M()
+                        {
+                            using (var stream = File.OpenRead(string.Empty))
+                            {
+                                return Read();
+
+                                int Read() => ReadByte();
+
+                                int ReadByte() => stream.ReadByte() + Offset();
+                            }
+
+                            int Offset() => 1;
+                        }
+                    }
+                }
+                """;
+            RoslynAssert.CodeFix(Analyzer, Fix, ExpectedDiagnostic, before, after, fixTitle: "Add using to end of block.");
+            RoslynAssert.FixAll(Analyzer, Fix, ExpectedDiagnostic, before, after, fixTitle: "Add using to end of block.");
+        }
+
         [TestCase("System.Activator.CreateInstance<Disposable>()")]
         [TestCase("(Disposable)System.Activator.CreateInstance(typeof(Disposable))!")]
         [TestCase("(Disposable?)System.Activator.CreateInstance(typeof(Disposable))")]
