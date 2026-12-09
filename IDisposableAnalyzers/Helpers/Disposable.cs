@@ -27,6 +27,12 @@ internal static partial class Disposable
             return false;
         }
 
+        if (type is INamedTypeSymbol { TypeArguments: { Length: 1 } arguments } &&
+            type == KnownSymbols.ValueTaskOfT)
+        {
+            return IsAssignableFrom(arguments[0], compilation);
+        }
+
         if (type.IsValueType &&
             !IsAssignableFrom(type, compilation))
         {

@@ -299,7 +299,7 @@ internal static partial class Disposable
             static bool IsMethodCreating(IMethodSymbol method, Compilation compilation)
             {
                 if (method.ReturnType is INamedTypeSymbol { IsGenericType: true } returnType &&
-                    method.ReturnType == KnownSymbols.TaskOfT)
+                    (method.ReturnType == KnownSymbols.TaskOfT || method.ReturnType == KnownSymbols.ValueTaskOfT))
                 {
                     return returnType.TypeArguments.TrySingle(out var typeArg) &&
                            IsAssignableFrom(typeArg, compilation);

@@ -488,5 +488,60 @@ public static partial class Diagnostics
                 """.AssertReplace("await ↓OpenAsync(fileName);", statement);
             RoslynAssert.Diagnostics(Analyzer, ExpectedDiagnostic, code);
         }
+
+        [TestCase("await ↓OpenAsync(fileName);")]
+        [TestCase("await ↓OpenAsync(fileName).ConfigureAwait(false);")]
+        public static void AwaitValueTaskOfStreamAsStatement(string statement)
+        {
+            var code = """
+                namespace N
+                {
+                    using System.IO;
+                    using System.Threading.Tasks;
+
+                    public sealed class C
+                    {
+                        public async Task M(string fileName)
+                        {
+                            await ↓OpenAsync(fileName);
+                        }
+
+                        private static async ValueTask<Stream> OpenAsync(string fileName)
+                        {
+                            await Task.Delay(1);
+                            return File.OpenRead(fileName);
+                        }
+                    }
+                }
+                """.AssertReplace("await ↓OpenAsync(fileName);", statement);
+            RoslynAssert.Diagnostics(Analyzer, ExpectedDiagnostic, code);
+        }
+
+        [Test]
+        public static void AwaitedValueTaskOfStreamLength()
+        {
+            var code = """
+                namespace N
+                {
+                    using System.IO;
+                    using System.Threading.Tasks;
+
+                    public sealed class C
+                    {
+                        public async Task<long> M(string fileName)
+                        {
+                            return (await ↓OpenAsync(fileName)).Length;
+                        }
+
+                        private static async ValueTask<Stream> OpenAsync(string fileName)
+                        {
+                            await Task.Delay(1);
+                            return File.OpenRead(fileName);
+                        }
+                    }
+                }
+                """;
+            RoslynAssert.Diagnostics(Analyzer, ExpectedDiagnostic, code);
+        }
     }
 }
