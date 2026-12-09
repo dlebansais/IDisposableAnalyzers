@@ -50,7 +50,8 @@ internal class AddToCompositeDisposableFix : DocumentEditorCodeFixProvider
             {
                 if (syntaxRoot is { } &&
                     syntaxRoot.TryFindNodeOrAncestor(diagnostic, out ExpressionStatementSyntax? statement) &&
-                    statement is { Expression: { } expression })
+                    statement is { Expression: { } expression } &&
+                    !IsAsyncOnly(expression))
                 {
                     if (TryGetField(statement, semanticModel, context.CancellationToken, out var field))
                     {
@@ -212,6 +213,13 @@ internal class AddToCompositeDisposableFix : DocumentEditorCodeFixProvider
                     }
                 }
             }
+        }
+
+        // A CompositeDisposable holds IDisposable values only.
+        bool IsAsyncOnly(ExpressionSyntax expression)
+        {
+            return semanticModel.GetTypeInfo(expression, context.CancellationToken).Type is { } type &&
+                   Disposable.IsAsyncOnly(type, semanticModel.Compilation);
         }
     }
 

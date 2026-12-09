@@ -40,6 +40,24 @@ public sealed class Foo : IDisposable
 }
 ```
 
+## IAsyncDisposable
+
+A member whose type implements only `IAsyncDisposable` is disposable too. Implement `IAsyncDisposable` and dispose it in `DisposeAsync`.
+In a type that implements both `IDisposable` and `IAsyncDisposable`, such a member is disposed in `DisposeAsync` only, as in the [recommended pattern](https://learn.microsoft.com/dotnet/standard/garbage-collection/implementing-disposeasync#implement-both-dispose-and-async-dispose-patterns): it cannot be disposed in `Dispose` without blocking. A member that implements `IDisposable` must still be disposed in `Dispose`.
+The code fix writes `await this.member.DisposeAsync().ConfigureAwait(false);` in `DisposeAsync`. It is not offered when the type has only a synchronous `Dispose`.
+
+```c#
+public sealed class Foo : IAsyncDisposable
+{
+    private readonly AsyncConnection connection = new AsyncConnection();
+
+    public async ValueTask DisposeAsync()
+    {
+        await this.connection.DisposeAsync().ConfigureAwait(false);
+    }
+}
+```
+
 <!-- start generated config severity -->
 ## Configure severity
 

@@ -73,6 +73,10 @@ public readonly IDisposable Disposable { get; } // We can now check all places i
 
 For members accepting injected disposables never assign a disposable that we create inside the class.
 
+## IAsyncDisposable
+
+A member whose type implements only `IAsyncDisposable` is reported too.
+
 <!-- start generated config severity -->
 ## Configure severity
 

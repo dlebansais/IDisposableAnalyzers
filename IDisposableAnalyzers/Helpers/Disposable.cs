@@ -59,7 +59,19 @@ internal static partial class Disposable
             => IsAssignableFrom(arguments[0], compilation),
         { IsRefLikeType: true } => DisposeMethod.IsAccessibleOn(type, compilation),
         ITypeParameterSymbol { AllowsRefLikeType: true } typeParameter => IsAssignableFromConstraint(typeParameter, compilation),
-        _ => type.IsAssignableTo(KnownSymbols.IDisposable, compilation),
+        _ => type.IsAssignableToEither(KnownSymbols.IDisposable, KnownSymbols.IAsyncDisposable, compilation),
+    };
+
+    /// <summary>
+    /// Check if <paramref name="type"/> implements <see cref="System.IAsyncDisposable"/> but not <see cref="System.IDisposable"/>.
+    /// A value of such a type is disposed with await using or DisposeAsync, never with using or Dispose.
+    /// </summary>
+    internal static bool IsAsyncOnly(ITypeSymbol type, Compilation compilation) => type switch
+    {
+        null => false,
+        { IsRefLikeType: true } => false,
+        _ => type.IsAssignableTo(KnownSymbols.IAsyncDisposable, compilation) &&
+             !type.IsAssignableTo(KnownSymbols.IDisposable, compilation),
     };
 
     internal static bool IsNop(ExpressionSyntax candidate, SemanticModel semanticModel, CancellationToken cancellationToken)

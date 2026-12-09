@@ -25,10 +25,18 @@ internal class DisposeBeforeAssignFix : DocumentEditorCodeFixProvider
     {
         var syntaxRoot = await context.Document.GetSyntaxRootAsync(context.CancellationToken)
                                                .ConfigureAwait(false);
+        var semanticModel = await context.Document.GetSemanticModelAsync(context.CancellationToken)
+                                                  .ConfigureAwait(false);
         foreach (var diagnostic in context.Diagnostics)
         {
             switch (syntaxRoot?.FindNode(diagnostic.Location.SourceSpan))
             {
+                // A member that implements only IAsyncDisposable cannot be disposed synchronously.
+                case AssignmentExpressionSyntax { Left: { } left }
+                    when IsAsyncOnly(left):
+                case ArgumentSyntax { Expression: { } expression }
+                    when IsAsyncOnly(expression):
+                    break;
                 case AssignmentExpressionSyntax { Left: { } left } assignment:
                     context.RegisterCodeFix(
                         "Dispose before re-assigning.",
@@ -44,6 +52,13 @@ internal class DisposeBeforeAssignFix : DocumentEditorCodeFixProvider
                         diagnostic);
                     break;
             }
+        }
+
+        bool IsAsyncOnly(ExpressionSyntax disposable)
+        {
+            return semanticModel is { } &&
+                   semanticModel.GetTypeInfo(disposable, context.CancellationToken).Type is { } type &&
+                   Disposable.IsAsyncOnly(type, semanticModel.Compilation);
         }
     }
 

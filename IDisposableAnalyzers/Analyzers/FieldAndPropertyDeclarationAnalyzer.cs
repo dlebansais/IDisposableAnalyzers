@@ -94,7 +94,8 @@ internal class FieldAndPropertyDeclarationAnalyzer : DiagnosticAnalyzer
             }
             else if (!Disposable.StoresAny(recursive, member.FieldOrProperty.ContainingType, context.SemanticModel, context.CancellationToken))
             {
-                if (DisposeMethod.FindDisposeAsync(member.FieldOrProperty.ContainingType, context.Compilation, Search.TopLevel) is { } disposeAsync &&
+                var disposeAsync = DisposeMethod.FindDisposeAsync(member.FieldOrProperty.ContainingType, context.Compilation, Search.TopLevel);
+                if (disposeAsync is { } &&
                     !DisposableMember.IsDisposed(member.FieldOrProperty, disposeAsync, context.SemanticModel, context.CancellationToken))
                 {
                     context.ReportDiagnostic(
@@ -104,7 +105,9 @@ internal class FieldAndPropertyDeclarationAnalyzer : DiagnosticAnalyzer
                             additionalLocations: disposeAsync.Locations));
                 }
 
+                // A member that implements only IAsyncDisposable is disposed in DisposeAsync, it cannot be disposed in Dispose without blocking.
                 if (DisposeMethod.FindFirst(member.FieldOrProperty.ContainingType, context.Compilation, Search.TopLevel) is { } dispose &&
+                    !(disposeAsync is { } && Disposable.IsAsyncOnly(member.FieldOrProperty.Type, context.Compilation)) &&
                     !DisposableMember.IsDisposed(member.FieldOrProperty, dispose, context.SemanticModel, context.CancellationToken))
                 {
                     dispose = DisposeMethod.FindVirtual(member.FieldOrProperty.ContainingType, context.Compilation, Search.TopLevel) ?? dispose;
@@ -117,9 +120,14 @@ internal class FieldAndPropertyDeclarationAnalyzer : DiagnosticAnalyzer
 
                 if (!DisposableMember.IsDisposed(member, context.SemanticModel, context.CancellationToken) &&
                     !IsDisposedInCleanup() &&
-                    DisposeMethod.FindFirst(member.FieldOrProperty.ContainingType, context.Compilation, Search.TopLevel) is null)
+                    DisposeMethod.FindFirst(member.FieldOrProperty.ContainingType, context.Compilation, Search.TopLevel) is null &&
+                    disposeAsync is null)
                 {
-                    context.ReportDiagnostic(Diagnostic.Create(Descriptors.IDISP006ImplementIDisposable, member.Declaration.GetLocation()));
+                    context.ReportDiagnostic(
+                        Diagnostic.Create(
+                            Descriptors.IDISP006ImplementIDisposable,
+                            member.Declaration.GetLocation(),
+                            Disposable.IsAsyncOnly(member.FieldOrProperty.Type, context.Compilation) ? "IAsyncDisposable" : "IDisposable"));
                 }
 
                 bool IsDisposedInCleanup()

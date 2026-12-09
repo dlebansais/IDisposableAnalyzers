@@ -40,6 +40,13 @@ internal class DisposeMemberFix : DocumentEditorCodeFixProvider
                 if (diagnostic.AdditionalLocations.TrySingle(out var additionalLocation) &&
                     syntaxRoot.TryFindNodeOrAncestor(additionalLocation, out MethodDeclarationSyntax? method))
                 {
+                    // A member that implements only IAsyncDisposable cannot be disposed in a synchronous method.
+                    if (method is not { Identifier.ValueText: "DisposeAsync" } &&
+                        Disposable.IsAsyncOnly(disposable.Type, semanticModel.Compilation))
+                    {
+                        continue;
+                    }
+
                     switch (method)
                     {
                         case { Identifier.ValueText: "DisposeAsync" }

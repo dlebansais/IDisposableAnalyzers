@@ -11,7 +11,7 @@
 
 ## Description
 
-The member is assigned with a created `IDisposable`s within the type. Implement IDisposable and dispose it.
+The member is assigned with a created `IDisposable`s within the type. Implement IDisposable and dispose it. When the member implements only `IAsyncDisposable`, implement `IAsyncDisposable` and dispose it in `DisposeAsync`.
 
 ## Motivation
 
@@ -20,6 +20,10 @@ The type creates IDisposable(s) and assigns it to a member. Hence it must implem
 ## How to fix violations
 
 Use the code fixes or manually implement `IDisposable`
+
+## IAsyncDisposable
+
+A member whose type implements only `IAsyncDisposable` is reported too, with the message `Implement IAsyncDisposable`: implement `IAsyncDisposable` and dispose the member in `DisposeAsync`. A type that already has a `DisposeAsync` method is not reported, IDISP002 reports a member it does not dispose. The code fix that implements `IDisposable` is not offered for such a member.
 
 <!-- start generated config severity -->
 ## Configure severity

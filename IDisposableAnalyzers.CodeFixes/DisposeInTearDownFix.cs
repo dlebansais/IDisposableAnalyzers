@@ -39,6 +39,7 @@ internal class DisposeInTearDownFix : DocumentEditorCodeFixProvider
                 semanticModel is { } &&
                 semanticModel.TryGetSymbol(member, context.CancellationToken, out ISymbol? memberSymbol) &&
                 FieldOrProperty.TryCreate(memberSymbol, out var fieldOrProperty) &&
+                !Disposable.IsAsyncOnly(fieldOrProperty.Type, semanticModel.Compilation) &&
                 member.FirstAncestor<ClassDeclarationSyntax>() is { } classDeclaration &&
                 InitializeAndCleanup.IsAssignedInInitialize(fieldOrProperty, classDeclaration, semanticModel, context.CancellationToken, out var assignment, out var initialize) &&
                 assignment is { Left: { } left })

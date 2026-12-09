@@ -36,6 +36,19 @@ public FileStream M(string fileName)
 }
 ```
 
+## IAsyncDisposable
+
+A value disposed by `await using` is reported too, including a value whose type implements only `IAsyncDisposable`.
+
+```cs
+public async Task<AsyncConnection> M()
+{
+    await using var connection = new AsyncConnection();
+    await connection.OpenAsync();
+    return connection;
+}
+```
+
 <!-- start generated config severity -->
 ## Configure severity
 

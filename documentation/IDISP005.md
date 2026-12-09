@@ -43,6 +43,11 @@ public Stream Meh()
     return File.OpenRead(string.Empty);
 }
 ```
+
+## IAsyncDisposable
+
+A created value whose type implements only `IAsyncDisposable` is reported too. Use a return type that is or implements `IAsyncDisposable`.
+
 <!-- start generated config severity -->
 ## Configure severity
 

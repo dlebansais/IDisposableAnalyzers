@@ -44,6 +44,11 @@ internal class AddUsingFix : DocumentEditorCodeFixProvider
                 if (syntaxRoot?.FindNode(diagnostic.Location.SourceSpan) is ArgumentSyntax argument &&
                     argument is { Parent: ArgumentListSyntax { Parent: InvocationExpressionSyntax { Parent: IfStatementSyntax { Statement: BlockSyntax ifBlock } } } })
                 {
+                    if (!TryGetAwaitKeyword(argument.Expression, argument.Expression, semanticModel, context.CancellationToken, out var awaitKeyword))
+                    {
+                        continue;
+                    }
+
                     if (argument is { Expression: DeclarationExpressionSyntax { Designation: SingleVariableDesignationSyntax { Identifier: { } identifier } } })
                     {
                         context.RegisterCodeFix(
@@ -54,7 +59,8 @@ internal class AddUsingFix : DocumentEditorCodeFixProvider
                                     SyntaxFactory.UsingStatement(
                                         null,
                                         SyntaxFactory.IdentifierName(identifier),
-                                        x.WithAdditionalAnnotations(Formatter.Annotation)))),
+                                        x.WithAdditionalAnnotations(Formatter.Annotation))
+                                                 .WithAwaitKeyword(awaitKeyword))),
                             "Add using to end of block.",
                             diagnostic);
                     }
@@ -68,13 +74,15 @@ internal class AddUsingFix : DocumentEditorCodeFixProvider
                                     SyntaxFactory.UsingStatement(
                                         null,
                                         expression,
-                                        x.WithAdditionalAnnotations(Formatter.Annotation)))),
+                                        x.WithAdditionalAnnotations(Formatter.Annotation))
+                                                 .WithAwaitKeyword(awaitKeyword))),
                             "Add using to end of block.",
                             diagnostic);
                     }
                 }
                 else if (syntaxRoot is { } &&
-                         syntaxRoot.TryFindNodeOrAncestor(diagnostic, out StatementSyntax? statement))
+                         syntaxRoot.TryFindNodeOrAncestor(diagnostic, out StatementSyntax? statement) &&
+                         TryGetAwaitKeyword(statement, DisposedExpression(statement), semanticModel, context.CancellationToken, out var awaitKeyword))
                 {
                     switch (statement)
                     {
@@ -83,9 +91,7 @@ internal class AddUsingFix : DocumentEditorCodeFixProvider
                                 "using",
                                 (editor, _) => editor.ReplaceNode(
                                     localDeclaration,
-                                    x => x.WithUsingKeyword(SyntaxFactory.Token(SyntaxKind.UsingKeyword)
-                                                                 .WithLeadingTrivia(x.Declaration.GetLeadingTrivia()))
-                                                                 .WithDeclaration(x.Declaration.WithLeadingTrivia(SyntaxFactory.TriviaList()))),
+                                    x => UsingDeclaration(x, awaitKeyword)),
                                 "using",
                                 diagnostic);
 
@@ -93,7 +99,7 @@ internal class AddUsingFix : DocumentEditorCodeFixProvider
                             {
                                 context.RegisterCodeFix(
                                     "Add using to end of block.",
-                                    (editor, cancellationToken) => AddUsingToEndOfBlock(editor, localDeclaration, cancellationToken),
+                                    (editor, cancellationToken) => AddUsingToEndOfBlock(editor, localDeclaration, awaitKeyword, cancellationToken),
                                     "Add using to end of block.",
                                     diagnostic);
                             }
@@ -103,7 +109,7 @@ internal class AddUsingFix : DocumentEditorCodeFixProvider
                             when CanAddUsingToEndOfBlock(localDeclaration, semanticModel, context.CancellationToken):
                             context.RegisterCodeFix(
                                 "Add using to end of block.",
-                                (editor, cancellationToken) => AddUsingToEndOfBlock(editor, localDeclaration, cancellationToken),
+                                (editor, cancellationToken) => AddUsingToEndOfBlock(editor, localDeclaration, awaitKeyword, cancellationToken),
                                 "Add using to end of block.",
                                 diagnostic);
                             break;
@@ -111,7 +117,7 @@ internal class AddUsingFix : DocumentEditorCodeFixProvider
                             when CanAddUsingToEndOfBlock(expressionStatement, semanticModel, context.CancellationToken):
                             context.RegisterCodeFix(
                                 "Add using to end of block.",
-                                (editor, cancellationToken) => AddUsingToEndOfBlock(editor, expressionStatement, cancellationToken),
+                                (editor, cancellationToken) => AddUsingToEndOfBlock(editor, expressionStatement, awaitKeyword, cancellationToken),
                                 "Add using to end of block.",
                                 diagnostic);
                             break;
@@ -122,11 +128,12 @@ internal class AddUsingFix : DocumentEditorCodeFixProvider
                      syntaxRoot is { } &&
                      syntaxRoot.TryFindNodeOrAncestor(diagnostic, out ExpressionStatementSyntax? statement) &&
                      statement.Parent is BlockSyntax &&
-                     CanAddUsingToEndOfBlock(statement, semanticModel, context.CancellationToken))
+                     CanAddUsingToEndOfBlock(statement, semanticModel, context.CancellationToken) &&
+                     TryGetAwaitKeyword(statement, statement.Expression, semanticModel, context.CancellationToken, out var awaitKeyword))
             {
                 context.RegisterCodeFix(
                     "Add using to end of block.",
-                    (editor, cancellationToken) => AddUsingToEndOfBlock(editor, statement, cancellationToken),
+                    (editor, cancellationToken) => AddUsingToEndOfBlock(editor, statement, awaitKeyword, cancellationToken),
                     "Add using to end of block.",
                     diagnostic);
             }
@@ -140,6 +147,77 @@ internal class AddUsingFix : DocumentEditorCodeFixProvider
                     "Replace with using.",
                     diagnostic);
             }
+        }
+    }
+
+    private static LocalDeclarationStatementSyntax UsingDeclaration(LocalDeclarationStatementSyntax declaration, SyntaxToken awaitKeyword)
+    {
+        var leadingTrivia = declaration.Declaration.GetLeadingTrivia();
+        var usingKeyword = SyntaxFactory.Token(SyntaxKind.UsingKeyword);
+        if (awaitKeyword.IsKind(SyntaxKind.AwaitKeyword))
+        {
+            return declaration.WithAwaitKeyword(awaitKeyword.WithLeadingTrivia(leadingTrivia).WithTrailingTrivia(SyntaxFactory.Space))
+                              .WithUsingKeyword(usingKeyword)
+                              .WithDeclaration(declaration.Declaration.WithLeadingTrivia(SyntaxFactory.TriviaList()));
+        }
+
+        return declaration.WithUsingKeyword(usingKeyword.WithLeadingTrivia(leadingTrivia))
+                          .WithDeclaration(declaration.Declaration.WithLeadingTrivia(SyntaxFactory.TriviaList()));
+    }
+
+    private static ExpressionSyntax? DisposedExpression(StatementSyntax statement)
+    {
+        return statement switch
+        {
+            LocalDeclarationStatementSyntax { Declaration.Type: { } type } => type,
+            ExpressionStatementSyntax { Expression: { } expression } => expression,
+            _ => null,
+        };
+    }
+
+    // A value of a type that implements only IAsyncDisposable needs await using, which is only possible in an async function.
+    private static bool TryGetAwaitKeyword(SyntaxNode location, ExpressionSyntax? disposed, SemanticModel? semanticModel, CancellationToken cancellationToken, out SyntaxToken awaitKeyword)
+    {
+        awaitKeyword = default;
+        if (semanticModel is null ||
+            disposed is null ||
+            semanticModel.GetTypeInfo(disposed, cancellationToken).Type is not { } type ||
+            !Disposable.IsAsyncOnly(type, semanticModel.Compilation))
+        {
+            return true;
+        }
+
+        if (IsInAsyncFunction(location))
+        {
+            awaitKeyword = SyntaxFactory.Token(SyntaxKind.AwaitKeyword);
+            return true;
+        }
+
+        return false;
+
+        static bool IsInAsyncFunction(SyntaxNode node)
+        {
+            foreach (var ancestor in node.Ancestors())
+            {
+                switch (ancestor)
+                {
+                    case LockStatementSyntax:
+                        return false;
+                    case AnonymousFunctionExpressionSyntax function:
+                        return function.AsyncKeyword.IsKind(SyntaxKind.AsyncKeyword);
+                    case LocalFunctionStatementSyntax function:
+                        return function.Modifiers.Any(SyntaxKind.AsyncKeyword);
+                    case MethodDeclarationSyntax method:
+                        return method.Modifiers.Any(SyntaxKind.AsyncKeyword);
+                    case GlobalStatementSyntax:
+                        return true;
+                    case AccessorDeclarationSyntax:
+                    case MemberDeclarationSyntax:
+                        return false;
+                }
+            }
+
+            return false;
         }
     }
 
@@ -221,7 +299,7 @@ internal class AddUsingFix : DocumentEditorCodeFixProvider
         }
     }
 
-    private static void AddUsingToEndOfBlock(DocumentEditor editor, LocalDeclarationStatementSyntax statement, CancellationToken cancellationToken)
+    private static void AddUsingToEndOfBlock(DocumentEditor editor, LocalDeclarationStatementSyntax statement, SyntaxToken awaitKeyword, CancellationToken cancellationToken)
     {
         _ = TryGetStatementsAfter(statement, editor.SemanticModel, cancellationToken, out var statements);
         RemoveStatements(editor, statements);
@@ -232,10 +310,11 @@ internal class AddUsingFix : DocumentEditorCodeFixProvider
                              expression: null,
                              statement: SyntaxFactory.Block(SyntaxFactory.List(statements))
                                                      .WithAdditionalAnnotations(Formatter.Annotation))
+                         .WithAwaitKeyword(awaitKeyword)
                          .WithLeadingTriviaFrom(statement.Declaration));
     }
 
-    private static void AddUsingToEndOfBlock(DocumentEditor editor, ExpressionStatementSyntax statement, CancellationToken cancellationToken)
+    private static void AddUsingToEndOfBlock(DocumentEditor editor, ExpressionStatementSyntax statement, SyntaxToken awaitKeyword, CancellationToken cancellationToken)
     {
         _ = TryGetStatementsAfter(statement, editor.SemanticModel, cancellationToken, out var statements);
         RemoveStatements(editor, statements);
@@ -247,6 +326,7 @@ internal class AddUsingFix : DocumentEditorCodeFixProvider
                 expression: statement.Expression.WithoutLeadingTrivia(),
                 statement: SyntaxFactory.Block(SyntaxFactory.List(statements))
                                         .WithAdditionalAnnotations(Formatter.Annotation))
+                         .WithAwaitKeyword(awaitKeyword)
                          .WithLeadingTriviaFrom(statement.Expression));
     }
 

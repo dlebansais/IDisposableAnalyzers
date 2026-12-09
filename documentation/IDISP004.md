@@ -47,6 +47,10 @@ public sealed class Foo
 }
 ```
 
+## IAsyncDisposable
+
+A created value whose type implements only `IAsyncDisposable` is reported too. The code fix adds `await using` in an async function, and is not offered in a method that is not async.
+
 <!-- start generated config severity -->
 ## Configure severity
 

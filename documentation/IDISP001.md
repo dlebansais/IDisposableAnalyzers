@@ -34,6 +34,16 @@ using (var reader = new StreamReader(fileName))
 }
 ```
 
+## IAsyncDisposable
+
+A type that implements only `IAsyncDisposable` is disposable too: dispose it with `await using` or `await x.DisposeAsync()`.
+The code fix adds `await using` in an async function, and is not offered in a method that is not async.
+
+```c#
+await using var connection = new AsyncConnection();
+await connection.SendAsync(message);
+```
+
 <!-- start generated config severity -->
 ## Configure severity
 

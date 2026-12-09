@@ -57,6 +57,10 @@ public sealed class Foo : IDisposable
 }
 ```
 
+## IAsyncDisposable
+
+A member whose type implements only `IAsyncDisposable` is reported too. Dispose the old value with `await DisposeAsync()` before assigning a new value. The code fix, which writes a synchronous `Dispose`, is not offered for it.
+
 <!-- start generated config severity -->
 ## Configure severity
 

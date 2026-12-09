@@ -52,11 +52,11 @@ internal static class Descriptors
     internal static readonly DiagnosticDescriptor IDISP006ImplementIDisposable = Create(
         id: "IDISP006",
         title: "Implement IDisposable",
-        messageFormat: "Implement IDisposable",
+        messageFormat: "Implement {0}",
         category: AnalyzerCategory.Correctness,
         defaultSeverity: DiagnosticSeverity.Warning,
         isEnabledByDefault: true,
-        description: "The member is assigned with a created IDisposables within the type. Implement IDisposable and dispose it.");
+        description: "The member is assigned with a created IDisposables within the type. Implement IDisposable and dispose it. When the member implements only IAsyncDisposable, implement IAsyncDisposable and dispose it in DisposeAsync.");
 
     internal static readonly DiagnosticDescriptor IDISP007DoNotDisposeInjected = Create(
         id: "IDISP007",

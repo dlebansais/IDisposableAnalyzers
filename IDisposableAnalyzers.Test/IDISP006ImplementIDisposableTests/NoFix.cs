@@ -50,4 +50,32 @@ namespace N
 
         RoslynAssert.NoFix(Analyzer, Fix, ExpectedDiagnostic, code);
     }
+
+    [TestCase("private readonly AsyncOnly f = new AsyncOnly();")]
+    [TestCase("public AsyncOnly P { get; } = new AsyncOnly();")]
+    public static void AsyncDisposableMember(string member)
+    {
+        var asyncOnly = """
+            namespace N;
+
+            using System;
+            using System.Threading.Tasks;
+
+            public sealed class AsyncOnly : IAsyncDisposable
+            {
+                public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+            }
+            """;
+
+        var code = """
+            namespace N;
+
+            public sealed class C
+            {
+                ↓private readonly AsyncOnly f = new AsyncOnly();
+            }
+            """.AssertReplace("private readonly AsyncOnly f = new AsyncOnly();", member);
+
+        RoslynAssert.NoFix(Analyzer, Fix, ExpectedDiagnostic.WithMessage("Implement IAsyncDisposable"), [asyncOnly, code]);
+    }
 }

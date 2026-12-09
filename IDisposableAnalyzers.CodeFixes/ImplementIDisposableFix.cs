@@ -39,6 +39,7 @@ internal class ImplementIDisposableFix : DocumentEditorCodeFixProvider
         {
             if (IsSupportedDiagnostic(diagnostic) &&
                 semanticModel is { } &&
+                !IsAsyncOnlyMember(diagnostic, syntaxRoot, semanticModel, context.CancellationToken) &&
                 syntaxRoot?.FindNode(diagnostic.Location.SourceSpan).FirstAncestorOrSelf<TypeDeclarationSyntax>() is { } typeDeclaration)
             {
                 if (diagnostic.Id == Descriptors.IDISP009IsIDisposable.Id)
@@ -197,6 +198,16 @@ internal class ImplementIDisposableFix : DocumentEditorCodeFixProvider
                 }
             }
         }
+    }
+
+    // Implementing IDisposable does not help a member that implements only IAsyncDisposable.
+    private static bool IsAsyncOnlyMember(Diagnostic diagnostic, SyntaxNode? syntaxRoot, SemanticModel semanticModel, CancellationToken cancellationToken)
+    {
+        return diagnostic.Id == Descriptors.IDISP006ImplementIDisposable.Id &&
+               syntaxRoot?.FindNode(diagnostic.Location.SourceSpan) is MemberDeclarationSyntax member &&
+               semanticModel.TryGetSymbol(member, cancellationToken, out ISymbol? symbol) &&
+               FieldOrProperty.TryCreate(symbol, out var fieldOrProperty) &&
+               Disposable.IsAsyncOnly(fieldOrProperty.Type, semanticModel.Compilation);
     }
 
     private static bool IsSupportedDiagnostic(Diagnostic diagnostic)

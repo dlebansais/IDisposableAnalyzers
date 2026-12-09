@@ -209,4 +209,31 @@ namespace N
 
         RoslynAssert.Diagnostics(Analyzer, ExpectedDiagnostic, code);
     }
+
+    [Test]
+    public static void ReturnAsyncDisposableAsObject()
+    {
+        var asyncOnly = """
+            namespace N;
+
+            using System;
+            using System.Threading.Tasks;
+
+            public sealed class AsyncOnly : IAsyncDisposable
+            {
+                public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+            }
+            """;
+
+        var code = """
+            namespace N;
+
+            public static class C
+            {
+                public static object M() => ↓new AsyncOnly();
+            }
+            """;
+
+        RoslynAssert.Diagnostics(Analyzer, ExpectedDiagnostic, asyncOnly, code);
+    }
 }

@@ -195,4 +195,38 @@ namespace N
 }";
         RoslynAssert.Diagnostics(Analyzer, ExpectedDiagnostic, code);
     }
+
+    [Test]
+    public static void ReturnAsyncDisposableFromAwaitUsing()
+    {
+        var asyncOnly = """
+            namespace N;
+
+            using System;
+            using System.Threading.Tasks;
+
+            public sealed class AsyncOnly : IAsyncDisposable
+            {
+                public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+            }
+            """;
+
+        var code = """
+            namespace N;
+
+            using System.Threading.Tasks;
+
+            public static class C
+            {
+                public static async Task<AsyncOnly> M()
+                {
+                    await using var x = new AsyncOnly();
+                    await Task.Yield();
+                    return ↓x;
+                }
+            }
+            """;
+
+        RoslynAssert.Diagnostics(Analyzer, ExpectedDiagnostic, asyncOnly, code);
+    }
 }
