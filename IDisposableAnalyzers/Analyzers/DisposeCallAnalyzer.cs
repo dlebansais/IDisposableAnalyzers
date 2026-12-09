@@ -116,6 +116,7 @@ internal class DisposeCallAnalyzer : DiagnosticAnalyzer
                     context.SemanticModel.TryGetSymbol(identifierName, context.CancellationToken, out ILocalSymbol? candidate) &&
                     LocalSymbolComparer.Equal(local, candidate) &&
                     !IsAssigned(identifierName) &&
+                    !IsInNameof(identifierName) &&
                     !IsReassigned(identifierName, block))
                 {
                     temp ??= new List<Location>();
@@ -157,6 +158,20 @@ internal class DisposeCallAnalyzer : DiagnosticAnalyzer
                 ArgumentSyntax { RefOrOutKeyword: { } keyword } => keyword.IsKind(SyntaxKind.OutKeyword),
                 _ => false,
             };
+        }
+
+        // nameof(x) is a constant and does not read the instance.
+        static bool IsInNameof(IdentifierNameSyntax identifier)
+        {
+            foreach (var invocation in identifier.Ancestors().OfType<InvocationExpressionSyntax>())
+            {
+                if (invocation.IsNameOf())
+                {
+                    return true;
+                }
+            }
+
+            return false;
         }
 
         // Returns the assignment when identifier is a target of a deconstruction like (x, y) = ...

@@ -445,5 +445,48 @@ namespace N
 }";
             RoslynAssert.Valid(Analyzer, Descriptor, code);
         }
+
+        [Test]
+        public static void NameofAfterDispose()
+        {
+            var code = @"
+namespace N
+{
+    using System.IO;
+
+    public static class C
+    {
+        public static string M(string fileName)
+        {
+            var stream = File.OpenRead(fileName);
+            stream.Dispose();
+            return nameof(stream);
+        }
+    }
+}";
+            RoslynAssert.Valid(Analyzer, Descriptor, code);
+        }
+
+        [Test]
+        public static void ObjectDisposedExceptionWithNameofAfterDispose()
+        {
+            var code = @"
+namespace N
+{
+    using System;
+    using System.IO;
+
+    public static class C
+    {
+        public static void M(string fileName)
+        {
+            var stream = File.OpenRead(fileName);
+            stream.Dispose();
+            throw new ObjectDisposedException(nameof(stream));
+        }
+    }
+}";
+            RoslynAssert.Valid(Analyzer, Descriptor, code);
+        }
     }
 }
