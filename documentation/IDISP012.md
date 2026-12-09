@@ -15,11 +15,38 @@ Property should not return created disposable.
 
 ## Motivation
 
-ADD MOTIVATION HERE
+A property or an indexer reads like a field: callers expect to get the same instance each time, and do not expect to own it. When the getter creates a new disposable on every call, each read leaks an instance that nobody disposes.
+
+```cs
+public Stream Stream => File.OpenRead(this.fileName);
+
+public Stream this[string fileName] => File.OpenRead(fileName);
+```
+
+The rule checks block-bodied and expression-bodied getters of properties and indexers, including partial ones.
 
 ## How to fix violations
 
-ADD HOW TO FIX VIOLATIONS HERE
+Make it a method, so that callers see that they create an instance and must dispose it:
+
+```cs
+public Stream OpenRead() => File.OpenRead(this.fileName);
+```
+
+Or create the instance once, store it in a member that the containing type disposes, and return the stored instance:
+
+```cs
+public sealed class C(string fileName) : IDisposable
+{
+    private readonly Stream stream = File.OpenRead(fileName);
+
+    public Stream Stream => this.stream;
+
+    public void Dispose() => this.stream.Dispose();
+}
+```
+
+A property that returns a factory, such as a `Func<Stream>`, is not reported: the caller who invokes it owns the result.
 
 <!-- start generated config severity -->
 ## Configure severity
