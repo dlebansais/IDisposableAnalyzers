@@ -85,4 +85,41 @@ namespace N
 }";
         RoslynAssert.Diagnostics(Analyzer, ExpectedDiagnostic, code);
     }
+
+    [Test]
+    public static void UsingDeclarationTargetTypedNew()
+    {
+        var code = @"
+namespace N
+{
+    using System.Net.Http;
+    using System.Threading.Tasks;
+
+    public class C
+    {
+        static async Task<HttpResponseMessage> M()
+        {
+            using HttpClient client = ↓new();
+            return await client.GetAsync(string.Empty);
+        }
+    }
+}";
+        RoslynAssert.Diagnostics(Analyzer, ExpectedDiagnostic, code);
+    }
+
+    [Test]
+    public static void FieldTargetTypedNew()
+    {
+        var code = @"
+namespace N
+{
+    using System.Net.Http;
+
+    public class C
+    {
+       private readonly HttpClient client = ↓new();
+    }
+}";
+        RoslynAssert.Diagnostics(Analyzer, ExpectedDiagnostic, code);
+    }
 }

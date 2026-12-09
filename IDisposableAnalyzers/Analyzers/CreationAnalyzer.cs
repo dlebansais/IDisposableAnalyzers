@@ -22,7 +22,7 @@ internal class CreationAnalyzer : DiagnosticAnalyzer
     {
         context.ConfigureGeneratedCodeAnalysis(GeneratedCodeAnalysisFlags.None);
         context.EnableConcurrentExecution();
-        context.RegisterSyntaxNodeAction(c => Handle(c), SyntaxKind.ObjectCreationExpression, SyntaxKind.InvocationExpression, SyntaxKind.SimpleMemberAccessExpression, SyntaxKind.ConditionalAccessExpression);
+        context.RegisterSyntaxNodeAction(c => Handle(c), SyntaxKind.ObjectCreationExpression, SyntaxKind.ImplicitObjectCreationExpression, SyntaxKind.InvocationExpression, SyntaxKind.SimpleMemberAccessExpression, SyntaxKind.ConditionalAccessExpression);
     }
 
     private static void Handle(SyntaxNodeAnalysisContext context)
@@ -37,7 +37,7 @@ internal class CreationAnalyzer : DiagnosticAnalyzer
                 context.ReportDiagnostic(Diagnostic.Create(Descriptors.IDISP004DoNotIgnoreCreated, context.Node.GetLocation()));
             }
 
-            if (context.Node is ObjectCreationExpressionSyntax objectCreation &&
+            if (context.Node is BaseObjectCreationExpressionSyntax objectCreation &&
                 context.SemanticModel.TryGetType(objectCreation, context.CancellationToken, out var type) &&
                 type.IsAssignableTo(KnownSymbols.HttpClient, context.Compilation) &&
                 !IsStaticInitializer(objectCreation) &&
@@ -59,7 +59,7 @@ internal class CreationAnalyzer : DiagnosticAnalyzer
                 => null,
             InvocationExpressionSyntax invocation
                 => invocation,
-            ObjectCreationExpressionSyntax objectCreation
+            BaseObjectCreationExpressionSyntax objectCreation
                 => objectCreation,
             MemberAccessExpressionSyntax { Expression: { } expression }
                 when context.SemanticModel.TryGetSymbol(expression, context.CancellationToken, out IPropertySymbol? property) &&
@@ -87,7 +87,7 @@ internal class CreationAnalyzer : DiagnosticAnalyzer
                propertyDeclaration.Modifiers.Any(SyntaxKind.StaticKeyword);
     }
 
-    private static bool IsLazyFactory(ObjectCreationExpressionSyntax objectCreation, SemanticModel semanticModel, CancellationToken cancellationToken, [NotNullWhen(true)] out BaseObjectCreationExpressionSyntax? lazyCreation)
+    private static bool IsLazyFactory(BaseObjectCreationExpressionSyntax objectCreation, SemanticModel semanticModel, CancellationToken cancellationToken, [NotNullWhen(true)] out BaseObjectCreationExpressionSyntax? lazyCreation)
     {
         // The factory of a Lazy<T> runs once, so the instance it creates is a single instance when the Lazy<T> is.
         if (objectCreation.Parent is LambdaExpressionSyntax lambda &&

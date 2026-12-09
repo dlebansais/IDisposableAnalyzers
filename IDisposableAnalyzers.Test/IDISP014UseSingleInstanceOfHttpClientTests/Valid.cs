@@ -148,4 +148,20 @@ namespace N
 }";
         RoslynAssert.Valid(Analyzer, httpClientCode, code);
     }
+
+    [Test]
+    public static void StaticFieldAssignedInInitializerTargetTypedNew()
+    {
+        var code = @"
+namespace N
+{
+    using System.Net.Http;
+
+    public class C
+    {
+        public static readonly HttpClient Client = new();
+    }
+}";
+        RoslynAssert.Valid(Analyzer, code);
+    }
 }
