@@ -192,6 +192,7 @@ internal static class Diagnostics
             """;
         RoslynAssert.Diagnostics(Analyzer, ExpectedDiagnostic, code);
     }
+
     [Test]
     public static void LocalFunctionWithOwnUsingDeclaration()
     {

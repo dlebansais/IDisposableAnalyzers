@@ -52,23 +52,6 @@ internal static class AllAnalyzersValid
         cacheTransaction.Dispose();
     }
 
-    private static Solution WithCodeFixes(Solution solution)
-    {
-        string directory = ProjectFile.Find("IDisposableAnalyzers.CodeFixes.csproj").DirectoryName;
-        Project project = solution.Projects.Single();
-
-        // AssemblyAttributes.cs is skipped because the analyzer project has its own assembly attributes.
-        foreach (string file in Directory.EnumerateFiles(directory, "*.cs", SearchOption.AllDirectories)
-                                         .Where(x => !x.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}", StringComparison.Ordinal) &&
-                                                     !x.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}", StringComparison.Ordinal) &&
-                                                     Path.GetFileName(x) != "AssemblyAttributes.cs"))
-        {
-            project = project.AddDocument(Path.GetFileName(file), File.ReadAllText(file), filePath: file).Project;
-        }
-
-        return project.Solution;
-    }
-
     [Test]
     public static void NotEmpty()
     {
@@ -119,5 +102,22 @@ namespace N
     }
 }";
         RoslynAssert.NoAnalyzerDiagnostics(analyzer, code);
+    }
+
+    private static Solution WithCodeFixes(Solution solution)
+    {
+        string directory = ProjectFile.Find("IDisposableAnalyzers.CodeFixes.csproj").DirectoryName;
+        Project project = solution.Projects.Single();
+
+        // AssemblyAttributes.cs is skipped because the analyzer project has its own assembly attributes.
+        foreach (string file in Directory.EnumerateFiles(directory, "*.cs", SearchOption.AllDirectories)
+                                         .Where(x => !x.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}", StringComparison.Ordinal) &&
+                                                     !x.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}", StringComparison.Ordinal) &&
+                                                     Path.GetFileName(x) != "AssemblyAttributes.cs"))
+        {
+            project = project.AddDocument(Path.GetFileName(file), File.ReadAllText(file), filePath: file).Project;
+        }
+
+        return project.Solution;
     }
 }

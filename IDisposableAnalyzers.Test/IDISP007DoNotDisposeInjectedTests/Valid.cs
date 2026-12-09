@@ -823,7 +823,7 @@ namespace N
         public void M() => ((delegate* unmanaged<void>)null)();
     }
 }";
-        RoslynAssert.Valid(Analyzer, code, Settings.Default.WithCompilationOptions(x => x.WithAllowUnsafe(true)));
+        RoslynAssert.Valid(Analyzer, code, Settings.Default.WithCompilationOptions(x => x.WithAllowUnsafe(enabled: true)));
     }
 
     [Test]

@@ -510,6 +510,7 @@ internal static partial class Valid
                 """.AssertReplace("new ValueTask<int>(1)", expression);
         RoslynAssert.Valid(Analyzer, disposable, code);
     }
+
     [Test]
     public static void LocalFunctionAfterUsingDeclarationReturningTask()
     {
