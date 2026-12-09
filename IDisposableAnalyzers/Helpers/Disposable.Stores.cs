@@ -187,6 +187,13 @@ internal static partial class Disposable
         return false;
     }
 
+    // ImmutableArray.Create(x), ImmutableList.CreateRange(xs) and the like return a collection that holds their arguments.
+    private static bool IsImmutableCollectionFactory(IMethodSymbol method)
+    {
+        return method is { IsStatic: true, MetadataName: "Create" or "CreateRange", ContainingType: { IsStatic: true, ContainingNamespace: { MetadataName: "Immutable", ContainingNamespace: { MetadataName: "Collections", ContainingNamespace: { MetadataName: "System", ContainingNamespace.IsGlobalNamespace: true } } } } } &&
+               method.ContainingType.MetadataName.StartsWith("Immutable", StringComparison.Ordinal);
+    }
+
     private static bool AccessibleInReturnValue(Target<ArgumentSyntax, IParameterSymbol, SyntaxNode> target, Recursion recursion, [NotNullWhen(true)] out ExpressionSyntax? creation)
     {
         switch (target)
@@ -195,7 +202,8 @@ internal static partial class Disposable
                 creation = invocation;
                 if (method.DeclaringSyntaxReferences.IsEmpty)
                 {
-                    return method == KnownSymbols.Tuple.Create;
+                    return method == KnownSymbols.Tuple.Create ||
+                           IsImmutableCollectionFactory(method);
                 }
 
                 if (method.ReturnsVoid ||

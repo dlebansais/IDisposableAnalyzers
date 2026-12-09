@@ -43,6 +43,12 @@ internal static partial class Disposable
                 when recursion.SemanticModel.GetTypeInfoSafe(collectionExpression, recursion.CancellationToken).ConvertedType == KnownSymbols.CompositeDisposable:
                 creation = collectionExpression;
                 return true;
+            case { Parent: InitializerExpressionSyntax { Parent: ExpressionSyntax arrayCreation and (ArrayCreationExpressionSyntax or ImplicitArrayCreationExpressionSyntax) } }
+                when DisposedByReturnValue(arrayCreation, recursion, out creation):
+                return true;
+            case { Parent: CollectionElementSyntax { Parent: CollectionExpressionSyntax collectionExpression } }
+                when DisposedByReturnValue(collectionExpression, recursion, out creation):
+                return true;
             case { Parent: ConditionalAccessExpressionSyntax conditional }
                 when conditional.WhenNotNull == candidate &&
                      recursion.Target(candidate) is { } target &&

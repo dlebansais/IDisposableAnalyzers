@@ -236,8 +236,13 @@ internal static partial class Disposable
             return !recursion.SemanticModel.IsAccessible(source.SpanStart, assignedMember.Symbol);
         }
 
-        FieldOrProperty? AssignedMember(IdentifierNameSyntax candidate)
+        FieldOrProperty? AssignedMember(ExpressionSyntax candidate)
         {
+            if (CollectionCopy(candidate, recursion) is { } copy)
+            {
+                return AssignedMember(copy);
+            }
+
             if (candidate.Parent is AssignmentExpressionSyntax { Right: { } right, Left: { } left } &&
                 right == candidate &&
                 recursion.SemanticModel.TryGetSymbol(left, recursion.CancellationToken, out var assignedSymbol) &&

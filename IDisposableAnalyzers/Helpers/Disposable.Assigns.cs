@@ -65,6 +65,10 @@ internal static partial class Disposable
                  Assigns(id, recursion, out fieldOrProperty)
             => true,
             { }
+            when CollectionCopy(candidate, recursion) is { } copy &&
+                 Assigns(copy, recursion, out fieldOrProperty)
+            => true,
+            { }
             when recursion.Operand(candidate) is { } operand
             => Assigns(operand, recursion, out fieldOrProperty) &&
                recursion.ContainingType.IsAssignableTo(fieldOrProperty.Symbol.ContainingType, recursion.SemanticModel.Compilation),
@@ -87,6 +91,29 @@ internal static partial class Disposable
                Assigns(target, recursion, out fieldOrProperty),
             _ => false,
         };
+    }
+
+    // items.ToArray(), items.ToList(), [.. items] and the like copy the elements of a collection, so the copy holds what the collection holds.
+    private static ExpressionSyntax? CollectionCopy(ExpressionSyntax candidate, Recursion recursion)
+    {
+        if (candidate is { Parent: SpreadElementSyntax { Parent: CollectionExpressionSyntax collectionExpression } } &&
+            recursion.SemanticModel.TryGetType(candidate, recursion.CancellationToken, out var spreadType) &&
+            !IsAssignableFrom(spreadType, recursion.SemanticModel.Compilation))
+        {
+            return collectionExpression;
+        }
+
+        if (candidate is { Parent: MemberAccessExpressionSyntax { Name.Identifier.ValueText: "ToArray" or "ToList" or "ToHashSet" or "ToImmutableArray" or "ToImmutableList" or "ToImmutableHashSet", Parent: InvocationExpressionSyntax invocation } memberAccess } &&
+            memberAccess.Expression == candidate &&
+            recursion.SemanticModel.TryGetSymbol(invocation, recursion.CancellationToken, out var method) &&
+            method.DeclaringSyntaxReferences.IsEmpty &&
+            recursion.SemanticModel.TryGetType(candidate, recursion.CancellationToken, out var type) &&
+            !IsAssignableFrom(type, recursion.SemanticModel.Compilation))
+        {
+            return invocation;
+        }
+
+        return null;
     }
 
     private static bool InitializesMember(ExpressionSyntax candidate, Recursion recursion, out FieldOrProperty fieldOrProperty)
