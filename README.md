@@ -1,6 +1,29 @@
 # IDisposableAnalyzers
 Roslyn analyzers for IDisposable
 
+## About this fork
+
+This repository is a fork of [DotNetAnalyzers/IDisposableAnalyzers](https://github.com/DotNetAnalyzers/IDisposableAnalyzers), created by Johan Larsson. The original project has not been updated since June 2024 and does not support recent versions of C#, Roslyn and .NET. This fork brings it up to date, starting from the last upstream commit. The rest of this README is the original documentation, and will be updated when the work is complete.
+
+Work done so far:
+
+* **Gu.Roslyn.Extensions.** The analyzers depend on [Gu.Roslyn.Extensions](https://github.com/GuOrg/Gu.Roslyn.Extensions), also by Johan Larsson (MIT license), which is no longer maintained either. Its source (version 0.17.1) is now part of this repository, with the unused files removed.
+* **Toolchain.** The tests and sample projects target .NET 10 and Roslyn 5. The analyzers reference Roslyn 5.0, so they run in Visual Studio 2026 and with the .NET 10 SDK. The code fixes moved to their own assembly, and the NuGet package is built by a dedicated project.
+* **Fixes from other forks.** Five fixes come from [IDisposableAnalyzers.Reloaded](https://github.com/GioAbq/IDisposableAnalyzers.Reloaded) by Jan Abramek, with their tests:
+  * IDISP004 no longer reports an enumerable created in a `foreach` expression. This fix includes upstream pull request [#574](https://github.com/DotNetAnalyzers/IDisposableAnalyzers/pull/574) by [Corniel](https://github.com/Corniel).
+  * The analyzers no longer crash on function pointer calls or on multi-targeted compilations.
+  * IDISP003 no longer reports a `using var` captured before a reassignment.
+  * IDISP013 no longer reports an awaitable inside a lambda.
+  * IDISP004 no longer reports `TcpClient.GetStream`.
+
+  A test for `DisposeWith` in System.Reactive 6.1 also comes from that fork.
+* **Bug fixes.** A systematic review of the analyzers found 43 problems, each now covered by regression tests: one code fix crash, 19 false positives, 14 missing diagnostics, 6 code fixes that produced wrong code, and 3 follow-ups. Two of them turned out to be already fixed and only gained tests.
+* **Tests.** The tests run on NUnit 5 and Microsoft.Testing.Platform, with the classic NUnit assertions replaced by `Assert.That`. This revealed tests that had never run: a test missing its `[Test]` attribute, and 16 tests in a generic fixture that NUnit 4 did not discover. They now run and pass.
+* **Dependencies.** The packages are on their latest versions, and the vulnerable ones are gone. Two are held back on purpose: ReactiveUI stays on version 21, the last before its new `DisposeWith` API, and Entity Framework Core on version 10, the last for .NET 10. The build is free of warnings.
+* **Visual Studio extension.** The VSIX installs in Visual Studio 2026, on x64 and Arm64.
+
+Next steps: support for the C# features added since the original project stopped, then new features.
+
 [![License](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![Gitter](https://badges.gitter.im/DotNetAnalyzers/IDisposableAnalyzers.svg)](https://gitter.im/DotNetAnalyzers/IDisposableAnalyzers?utm_source=badge&utm_medium=badge&utm_campaign=pr-badge&utm_content=badge)
 [![Build status](https://ci.appveyor.com/api/projects/status/nt35pbd1r08vj2m8/branch/master?svg=true)](https://ci.appveyor.com/project/JohanLarsson/idisposableanalyzers/branch/master)
