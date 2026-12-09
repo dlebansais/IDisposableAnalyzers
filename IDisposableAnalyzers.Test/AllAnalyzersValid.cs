@@ -3,6 +3,7 @@ namespace IDisposableAnalyzers.Test;
 
 using System;
 using System.Collections.Immutable;
+using System.IO;
 using System.Linq;
 using Gu.Roslyn.AnalyzerExtensions;
 using Gu.Roslyn.Asserts;
@@ -20,13 +21,15 @@ public static class AllAnalyzersValid
         .Select(t => (DiagnosticAnalyzer)Activator.CreateInstance(t))
         .ToImmutableArray();
 
-    // The analyzer project contains the source of Gu.Roslyn.Extensions, so it must not also reference the built analyzer assembly.
-    private static readonly Solution AnalyzersCode = CodeFactory.CreateSolution(
+    // The analyzer and code fix projects contain the source of Gu.Roslyn.Extensions, so they must not also reference the built assemblies.
+    // Both are analyzed as one project, as they were before the code fixes moved to their own assembly.
+    private static readonly Solution AnalyzersCode = WithCodeFixes(CodeFactory.CreateSolution(
         ProjectFile.Find("IDisposableAnalyzers.csproj"),
         settings: Settings.Default
                           .WithCompilationOptions(x => x.WithSuppressedDiagnostics("CS1701"))
                           .WithMetadataReferences(Settings.Default.MetadataReferences.Where(x => x is not PortableExecutableReference { FilePath: { } path } ||
-                                                                                                 !path.EndsWith("IDisposableAnalyzers.dll", StringComparison.OrdinalIgnoreCase))));
+                                                                                                 !(path.EndsWith("IDisposableAnalyzers.dll", StringComparison.OrdinalIgnoreCase) ||
+                                                                                                   path.EndsWith("IDisposableAnalyzers.CodeFixes.dll", StringComparison.OrdinalIgnoreCase))))));
 
     // ReSharper disable once InconsistentNaming
     private static readonly Solution ValidCode = CodeFactory.CreateSolution(
@@ -47,6 +50,23 @@ public static class AllAnalyzersValid
     public static void OneTimeTearDown()
     {
         cacheTransaction.Dispose();
+    }
+
+    private static Solution WithCodeFixes(Solution solution)
+    {
+        string directory = ProjectFile.Find("IDisposableAnalyzers.CodeFixes.csproj").DirectoryName;
+        Project project = solution.Projects.Single();
+
+        // AssemblyAttributes.cs is skipped because the analyzer project has its own assembly attributes.
+        foreach (string file in Directory.EnumerateFiles(directory, "*.cs", SearchOption.AllDirectories)
+                                         .Where(x => !x.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}", StringComparison.Ordinal) &&
+                                                     !x.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}", StringComparison.Ordinal) &&
+                                                     Path.GetFileName(x) != "AssemblyAttributes.cs"))
+        {
+            project = project.AddDocument(Path.GetFileName(file), File.ReadAllText(file), filePath: file).Project;
+        }
+
+        return project.Solution;
     }
 
     [Test]

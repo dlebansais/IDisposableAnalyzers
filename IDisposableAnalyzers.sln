@@ -58,6 +58,10 @@ Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "ValidCode", "ValidCode\Vali
 EndProject
 Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "ValidCode.Web", "ValidCode.Web\ValidCode.Web.csproj", "{2E2A331D-D45F-49E9-A4B7-FDF64367E2A5}"
 EndProject
+Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "IDisposableAnalyzers.CodeFixes", "IDisposableAnalyzers.CodeFixes\IDisposableAnalyzers.CodeFixes.csproj", "{5F08C6ED-5A2E-483B-AB67-2DE1FB2E7D4F}"
+EndProject
+Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "IDisposableAnalyzers.Package", "IDisposableAnalyzers.Package\IDisposableAnalyzers.Package.csproj", "{AD8D1B06-61FC-41B7-816D-6931EEFF1044}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -92,6 +96,14 @@ Global
 		{2E2A331D-D45F-49E9-A4B7-FDF64367E2A5}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{2E2A331D-D45F-49E9-A4B7-FDF64367E2A5}.Release|Any CPU.ActiveCfg = Release|Any CPU
 		{2E2A331D-D45F-49E9-A4B7-FDF64367E2A5}.Release|Any CPU.Build.0 = Release|Any CPU
+		{5F08C6ED-5A2E-483B-AB67-2DE1FB2E7D4F}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{5F08C6ED-5A2E-483B-AB67-2DE1FB2E7D4F}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{5F08C6ED-5A2E-483B-AB67-2DE1FB2E7D4F}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{5F08C6ED-5A2E-483B-AB67-2DE1FB2E7D4F}.Release|Any CPU.Build.0 = Release|Any CPU
+		{AD8D1B06-61FC-41B7-816D-6931EEFF1044}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{AD8D1B06-61FC-41B7-816D-6931EEFF1044}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{AD8D1B06-61FC-41B7-816D-6931EEFF1044}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{AD8D1B06-61FC-41B7-816D-6931EEFF1044}.Release|Any CPU.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE
