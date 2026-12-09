@@ -350,7 +350,6 @@ namespace N
         RoslynAssert.Valid(Analyzer, Disposable, code);
     }
 
-    [Ignore("Temp")]
     [Test]
     public static void LocalAssignedWithFileOpenReadDisposeWith()
     {

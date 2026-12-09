@@ -22,7 +22,7 @@ Work done so far:
 
   The handling of `CancellationToken.Register` answers an issue raised by [ycherkes](https://github.com/ycherkes) in [his fork](https://github.com/ycherkes/IDisposableAnalyzers/tree/ycherkes/fix-cancellation-token-registration), which made every registration a creation.
 * **Bug fixes.** A systematic review of the analyzers found 43 problems, each now covered by regression tests: one code fix crash, 19 false positives, 14 missing diagnostics, 6 code fixes that produced wrong code, and 3 follow-ups. Two of them turned out to be already fixed and only gained tests.
-* **Tests.** The tests run on NUnit 5 and Microsoft.Testing.Platform, with the classic NUnit assertions replaced by `Assert.That`. This revealed tests that had never run: a test missing its `[Test]` attribute, and 16 tests in a generic fixture that NUnit 4 did not discover. They now run and pass.
+* **Tests.** The tests run on NUnit 5 and Microsoft.Testing.Platform, with the classic NUnit assertions replaced by `Assert.That`. This revealed tests that had never run: a test missing its `[Test]` attribute, and 16 tests in a generic fixture that NUnit 4 did not discover. They now run and pass. A `DisposeWith` test ignored since 2020 now passes too.
 * **Dependencies.** The packages are on their latest versions, and the vulnerable ones are gone. Entity Framework Core is held back on purpose on version 10, the last for .NET 10. The build is free of warnings.
 * **Visual Studio extension.** The VSIX installs in Visual Studio 2026, on x64 and Arm64.
 * **New C# features.** The analyzers now understand the features of C# 11 to 14:
