@@ -34,6 +34,28 @@ public static class Diagnostics
     }
 
     [Test]
+    public static void ConditionalWithOneAsyncBranch()
+    {
+        var code = """
+            namespace N
+            {
+                using System.IO;
+                using System.Threading.Tasks;
+
+                public class C
+                {
+                    public Task<int> M(bool b)
+                    {
+                        using var stream = File.OpenRead(string.Empty);
+                        return ↓b ? stream.ReadAsync(new byte[1], 0, 1) : Task.FromResult(0);
+                    }
+                }
+            }
+            """;
+        RoslynAssert.Diagnostics(Analyzer, ExpectedDiagnostic, code);
+    }
+
+    [Test]
     public static void ValueTask()
     {
         var code = """

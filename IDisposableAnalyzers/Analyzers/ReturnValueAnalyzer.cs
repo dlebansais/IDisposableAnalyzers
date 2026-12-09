@@ -1,6 +1,7 @@
 ﻿namespace IDisposableAnalyzers;
 
 using System.Collections.Immutable;
+using System.Linq;
 using System.Threading;
 
 using Gu.Roslyn.AnalyzerExtensions;
@@ -150,6 +151,12 @@ internal class ReturnValueAnalyzer : DiagnosticAnalyzer
                     MemberAccessExpressionSyntax { Name.Identifier.ValueText: "CompletedTask" } memberAccess
                         => !(memberAccess.IsSymbol(KnownSymbols.Task.CompletedTask,         context.SemanticModel, context.CancellationToken)
                              || memberAccess.IsSymbol(KnownSymbols.ValueTask.CompletedTask, context.SemanticModel, context.CancellationToken)),
+                    ParenthesizedExpressionSyntax parenthesized
+                        => ShouldAwait(context, parenthesized.Expression),
+                    ConditionalExpressionSyntax conditional
+                        => ShouldAwait(context, conditional.WhenTrue) || ShouldAwait(context, conditional.WhenFalse),
+                    SwitchExpressionSyntax switchExpression
+                        => switchExpression.Arms.Any(x => ShouldAwait(context, x.Expression)),
                     DefaultExpressionSyntax => false,
                     LiteralExpressionSyntax => false,
                     BaseObjectCreationExpressionSyntax => false,

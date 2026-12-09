@@ -145,6 +145,56 @@ public static partial class Valid
     }
 
     [Test]
+    public static void ConditionalOfTaskFromResultInUsingDeclaration()
+    {
+        var code = """
+            namespace N
+            {
+                using System.IO;
+                using System.Threading.Tasks;
+
+                public class C
+                {
+                    public Task<long> M(bool b)
+                    {
+                        using var stream = File.OpenRead(string.Empty);
+                        return b ? Task.FromResult(stream.Length) : Task.FromResult(0L);
+                    }
+                }
+            }
+            """;
+        RoslynAssert.Valid(Analyzer, code);
+    }
+
+    [Test]
+    public static void SwitchExpressionOfCompletedTasksInUsing()
+    {
+        var code = """
+            namespace N
+            {
+                using System.IO;
+                using System.Threading.Tasks;
+
+                public class C
+                {
+                    public Task<long> M(int i)
+                    {
+                        using (var stream = File.OpenRead(string.Empty))
+                        {
+                            return i switch
+                            {
+                                0 => Task.FromResult(stream.Length),
+                                _ => (Task.FromResult(0L)),
+                            };
+                        }
+                    }
+                }
+            }
+            """;
+        RoslynAssert.Valid(Analyzer, code);
+    }
+
+    [Test]
     public static void TaskCompletedTask()
     {
         var code = """
