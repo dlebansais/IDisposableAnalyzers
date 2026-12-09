@@ -219,4 +219,58 @@ public static class Diagnostics
             """;
         RoslynAssert.Diagnostics(Analyzer, ExpectedDiagnostic, code);
     }
+
+    [Test]
+    public static void LambdaWithOwnUsingDeclaration()
+    {
+        var code = """
+            namespace N
+            {
+                using System;
+                using System.IO;
+                using System.Threading.Tasks;
+
+                public class C
+                {
+                    public Func<Task<int>> M()
+                    {
+                        return () =>
+                        {
+                            using var stream = File.OpenRead(string.Empty);
+                            return ↓stream.ReadAsync(new byte[1], 0, 1);
+                        };
+                    }
+                }
+            }
+            """;
+        RoslynAssert.Diagnostics(Analyzer, ExpectedDiagnostic, code);
+    }
+
+    [Test]
+    public static void LambdaWithOwnUsingStatement()
+    {
+        var code = """
+            namespace N
+            {
+                using System;
+                using System.IO;
+                using System.Threading.Tasks;
+
+                public class C
+                {
+                    public Func<Task<int>> M()
+                    {
+                        return () =>
+                        {
+                            using (var stream = File.OpenRead(string.Empty))
+                            {
+                                return ↓stream.ReadAsync(new byte[1], 0, 1);
+                            }
+                        };
+                    }
+                }
+            }
+            """;
+        RoslynAssert.Diagnostics(Analyzer, ExpectedDiagnostic, code);
+    }
 }

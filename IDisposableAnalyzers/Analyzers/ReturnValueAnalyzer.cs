@@ -139,7 +139,6 @@ internal class ReturnValueAnalyzer : DiagnosticAnalyzer
         if (ReturnType(context)?.IsAwaitable() == true &&
             IsInUsing(returnValue) &&
             !returnValue.TryFirstAncestorOrSelf<AwaitExpressionSyntax>(out _) &&
-            !returnValue.TryFirstAncestorOrSelf<AnonymousFunctionExpressionSyntax>(out _) &&
             ShouldAwait(context, returnValue))
         {
             context.ReportDiagnostic(Diagnostic.Create(Descriptors.IDISP013AwaitInUsing, returnValue.GetLocation()));
@@ -183,8 +182,8 @@ internal class ReturnValueAnalyzer : DiagnosticAnalyzer
 
     private static bool IsInUsing(SyntaxNode node)
     {
-        // A local function has its own scope: returning from it does not leave a using of the enclosing member.
-        _ = node.TryFirstAncestor<LocalFunctionStatementSyntax>(out var localFunction);
+        // A local function or a lambda has its own scope: returning from it does not leave a using of the enclosing member.
+        var function = node.Ancestors().FirstOrDefault(x => x is LocalFunctionStatementSyntax or AnonymousFunctionExpressionSyntax);
         if (node.TryFirstAncestor<UsingStatementSyntax>(out var usingStatement) &&
             IsInScope(usingStatement))
         {
@@ -214,7 +213,7 @@ internal class ReturnValueAnalyzer : DiagnosticAnalyzer
 
         return false;
 
-        bool IsInScope(SyntaxNode ancestor) => localFunction is null || localFunction.Contains(ancestor);
+        bool IsInScope(SyntaxNode ancestor) => function is null || function.Contains(ancestor);
     }
 
     private static bool IsUsing(ISymbol symbol, CancellationToken cancellationToken)
