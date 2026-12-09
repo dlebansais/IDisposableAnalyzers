@@ -55,6 +55,20 @@ internal class CreateAndAssignFieldFix : DocumentEditorCodeFixProvider
                                                       cancellationToken)
                                                   .ConfigureAwait(false);
 
+                    if (editor.SemanticModel.GetDeclaredSymbol(local, cancellationToken) is { } localSymbol)
+                    {
+                        foreach (var identifier in localCtor.DescendantNodes().OfType<IdentifierNameSyntax>())
+                        {
+                            if (identifier.Identifier.ValueText == local.Identifier.ValueText &&
+                                SymbolEqualityComparer.Default.Equals(editor.SemanticModel.GetSymbolInfo(identifier, cancellationToken).Symbol, localSymbol))
+                            {
+                                editor.ReplaceNode(
+                                    identifier,
+                                    (x, _) => fieldAccess.WithTriviaFrom(x));
+                            }
+                        }
+                    }
+
                     editor.ReplaceNode(
                         localDeclaration,
                         (x, g) => g.ExpressionStatement(

@@ -124,5 +124,94 @@ namespace N
             RoslynAssert.CodeFix(Analyzer, Fix, ExpectedDiagnostic, before, after);
             RoslynAssert.FixAll(Analyzer, Fix, ExpectedDiagnostic, before, after);
         }
+
+        [Test]
+        public static void LocalStillUsedToUnderscoreFieldInCtor()
+        {
+            var before = @"
+namespace N
+{
+    using System;
+    using System.IO;
+
+    public sealed class C
+    {
+        private readonly int _value;
+
+        public C(int value)
+        {
+            _value = value;
+            ↓var stream = File.OpenRead(string.Empty);
+            stream.ReadByte();
+        }
+
+        public int Value => _value;
+    }
+}";
+
+            var after = @"
+namespace N
+{
+    using System;
+    using System.IO;
+
+    public sealed class C
+    {
+        private readonly int _value;
+        private readonly FileStream _stream;
+
+        public C(int value)
+        {
+            _value = value;
+            _stream = File.OpenRead(string.Empty);
+            _stream.ReadByte();
+        }
+
+        public int Value => _value;
+    }
+}";
+            RoslynAssert.CodeFix(Analyzer, Fix, ExpectedDiagnostic, before, after);
+        }
+
+        [Test]
+        public static void LocalStillUsedToFieldInCtor()
+        {
+            var before = @"
+namespace N
+{
+    using System;
+    using System.IO;
+
+    public sealed class C
+    {
+        public C()
+        {
+            ↓var stream = File.OpenRead(string.Empty);
+            stream.ReadByte();
+            Action action = () => stream.ReadByte();
+        }
+    }
+}";
+
+            var after = @"
+namespace N
+{
+    using System;
+    using System.IO;
+
+    public sealed class C
+    {
+        private readonly FileStream stream;
+
+        public C()
+        {
+            this.stream = File.OpenRead(string.Empty);
+            this.stream.ReadByte();
+            Action action = () => this.stream.ReadByte();
+        }
+    }
+}";
+            RoslynAssert.CodeFix(Analyzer, Fix, ExpectedDiagnostic, before, after);
+        }
     }
 }
