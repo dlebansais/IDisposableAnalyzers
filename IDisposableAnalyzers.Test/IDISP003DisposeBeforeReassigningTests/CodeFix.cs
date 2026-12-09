@@ -1546,4 +1546,60 @@ namespace N
 }";
         RoslynAssert.CodeFix(Analyzer, Fix, ExpectedDiagnostic, before, after);
     }
+
+    [Test]
+    public static void FieldAssignedWhenShadowingParameterIsNull()
+    {
+        var before = @"
+namespace N
+{
+    using System;
+    using System.IO;
+
+    public sealed class C : IDisposable
+    {
+        private Stream? stream;
+
+        public void Open(Stream? stream)
+        {
+            if (stream == null)
+            {
+                ↓this.stream = File.OpenRead(string.Empty);
+            }
+        }
+
+        public void Dispose()
+        {
+            this.stream?.Dispose();
+        }
+    }
+}";
+
+        var after = @"
+namespace N
+{
+    using System;
+    using System.IO;
+
+    public sealed class C : IDisposable
+    {
+        private Stream? stream;
+
+        public void Open(Stream? stream)
+        {
+            if (stream == null)
+            {
+                this.stream?.Dispose();
+                this.stream = File.OpenRead(string.Empty);
+            }
+        }
+
+        public void Dispose()
+        {
+            this.stream?.Dispose();
+        }
+    }
+}";
+        RoslynAssert.CodeFix(Analyzer, Fix, ExpectedDiagnostic, before, after);
+    }
 }

@@ -323,7 +323,9 @@ internal class AssignmentAnalyzer : DiagnosticAnalyzer
         {
             if (expression is IdentifierNameSyntax identifierName)
             {
-                return identifierName.Identifier.ValueText == symbol.Name;
+                return identifierName.Identifier.ValueText == symbol.Name &&
+                       semanticModel.TryGetSymbol(identifierName, cancellationToken, out var candidate) &&
+                       SymbolComparer.Equal(candidate, symbol);
             }
 
             if (symbol.IsEitherKind(SymbolKind.Field, SymbolKind.Property) &&
