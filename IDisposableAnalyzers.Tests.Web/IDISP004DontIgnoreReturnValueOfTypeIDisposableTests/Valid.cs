@@ -86,7 +86,7 @@ namespace N
         }
     }
 }";
-        RoslynAssert.Valid(Analyzer, code, Settings.Default.WithAllowedCompilerDiagnostics(AllowedCompilerDiagnostics.Warnings));
+        RoslynAssert.Valid(Analyzer, code, ApplicationInsightsStandIn.Settings.WithAllowedCompilerDiagnostics(AllowedCompilerDiagnostics.Warnings));
     }
 
     [TestCase("var disposable = serviceProvider.GetRequiredService<Disposable>();")]

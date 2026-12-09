@@ -24,7 +24,7 @@ namespace N
     }
 }".AssertReplace("PLACEHOLDER", code);
             var syntaxTree = CSharpSyntaxTree.ParseText(testCode);
-            var compilation = CSharpCompilation.Create("test", new[] { syntaxTree }, Settings.Default.MetadataReferences);
+            var compilation = CSharpCompilation.Create("test", new[] { syntaxTree }, ApplicationInsightsStandIn.Settings.MetadataReferences);
             var semanticModel = compilation.GetSemanticModel(syntaxTree);
             var value = syntaxTree.FindExpression(code);
             Assert.That(Disposable.IsCreation(value, semanticModel, CancellationToken.None), Is.False);
