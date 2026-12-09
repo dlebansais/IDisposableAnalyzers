@@ -58,6 +58,7 @@ internal static partial class Disposable
         INamedTypeSymbol { ContainingNamespace: { MetadataName: "Tasks", ContainingNamespace: { MetadataName: "Threading", ContainingNamespace.MetadataName: "System" } }, MetadataName: "Task`1", TypeArguments: { Length: 1 } arguments }
             => IsAssignableFrom(arguments[0], compilation),
         { IsRefLikeType: true } => DisposeMethod.IsAccessibleOn(type, compilation),
+        ITypeParameterSymbol { AllowsRefLikeType: true } typeParameter => IsAssignableFromConstraint(typeParameter, compilation),
         _ => type.IsAssignableTo(KnownSymbols.IDisposable, compilation),
     };
 
@@ -102,5 +103,19 @@ internal static partial class Disposable
                    disposeMethod.TrySingleDeclaration(cancellationToken, out MethodDeclarationSyntax? declaration) &&
                    declaration is { Body.Statements.Count: 0, ExpressionBody: null };
         }
+    }
+
+    private static bool IsAssignableFromConstraint(ITypeParameterSymbol typeParameter, Compilation compilation)
+    {
+        // A type parameter that allows ref structs has no conversion to IDisposable, but it is disposable when one of its constraints is.
+        foreach (var constraintType in typeParameter.ConstraintTypes)
+        {
+            if (IsAssignableFrom(constraintType, compilation))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 }
