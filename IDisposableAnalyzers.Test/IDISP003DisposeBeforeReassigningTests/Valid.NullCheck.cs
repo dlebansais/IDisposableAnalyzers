@@ -36,4 +36,69 @@ namespace N
 }".AssertReplace("this.stream == null", nullCheck);
         RoslynAssert.Valid(Analyzer, DisposableCode, code);
     }
+
+    [TestCase("this.stream != null")]
+    [TestCase("null != this.stream")]
+    [TestCase("this.stream is not null")]
+    [TestCase("file == null || this.stream != null")]
+    public static void WhenNotNullGuardClauseReturnsBefore(string notNullCheck)
+    {
+        var code = @"
+namespace N
+{
+    using System;
+    using System.IO;
+
+    public sealed class C : IDisposable
+    {
+        private Stream? stream;
+
+        public void Open(string file)
+        {
+            if (this.stream != null)
+            {
+                return;
+            }
+
+            this.stream = File.OpenRead(file);
+        }
+
+        public void Dispose()
+        {
+            this.stream?.Dispose();
+        }
+    }
+}".AssertReplace("this.stream != null", notNullCheck);
+        RoslynAssert.Valid(Analyzer, DisposableCode, code);
+    }
+
+    [Test]
+    public static void WhenNotNullGuardClauseThrowsBefore()
+    {
+        var code = @"
+namespace N
+{
+    using System;
+    using System.IO;
+
+    public sealed class C : IDisposable
+    {
+        private Stream? stream;
+
+        public void Open(string file)
+        {
+            if (this.stream != null)
+                throw new InvalidOperationException();
+
+            this.stream = File.OpenRead(file);
+        }
+
+        public void Dispose()
+        {
+            this.stream?.Dispose();
+        }
+    }
+}";
+        RoslynAssert.Valid(Analyzer, DisposableCode, code);
+    }
 }

@@ -1,6 +1,7 @@
 ﻿namespace IDisposableAnalyzers;
 
 using System.Collections.Immutable;
+using System.Linq;
 using System.Threading;
 
 using Gu.Roslyn.AnalyzerExtensions;
@@ -136,9 +137,96 @@ internal class AssignmentAnalyzer : DiagnosticAnalyzer
 
     private static bool IsNullChecked(ISymbol symbol, SyntaxNode context, SemanticModel semanticModel, CancellationToken cancellationToken)
     {
-        return context.TryFirstAncestor(out IfStatementSyntax? ifStatement) &&
-               ifStatement.Statement.Contains(context) &&
-               IsNullCheck(ifStatement.Condition);
+        return (context.TryFirstAncestor(out IfStatementSyntax? ifStatement) &&
+                ifStatement.Statement.Contains(context) &&
+                IsNullCheck(ifStatement.Condition)) ||
+               IsAfterNotNullGuard();
+
+        bool IsAfterNotNullGuard()
+        {
+            foreach (var ancestor in context.Ancestors())
+            {
+                switch (ancestor)
+                {
+                    case BlockSyntax block:
+                        foreach (var statement in block.Statements)
+                        {
+                            if (statement.Contains(context))
+                            {
+                                break;
+                            }
+
+                            if (statement is IfStatementSyntax { Else: null } guard &&
+                                IsExit(guard.Statement) &&
+                                IsNotNullCheck(guard.Condition) &&
+                                !IsAssignedAfter(guard, block))
+                            {
+                                return true;
+                            }
+                        }
+
+                        break;
+                    case WhileStatementSyntax:
+                    case DoStatementSyntax:
+                    case ForStatementSyntax:
+                    case CommonForEachStatementSyntax:
+                    case AnonymousFunctionExpressionSyntax:
+                    case LocalFunctionStatementSyntax:
+                    case MemberDeclarationSyntax:
+                        return false;
+                }
+            }
+
+            return false;
+        }
+
+        static bool IsExit(StatementSyntax statement)
+        {
+            return statement switch
+            {
+                ReturnStatementSyntax or ThrowStatementSyntax => true,
+                BlockSyntax { Statements: { Count: > 0 } statements } block
+                    => statements.Last() is ReturnStatementSyntax or ThrowStatementSyntax &&
+                       !block.DescendantNodes().Any(x => x is BreakStatementSyntax or ContinueStatementSyntax or GotoStatementSyntax),
+                _ => false,
+            };
+        }
+
+        bool IsNotNullCheck(ExpressionSyntax candidate)
+        {
+            switch (candidate)
+            {
+                case IsPatternExpressionSyntax { Pattern: UnaryPatternSyntax { Pattern: ConstantPatternSyntax constantPattern } unaryPattern } isPattern
+                    when unaryPattern.OperatorToken.IsKind(SyntaxKind.NotKeyword):
+                    return IsSymbol(isPattern.Expression) &&
+                           constantPattern.Expression.IsKind(SyntaxKind.NullLiteralExpression);
+                case BinaryExpressionSyntax binary
+                    when binary.IsKind(SyntaxKind.NotEqualsExpression):
+                    return (binary.Left.IsKind(SyntaxKind.NullLiteralExpression) && IsSymbol(binary.Right)) ||
+                           (IsSymbol(binary.Left) && binary.Right.IsKind(SyntaxKind.NullLiteralExpression));
+                case BinaryExpressionSyntax binary
+                    when binary.IsKind(SyntaxKind.LogicalOrExpression):
+                    return IsNotNullCheck(binary.Left) || IsNotNullCheck(binary.Right);
+                default:
+                    return false;
+            }
+        }
+
+        bool IsAssignedAfter(IfStatementSyntax guard, BlockSyntax block)
+        {
+            using var walker = AssignmentExecutionWalker.Borrow(block, SearchScope.Member, semanticModel, cancellationToken);
+            foreach (var assignment in walker.Assignments)
+            {
+                if (IsSymbol(assignment.Left) &&
+                    assignment.SpanStart > guard.Span.End &&
+                    assignment.SpanStart < context.SpanStart)
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
 
         bool IsNullCheck(ExpressionSyntax candidate)
         {
