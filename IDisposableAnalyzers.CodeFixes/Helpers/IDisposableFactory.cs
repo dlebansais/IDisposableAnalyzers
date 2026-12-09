@@ -350,6 +350,12 @@ internal static class IDisposableFactory
 
             MemberAccessContext Default(ExpressionSyntax expression)
             {
+                // A member of a value type that is not nullable is never null, and ?. does not compile on it.
+                if (disposable.Type is { IsValueType: true } and not { OriginalDefinition.SpecialType: SpecialType.System_Nullable_T })
+                {
+                    return new MemberAccessContext(expression, null);
+                }
+
                 if (semanticModel.GetNullableContext(disposable.Symbol.Locations[0].SourceSpan.Start) == NullableContext.Enabled)
                 {
                     return semanticModel.GetSpeculativeTypeInfo(Position(), expression, SpeculativeBindingOption.BindAsExpression).Nullability.FlowState == NullableFlowState.NotNull

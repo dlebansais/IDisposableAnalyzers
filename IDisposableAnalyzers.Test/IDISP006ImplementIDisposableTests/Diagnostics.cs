@@ -52,4 +52,26 @@ internal static class Diagnostics
 
         RoslynAssert.Diagnostics(Analyzer, ExpectedDiagnostic.WithMessage(message), Types, code);
     }
+
+    [Test]
+    public static void CancellationTokenRegistrationField()
+    {
+        var code = """
+            namespace N;
+
+            using System.Threading;
+
+            public sealed class C
+            {
+                ↓private readonly CancellationTokenRegistration r;
+
+                public C(CancellationToken token)
+                {
+                    this.r = token.Register(() => { });
+                }
+            }
+            """;
+
+        RoslynAssert.Diagnostics(Analyzer, ExpectedDiagnostic, code);
+    }
 }

@@ -51,6 +51,18 @@ public sealed class Foo
 
 A created value whose type implements only `IAsyncDisposable` is reported too. The code fix adds `await using` in an async function, and is not offered in a method that is not async.
 
+## CancellationToken.Register
+
+The `CancellationTokenRegistration` returned by `CancellationToken.Register` keeps the callback alive as long as the token, so it is a created value that must be disposed.
+It is not reported when the token never cancels (`CancellationToken.None`, `default(CancellationToken)`) or is the `Token` of a local `CancellationTokenSource` that the method disposes and does not return or store: the registration is released with the source.
+
+```c#
+using var cts = new CancellationTokenSource();
+_ = cts.Token.Register(OnCancel); // Not reported.
+
+using var registration = token.Register(OnCancel); // A token from elsewhere: dispose the registration.
+```
+
 <!-- start generated config severity -->
 ## Configure severity
 

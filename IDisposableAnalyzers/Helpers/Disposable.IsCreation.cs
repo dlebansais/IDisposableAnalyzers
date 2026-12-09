@@ -204,6 +204,45 @@ internal static partial class Disposable
                IsAssignableFrom(type, semanticModel.Compilation);
     }
 
+    // A registration on a token that never cancels, or on the token of a local source disposed in the same scope,
+    // is released with the source, so it does not have to be disposed.
+    private static bool IsRegistrationOnScopedToken(ExpressionSyntax candidate, SemanticModel semanticModel, CancellationToken cancellationToken)
+    {
+        if (candidate is not InvocationExpressionSyntax { Expression: MemberAccessExpressionSyntax { Expression: { } receiver } })
+        {
+            return false;
+        }
+
+        if (receiver is DefaultExpressionSyntax)
+        {
+            return true;
+        }
+
+        if (!semanticModel.TryGetSymbol(receiver, cancellationToken, out var receiverSymbol))
+        {
+            return false;
+        }
+
+        return receiverSymbol switch
+        {
+            IPropertySymbol { IsStatic: true, MetadataName: "None", ContainingType.MetadataName: "CancellationToken" } => true,
+            IPropertySymbol { MetadataName: "Token", ContainingType.MetadataName: "CancellationTokenSource" }
+                => receiver is MemberAccessExpressionSyntax { Expression: { } source } &&
+                   semanticModel.TryGetSymbol(source, cancellationToken, out var sourceSymbol) &&
+                   sourceSymbol is ILocalSymbol local &&
+                   IsDisposedLocalThatDoesNotEscape(local),
+            _ => false,
+        };
+
+        bool IsDisposedLocalThatDoesNotEscape(ILocalSymbol local)
+        {
+            return Disposes(local, semanticModel, cancellationToken) &&
+                   !Returns(new LocalOrParameter(local), semanticModel, cancellationToken) &&
+                   !Stores(new LocalOrParameter(local), semanticModel, cancellationToken, out _) &&
+                   !Assigns(new LocalOrParameter(local), semanticModel, cancellationToken, out _);
+        }
+    }
+
     /// <summary>
     /// Check if any path returns a created IDisposable.
     /// </summary>
@@ -259,7 +298,7 @@ internal static partial class Disposable
                 IMethodSymbol { ContainingType.MetadataName: "Process", MetadataName: "Start" } => true,
                 IMethodSymbol { MetadataName: "GetService" } => false,
                 IMethodSymbol { MetadataName: "GetRequiredService" } => false,
-                IMethodSymbol { ContainingType.MetadataName: "CancellationToken", MetadataName: "Register" } => false,
+                IMethodSymbol { ContainingType.MetadataName: "CancellationToken", MetadataName: "Register" } => !IsRegistrationOnScopedToken(candidate, semanticModel, cancellationToken),
                 IMethodSymbol { ContainingType.MetadataName: "ConstructorInfo", MetadataName: "Invoke" } => InferFromUse(),
                 IMethodSymbol { ContainingType.MetadataName: "Enumerable" } => false,
                 IMethodSymbol { ContainingType.MetadataName: "HttpResponseMessage", MetadataName: "EnsureSuccessStatusCode" } => false,
