@@ -300,7 +300,7 @@ internal static partial class Disposable
             return false;
         }
 
-        if (candidate is ObjectCreationExpressionSyntax or ArrayCreationExpressionSyntax or ImplicitArrayCreationExpressionSyntax or InitializerExpressionSyntax)
+        if (candidate is BaseObjectCreationExpressionSyntax or ArrayCreationExpressionSyntax or ImplicitArrayCreationExpressionSyntax or InitializerExpressionSyntax)
         {
             switch (semanticModel.GetType(candidate, cancellationToken))
             {

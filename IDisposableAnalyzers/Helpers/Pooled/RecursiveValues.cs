@@ -121,10 +121,13 @@ internal sealed class RecursiveValues : IEnumerator<ExpressionSyntax>
             case ImplicitArrayCreationExpressionSyntax _:
             case InitializerExpressionSyntax _:
             case LiteralExpressionSyntax _:
-            case ObjectCreationExpressionSyntax _:
+            case BaseObjectCreationExpressionSyntax _:
             case TypeOfExpressionSyntax _:
                 this.values.Add(assignedValue);
                 return true;
+            case BinaryExpressionSyntax or CastExpressionSyntax
+                when this.UserDefinedOperator(assignedValue) is { } method:
+                return this.AddOperatorReturnValues(assignedValue, method);
             case BinaryExpressionSyntax { Left: { }, OperatorToken.ValueText: "as" } binary:
                 return this.AddRecursiveValues(binary.Left);
             case BinaryExpressionSyntax { Left: { }, OperatorToken.ValueText: "??", Right: { } } binary:
@@ -225,6 +228,24 @@ internal sealed class RecursiveValues : IEnumerator<ExpressionSyntax>
         }
 
         return false;
+    }
+
+    // A user-defined operator or conversion returns what its declaration returns, such as a wrapper it creates, not its operand.
+    private IMethodSymbol? UserDefinedOperator(ExpressionSyntax expression)
+        => this.semanticModel.GetSymbolSafe(expression, this.cancellationToken) is IMethodSymbol { MethodKind: MethodKind.UserDefinedOperator or MethodKind.Conversion } method
+            ? method
+            : null;
+
+    private bool AddOperatorReturnValues(ExpressionSyntax expression, IMethodSymbol method)
+    {
+        if (method.TrySingleDeclaration(this.cancellationToken, out SyntaxNode? declaration))
+        {
+            using var walker = Gu.Roslyn.AnalyzerExtensions.ReturnValueWalker.Borrow(declaration);
+            return this.AddManyRecursively(walker.ReturnValues);
+        }
+
+        this.values.Add(expression);
+        return true;
     }
 
     private bool AddManyRecursively(IReadOnlyList<ExpressionSyntax> newValues)

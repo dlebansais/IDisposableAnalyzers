@@ -50,6 +50,13 @@ internal static partial class Disposable
             case { Parent: ArgumentSyntax argument }
                 when recursion.Target(argument) is { } target:
                 return DisposedByReturnValue(target, recursion, out creation);
+
+            // A user-defined operator or conversion that wraps its operand, such as `=> new Wrapper(stream)`, gives it to its result.
+            case { Parent: ExpressionSyntax parent and (BinaryExpressionSyntax or CastExpressionSyntax) }
+                when recursion.Operand(candidate) is { } operand &&
+                     DisposedByReturnValue(operand, recursion):
+                creation = parent;
+                return true;
             case { Parent: InitializerExpressionSyntax { Parent: BaseObjectCreationExpressionSyntax objectCreation } }
                 when recursion.SemanticModel.TryGetType(objectCreation, recursion.CancellationToken, out var type) &&
                      type == KnownSymbols.CompositeDisposable:

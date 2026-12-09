@@ -159,6 +159,8 @@ internal static partial class Disposable
                 => IgnoresParameter(operand.Symbol, operand.Declaration, operand.Source, left, recursion),
             BinaryExpressionSyntax binary
                 => IgnoresParameter(operand.Symbol, operand.Declaration, operand.Source, binary, recursion),
+            CastExpressionSyntax cast
+                => IgnoresParameter(operand.Symbol, operand.Declaration, operand.Source, cast, recursion),
             _ => false,
         };
     }
@@ -187,6 +189,13 @@ internal static partial class Disposable
                 case SyntaxKind.NotEqualsExpression:
                     return true;
                 case SyntaxKind.Argument:
+                    // A parameter passed to a creation that the method returns, such as `=> new Wrapper(stream)`, is ignored when the result of the call is.
+                    if (parentExpression is not null &&
+                        IsWrappedInReturnValue((ArgumentSyntax)candidate.Parent))
+                    {
+                        return Ignores(parentExpression, recursion);
+                    }
+
                     // Stopping analysis here assuming it is handled
                     return false;
             }
@@ -214,6 +223,14 @@ internal static partial class Disposable
             }
 
             return false;
+        }
+
+        bool IsWrappedInReturnValue(ArgumentSyntax argument)
+        {
+            using var temp = Recursion.Borrow(recursion.ContainingType, recursion.SemanticModel, recursion.CancellationToken);
+            return temp.Target(argument) is { } target &&
+                   DisposedByReturnValue(target, temp, out var creation) &&
+                   Returns(creation, temp);
         }
 
         bool IsReturned(IdentifierNameSyntax candidate)
