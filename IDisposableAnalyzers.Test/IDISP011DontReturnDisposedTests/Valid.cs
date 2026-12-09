@@ -1355,4 +1355,37 @@ namespace N
 }";
         RoslynAssert.Valid(Analyzer, code);
     }
+
+    [Test]
+    public static void ReturnFromTryDisposedInFinallyOnFailure()
+    {
+        var code = @"
+namespace N
+{
+    using System.IO;
+
+    public class C
+    {
+        public MemoryStream M()
+        {
+            var ms = new MemoryStream();
+            var success = false;
+            try
+            {
+                ms.WriteByte(1);
+                success = true;
+                return ms;
+            }
+            finally
+            {
+                if (!success)
+                {
+                    ms.Dispose();
+                }
+            }
+        }
+    }
+}";
+        RoslynAssert.Valid(Analyzer, code);
+    }
 }

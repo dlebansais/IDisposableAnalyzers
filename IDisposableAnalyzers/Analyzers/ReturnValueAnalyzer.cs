@@ -98,6 +98,7 @@ internal class ReturnValueAnalyzer : DiagnosticAnalyzer
             context.SemanticModel.TryGetSymbol(returnValue, context.CancellationToken, out var returnedSymbol))
         {
             if (IsUsing(returnedSymbol, context.CancellationToken) ||
+                IsDisposedInFinally(returnedSymbol, returnValue, context.SemanticModel, context.CancellationToken) ||
                 Disposable.IsDisposedBefore(returnedSymbol, returnValue, context.SemanticModel, context.CancellationToken))
             {
                 context.ReportDiagnostic(Diagnostic.Create(Descriptors.IDISP011DontReturnDisposed, returnValue.GetLocation()));
@@ -215,6 +216,75 @@ internal class ReturnValueAnalyzer : DiagnosticAnalyzer
         return false;
 
         bool IsInScope(SyntaxNode ancestor) => function is null || function.Contains(ancestor);
+    }
+
+    private static bool IsDisposedInFinally(ISymbol symbol, ExpressionSyntax returnValue, SemanticModel semanticModel, CancellationToken cancellationToken)
+    {
+        // A finally block runs after the return value is evaluated and before the caller gets it.
+        // Only a dispose that is a statement of the finally block itself is certain to run.
+        foreach (var ancestor in returnValue.Ancestors())
+        {
+            switch (ancestor)
+            {
+                case AnonymousFunctionExpressionSyntax _:
+                case LocalFunctionStatementSyntax _:
+                case BaseMethodDeclarationSyntax _:
+                case AccessorDeclarationSyntax _:
+                    return false;
+                case TryStatementSyntax { Finally.Block: { } finallyBlock }
+                    when !finallyBlock.Contains(returnValue) &&
+                         IsDisposedIn(finallyBlock):
+                    return true;
+            }
+        }
+
+        return false;
+
+        bool IsDisposedIn(BlockSyntax finallyBlock)
+        {
+            foreach (var statement in finallyBlock.Statements)
+            {
+                if (statement is ExpressionStatementSyntax { Expression: { } expression } &&
+                    Invocation(expression) is { } disposeInvocation &&
+                    DisposeCall.MatchAny(disposeInvocation, semanticModel, cancellationToken) is { } dispose &&
+                    dispose.IsDisposing(symbol, semanticModel, cancellationToken))
+                {
+                    return true;
+                }
+
+                if (IsAssigning(statement))
+                {
+                    return false;
+                }
+            }
+
+            return false;
+        }
+
+        static InvocationExpressionSyntax? Invocation(ExpressionSyntax expression)
+        {
+            return expression switch
+            {
+                InvocationExpressionSyntax invocation => invocation,
+                ConditionalAccessExpressionSyntax { WhenNotNull: InvocationExpressionSyntax invocation } => invocation,
+                _ => null,
+            };
+        }
+
+        bool IsAssigning(StatementSyntax statement)
+        {
+            using var walker = AssignmentWalker.Borrow(statement);
+            foreach (var assignment in walker.Assignments)
+            {
+                if (semanticModel.TryGetSymbol(assignment.Left, cancellationToken, out var assigned) &&
+                    SymbolComparer.Equal(assigned, symbol))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
     }
 
     private static bool IsUsing(ISymbol symbol, CancellationToken cancellationToken)

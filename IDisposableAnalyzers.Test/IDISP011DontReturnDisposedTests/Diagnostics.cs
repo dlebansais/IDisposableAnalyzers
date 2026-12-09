@@ -141,4 +141,58 @@ namespace N
 }";
         RoslynAssert.Diagnostics(Analyzer, ExpectedDiagnostic, code);
     }
+
+    [Test]
+    public static void ReturnFromTryDisposedInFinally()
+    {
+        var code = @"
+namespace N
+{
+    using System.IO;
+
+    public class C
+    {
+        public MemoryStream M()
+        {
+            var ms = new MemoryStream();
+            try
+            {
+                return ↓ms;
+            }
+            finally
+            {
+                ms.Dispose();
+            }
+        }
+    }
+}";
+        RoslynAssert.Diagnostics(Analyzer, ExpectedDiagnostic, code);
+    }
+
+    [Test]
+    public static void ReturnFromTryDisposedInFinallyWithConditionalAccess()
+    {
+        var code = @"
+namespace N
+{
+    using System.IO;
+
+    public class C
+    {
+        public MemoryStream? M()
+        {
+            MemoryStream? ms = new MemoryStream();
+            try
+            {
+                return ↓ms;
+            }
+            finally
+            {
+                ms?.Dispose();
+            }
+        }
+    }
+}";
+        RoslynAssert.Diagnostics(Analyzer, ExpectedDiagnostic, code);
+    }
 }
