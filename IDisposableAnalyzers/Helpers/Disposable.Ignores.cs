@@ -106,7 +106,8 @@ internal static partial class Disposable
 
     private static bool Ignores(Target<ArgumentSyntax, IParameterSymbol, BaseMethodDeclarationSyntax> target, Recursion recursion)
     {
-        if (target.Symbol.Type.MetadataName is "TestDelegate" or "AsyncTestDelegate")
+        if (target.Symbol.Type.MetadataName is "TestDelegate" or "AsyncTestDelegate" ||
+            IsNUnitAssertDelegate(target.Symbol))
         {
             return false;
         }
@@ -175,6 +176,13 @@ internal static partial class Disposable
         }
 
         return false;
+    }
+
+    // NUnit 4.6 added overloads of Assert.Throws and Assert.ThrowsAsync that take System.Action and System.Func<Task> instead of TestDelegate and AsyncTestDelegate.
+    private static bool IsNUnitAssertDelegate(IParameterSymbol parameter)
+    {
+        return parameter is { Type.TypeKind: TypeKind.Delegate, ContainingSymbol: IMethodSymbol { ContainingType: { } containingType } } &&
+               containingType == KnownSymbols.NUnit.Assert;
     }
 
     private static bool Ignores(VariableDeclaratorSyntax declarator, Recursion recursion)
