@@ -38,6 +38,12 @@ internal static partial class Disposable
                     usage.FirstAncestor<IfStatementSyntax>() is { Statement: { } statement } ifStatement &&
                     scope.Contains(ifStatement))
                 {
+                    if (usage.Parent is IsPatternExpressionSyntax &&
+                        ifStatement.Condition.Contains(usage))
+                    {
+                        return false;
+                    }
+
                     if (statement.Contains(usage))
                     {
                         if (IsNotNullCheck(ifStatement.Condition, localOrParameter.Name))

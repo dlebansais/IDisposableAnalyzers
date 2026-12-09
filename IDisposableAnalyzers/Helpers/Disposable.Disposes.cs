@@ -91,6 +91,10 @@ internal static partial class Disposable
                 when Identity(candidate, recursion) is { } id &&
                      Disposes(id, recursion)
                 => true,
+            { Parent: IsPatternExpressionSyntax { Pattern: DeclarationPatternSyntax { Designation: SingleVariableDesignationSyntax designation } } }
+                => DisposesPatternVariable(designation),
+            { Parent: IsPatternExpressionSyntax { Pattern: RecursivePatternSyntax { Designation: SingleVariableDesignationSyntax designation } } }
+                => DisposesPatternVariable(designation),
             { Parent: ForEachStatementSyntax parent }
                 when parent.Expression == candidate
                 => true,
@@ -127,6 +131,23 @@ internal static partial class Disposable
                    Disposes(target, recursion),
             _ => false,
         };
+
+        bool DisposesPatternVariable(SingleVariableDesignationSyntax designation)
+        {
+            if (recursion.SemanticModel.TryGetSymbol(designation, recursion.CancellationToken, out var local))
+            {
+                using var walker = UsagesWalker.Borrow(new LocalOrParameter(local), recursion.SemanticModel, recursion.CancellationToken);
+                foreach (var usage in walker.Usages)
+                {
+                    if (Disposes(usage, recursion))
+                    {
+                        return true;
+                    }
+                }
+            }
+
+            return false;
+        }
 
         bool IsDisposeOrReturnValueDisposed(InvocationExpressionSyntax invocation)
         {

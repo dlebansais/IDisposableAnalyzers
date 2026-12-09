@@ -221,4 +221,29 @@ namespace N
 
         RoslynAssert.Valid(Analyzer, Descriptor, code);
     }
+
+    [Test]
+    public static void DisposedViaIsPatternVariable()
+    {
+        var code = @"
+namespace N
+{
+    using System;
+    using System.IO;
+
+    public class C
+    {
+        public void M()
+        {
+            object o = File.OpenRead(string.Empty);
+            if (o is IDisposable disposable)
+            {
+                disposable.Dispose();
+            }
+        }
+    }
+}";
+
+        RoslynAssert.Valid(Analyzer, Descriptor, code);
+    }
 }
