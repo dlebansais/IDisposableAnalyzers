@@ -26,7 +26,7 @@ internal class SuppressFinalizeAnalyzer : DiagnosticAnalyzer
             invocation.IsSymbol(KnownSymbols.GC.SuppressFinalize, context.SemanticModel, context.CancellationToken) &&
             context.SemanticModel.TryGetNamedType(arguments[0].Expression, context.CancellationToken, out var type) &&
             type.IsSealed &&
-            !type.TryFindFirstMethod(x => x.MethodKind == MethodKind.Destructor, out _))
+            !type.TryFindFirstMethodRecursive(x => x.MethodKind == MethodKind.Destructor && x.ContainingType.SpecialType != SpecialType.System_Object, out _))
         {
             context.ReportDiagnostic(
                 Diagnostic.Create(

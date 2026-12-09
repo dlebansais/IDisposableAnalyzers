@@ -88,4 +88,42 @@ namespace N
 }";
         RoslynAssert.Valid(Analyzer, code);
     }
+
+    [Test]
+    public static void SealedDerivedFromBaseWithFinalizer()
+    {
+        var code = @"
+namespace N
+{
+    using System;
+
+    public class Base : IDisposable
+    {
+        ~Base()
+        {
+            this.Dispose(false);
+        }
+
+        public void Dispose()
+        {
+            this.Dispose(true);
+            GC.SuppressFinalize(this);
+        }
+
+        protected virtual void Dispose(bool disposing)
+        {
+        }
+    }
+
+    public sealed class C : Base
+    {
+        public void Close()
+        {
+            this.Dispose(true);
+            GC.SuppressFinalize(this);
+        }
+    }
+}";
+        RoslynAssert.Valid(Analyzer, code);
+    }
 }
