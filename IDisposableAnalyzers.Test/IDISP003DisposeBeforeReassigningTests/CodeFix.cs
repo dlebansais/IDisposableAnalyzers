@@ -1442,4 +1442,108 @@ namespace N
 }";
         RoslynAssert.CodeFix(Analyzer, Fix, ExpectedDiagnostic, before, after);
     }
+
+    [Test]
+    public static void FieldReassignedInTupleDeconstruction()
+    {
+        var before = @"
+namespace N
+{
+    using System;
+    using System.IO;
+
+    public sealed class C : IDisposable
+    {
+        private Stream stream = File.OpenRead(string.Empty);
+        private int n;
+
+        public void M()
+        {
+            (↓this.stream, this.n) = (File.OpenRead(string.Empty), 1);
+        }
+
+        public void Dispose()
+        {
+            this.stream.Dispose();
+        }
+    }
+}";
+
+        var after = @"
+namespace N
+{
+    using System;
+    using System.IO;
+
+    public sealed class C : IDisposable
+    {
+        private Stream stream = File.OpenRead(string.Empty);
+        private int n;
+
+        public void M()
+        {
+            this.stream?.Dispose();
+            (this.stream, this.n) = (File.OpenRead(string.Empty), 1);
+        }
+
+        public void Dispose()
+        {
+            this.stream.Dispose();
+        }
+    }
+}";
+        RoslynAssert.CodeFix(Analyzer, Fix, ExpectedDiagnostic, before, after);
+    }
+
+    [Test]
+    public static void FieldReassignedInNestedTupleDeconstruction()
+    {
+        var before = @"
+namespace N
+{
+    using System;
+    using System.IO;
+
+    public sealed class C : IDisposable
+    {
+        private Stream stream = File.OpenRead(string.Empty);
+        private int n;
+
+        public void M()
+        {
+            (this.n, (↓this.stream, _)) = (1, (File.OpenRead(string.Empty), 2));
+        }
+
+        public void Dispose()
+        {
+            this.stream.Dispose();
+        }
+    }
+}";
+
+        var after = @"
+namespace N
+{
+    using System;
+    using System.IO;
+
+    public sealed class C : IDisposable
+    {
+        private Stream stream = File.OpenRead(string.Empty);
+        private int n;
+
+        public void M()
+        {
+            this.stream?.Dispose();
+            (this.n, (this.stream, _)) = (1, (File.OpenRead(string.Empty), 2));
+        }
+
+        public void Dispose()
+        {
+            this.stream.Dispose();
+        }
+    }
+}";
+        RoslynAssert.CodeFix(Analyzer, Fix, ExpectedDiagnostic, before, after);
+    }
 }

@@ -29,6 +29,11 @@ internal class AssignmentAnalyzer : DiagnosticAnalyzer
     private static void Handle(SyntaxNodeAnalysisContext context)
     {
         if (!context.IsExcludedFromAnalysis() &&
+            context.Node is AssignmentExpressionSyntax { Left: TupleExpressionSyntax tuple } deconstruction)
+        {
+            HandleDeconstruction(tuple, deconstruction, context);
+        }
+        else if (!context.IsExcludedFromAnalysis() &&
             context.Node is AssignmentExpressionSyntax { Left: { } left, Right: { } right } assignment &&
             !left.IsKind(SyntaxKind.ElementAccessExpression) &&
             context.SemanticModel.TryGetSymbol(left, context.CancellationToken, out var assignedSymbol))
@@ -55,7 +60,32 @@ internal class AssignmentAnalyzer : DiagnosticAnalyzer
         }
     }
 
+    private static void HandleDeconstruction(TupleExpressionSyntax tuple, AssignmentExpressionSyntax assignment, SyntaxNodeAnalysisContext context)
+    {
+        foreach (var argument in tuple.Arguments)
+        {
+            switch (argument.Expression)
+            {
+                case TupleExpressionSyntax nested:
+                    HandleDeconstruction(nested, assignment, context);
+                    break;
+                case DeclarationExpressionSyntax:
+                    break;
+                case { } element
+                    when !element.IsKind(SyntaxKind.ElementAccessExpression) &&
+                         IsReassignedWithCreated(assignment, element, context):
+                    context.ReportDiagnostic(Diagnostic.Create(Descriptors.IDISP003DisposeBeforeReassigning, element.GetLocation()));
+                    break;
+            }
+        }
+    }
+
     private static bool IsReassignedWithCreated(AssignmentExpressionSyntax assignment, SyntaxNodeAnalysisContext context)
+    {
+        return IsReassignedWithCreated(assignment, assignment.Left, context);
+    }
+
+    private static bool IsReassignedWithCreated(AssignmentExpressionSyntax assignment, ExpressionSyntax left, SyntaxNodeAnalysisContext context)
     {
         if (assignment.Right is IdentifierNameSyntax { Identifier.ValueText: "value" } &&
             assignment.FirstAncestor<AccessorDeclarationSyntax>() is { } accessor &&
@@ -69,7 +99,7 @@ internal class AssignmentAnalyzer : DiagnosticAnalyzer
             return false;
         }
 
-        if (Disposable.IsAlreadyAssignedWithCreated(assignment.Left, context.SemanticModel, context.CancellationToken, out var assignedSymbol))
+        if (Disposable.IsAlreadyAssignedWithCreated(left, context.SemanticModel, context.CancellationToken, out var assignedSymbol))
         {
             switch (assignedSymbol)
             {

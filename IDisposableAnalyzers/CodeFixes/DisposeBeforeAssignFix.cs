@@ -56,6 +56,7 @@ internal class DisposeBeforeAssignFix : DocumentEditorCodeFixProvider
             case InvocationExpressionSyntax { Parent: { } }:
             case CastExpressionSyntax { Parent: { } }:
             case ParenthesizedExpressionSyntax { Parent: { } }:
+            case TupleExpressionSyntax { Parent: AssignmentExpressionSyntax or ArgumentSyntax }:
                 DisposeBefore(editor, disposable, location.Parent, cancellationToken);
                 break;
             case StatementSyntax { Parent: BlockSyntax or SwitchSectionSyntax } statement:
