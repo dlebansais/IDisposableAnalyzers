@@ -280,6 +280,27 @@ namespace N
         RoslynAssert.Valid(Analyzer, code);
     }
 
+    [TestCase("new(File.OpenRead(fileName))")]
+    [TestCase("new(File.OpenRead(fileName), new System.Text.UTF8Encoding(), true, 1024, leaveOpen: false)")]
+    public static void LeaveOpenFalseTargetTypedNew(string expression)
+    {
+        var code = @"
+namespace N
+{
+    using System.IO;
+
+    public sealed class C
+    {
+        public string M(string fileName)
+        {
+            using StreamReader reader = new(File.OpenRead(fileName));
+            return reader.ReadToEnd();
+        }
+    }
+}".AssertReplace("new(File.OpenRead(fileName))", expression);
+        RoslynAssert.Valid(Analyzer, code);
+    }
+
     [Test]
     public static void UsingStreamInStreamReader()
     {

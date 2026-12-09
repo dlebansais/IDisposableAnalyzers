@@ -63,10 +63,10 @@ internal static partial class Disposable
     {
         switch (target)
         {
-            case { Symbol: { ContainingSymbol: IMethodSymbol constructor } parameter, Source.Parent: ArgumentListSyntax { Parent: ObjectCreationExpressionSyntax { Type: { } type } objectCreation } }:
-                if (type == KnownSymbols.SingleAssignmentDisposable ||
-                    type == KnownSymbols.RxDisposable ||
-                    type == KnownSymbols.CompositeDisposable)
+            case { Symbol: { ContainingSymbol: IMethodSymbol constructor } parameter, Source.Parent: ArgumentListSyntax { Parent: BaseObjectCreationExpressionSyntax objectCreation } }:
+                if (constructor.ContainingType == KnownSymbols.SingleAssignmentDisposable ||
+                    constructor.ContainingType == KnownSymbols.RxDisposable ||
+                    constructor.ContainingType == KnownSymbols.CompositeDisposable)
                 {
                     creation = objectCreation;
                     return true;
@@ -127,7 +127,7 @@ internal static partial class Disposable
                         return true;
                     }
 
-                    static bool? EffectiveValue(ObjectCreationExpressionSyntax objectCreation, IParameterSymbol parameter)
+                    static bool? EffectiveValue(BaseObjectCreationExpressionSyntax objectCreation, IParameterSymbol parameter)
                     {
                         if (objectCreation.TryFindArgument(parameter, out var leaveOpenArgument))
                         {
