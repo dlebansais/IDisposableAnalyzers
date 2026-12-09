@@ -201,12 +201,25 @@ internal static partial class Disposable
                 return Ignores(variableDeclarator, recursion);
             }
 
+            // A parameter that the method returns, such as the receiver of a fluent method, is ignored when the result of the call is.
+            if (parentExpression is not null &&
+                IsReturned(candidate))
+            {
+                return Ignores(parentExpression, recursion);
+            }
+
             if (Ignores(candidate, recursion))
             {
                 return true;
             }
 
             return false;
+        }
+
+        bool IsReturned(IdentifierNameSyntax candidate)
+        {
+            using var temp = Recursion.Borrow(recursion.ContainingType, recursion.SemanticModel, recursion.CancellationToken);
+            return Returns(candidate, temp);
         }
 
         bool IgnoresAssigned(FieldOrProperty assignedMember)

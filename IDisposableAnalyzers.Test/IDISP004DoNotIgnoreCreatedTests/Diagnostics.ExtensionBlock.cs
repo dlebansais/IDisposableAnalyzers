@@ -25,6 +25,19 @@ internal static partial class Diagnostics
             }
             """;
 
+        private const string ClassicExtensions = """
+            namespace N;
+
+            using System;
+
+            public static class E
+            {
+                public static T Fluent<T>(this T item)
+                    where T : IDisposable
+                    => item;
+            }
+            """;
+
         [Test]
         public static void ReturnsReceiverWithoutStoringIt()
         {
@@ -43,6 +56,28 @@ internal static partial class Diagnostics
                 """;
 
             RoslynAssert.Diagnostics(Analyzer, ExpectedDiagnostic, Extensions, code);
+        }
+
+        [TestCase("E.Fluent(↓File.OpenRead(string.Empty));")]
+        [TestCase("_ = E.Fluent(↓File.OpenRead(string.Empty));")]
+        public static void StaticFormReturnsReceiverWithoutStoringIt(string statement)
+        {
+            var code = """
+                namespace N;
+
+                using System.IO;
+
+                public static class C
+                {
+                    public static void M()
+                    {
+                        E.Fluent(↓File.OpenRead(string.Empty));
+                    }
+                }
+                """.AssertReplace("E.Fluent(↓File.OpenRead(string.Empty));", statement);
+
+            RoslynAssert.Diagnostics(Analyzer, ExpectedDiagnostic, Extensions, code);
+            RoslynAssert.Diagnostics(Analyzer, ExpectedDiagnostic, ClassicExtensions, code);
         }
     }
 }

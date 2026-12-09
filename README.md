@@ -40,6 +40,7 @@ Work done so far:
 * **More bug fixes.** Testing the new features revealed older gaps, now fixed:
   * IDISP004 checks the arguments passed to a base constructor, through `base(...)`, `this(...)` or the base type of a primary constructor.
   * IDISP012 reports an expression-bodied indexer that returns a created value.
+  * IDISP004 reports a created value passed to a method that only returns it, such as `E.Fluent(File.OpenRead(path));`, when the result is ignored. This also covers the static form of an extension method.
   * IDISP001 reports a local assigned from a method declared in source that returns its created receiver, such as `var s = new MemoryStream().Fluent();`.
   * IDISP001 no longer reports a local passed later to any `DisposeWith`, or a value passed to `ImmutableArray.Create`, to a wrapper that copies its collection parameter before storing it, or to such a wrapper held in a `using` local.
   * The dispose member fix no longer writes `?.Dispose()` for a field of a value type.
