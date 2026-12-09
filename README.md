@@ -21,6 +21,7 @@ Work done so far:
 * **Tests.** The tests run on NUnit 5 and Microsoft.Testing.Platform, with the classic NUnit assertions replaced by `Assert.That`. This revealed tests that had never run: a test missing its `[Test]` attribute, and 16 tests in a generic fixture that NUnit 4 did not discover. They now run and pass.
 * **Dependencies.** The packages are on their latest versions, and the vulnerable ones are gone. Two are held back on purpose: ReactiveUI stays on version 21, the last before its new `DisposeWith` API, and Entity Framework Core on version 10, the last for .NET 10. The build is free of warnings.
 * **Visual Studio extension.** The VSIX installs in Visual Studio 2026, on x64 and Arm64.
+* **New C# features.** Support for the features of C# 11 to 14 is in progress. A `Dispose`, `Dispose(bool)` or `DisposeAsync` method declared in a C# 14 extension block is no longer treated as the dispose method of a type, so IDISP009 and IDISP023 no longer report it.
 
 Next steps: support for the C# features added since the original project stopped, then new features.
 

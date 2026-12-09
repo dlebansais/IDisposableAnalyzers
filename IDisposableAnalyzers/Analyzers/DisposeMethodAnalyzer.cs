@@ -32,7 +32,7 @@ internal class DisposeMethodAnalyzer : DiagnosticAnalyzer
     private static void Handle(SyntaxNodeAnalysisContext context)
     {
         if (!context.IsExcludedFromAnalysis() &&
-            context is { ContainingSymbol: IMethodSymbol { IsStatic: false, ReturnsVoid: true, Name: "Dispose" } method, Node: MethodDeclarationSyntax methodDeclaration })
+            context is { ContainingSymbol: IMethodSymbol { IsStatic: false, ReturnsVoid: true, Name: "Dispose", ContainingType.IsExtension: false } method, Node: MethodDeclarationSyntax methodDeclaration })
         {
             if (method is { DeclaredAccessibility: Accessibility.Public, Parameters.Length: 0 })
             {

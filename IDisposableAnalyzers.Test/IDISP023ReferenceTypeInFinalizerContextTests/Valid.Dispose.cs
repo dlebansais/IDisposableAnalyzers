@@ -762,5 +762,35 @@ namespace N
 
             RoslynAssert.Valid(Analyzer, code);
         }
+
+        [Test]
+        public static void DisposeBoolInExtensionBlock()
+        {
+            var code = """
+                namespace N
+                {
+                    public class C
+                    {
+                    }
+
+                    public static class E
+                    {
+                        extension(C c)
+                        {
+                            public void Dispose(bool disposing)
+                            {
+                                c.ToString();
+                                if (disposing)
+                                {
+                                    c.ToString();
+                                }
+                            }
+                        }
+                    }
+                }
+                """;
+
+            RoslynAssert.Valid(Analyzer, code);
+        }
     }
 }

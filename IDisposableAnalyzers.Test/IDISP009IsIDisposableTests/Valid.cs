@@ -498,4 +498,100 @@ namespace N
 
         RoslynAssert.Valid(Analyzer, code);
     }
+
+    [Test]
+    public static void DisposeInExtensionBlock()
+    {
+        var code = """
+            namespace N
+            {
+                public class C
+                {
+                }
+
+                public static class E
+                {
+                    extension(C c)
+                    {
+                        public void Dispose()
+                        {
+                        }
+                    }
+                }
+            }
+            """;
+
+        RoslynAssert.Valid(Analyzer, code);
+    }
+
+    [Test]
+    public static void DisposeOverloadsInExtensionBlock()
+    {
+        var code = """
+            namespace N
+            {
+                using System.Threading.Tasks;
+
+                public class C
+                {
+                }
+
+                public static class E
+                {
+                    extension(C c)
+                    {
+                        public void Dispose()
+                        {
+                        }
+
+                        public void Dispose(bool disposing)
+                        {
+                            if (disposing)
+                            {
+                                c.ToString();
+                            }
+                        }
+
+                        public ValueTask DisposeAsync() => default;
+                    }
+                }
+            }
+            """;
+
+        RoslynAssert.Valid(Analyzer, code);
+    }
+
+    [Test]
+    public static void DisposeOverloadsAsClassicExtensionMethods()
+    {
+        var code = """
+            namespace N
+            {
+                using System.Threading.Tasks;
+
+                public class C
+                {
+                }
+
+                public static class E
+                {
+                    public static void Dispose(this C c)
+                    {
+                    }
+
+                    public static void Dispose(this C c, bool disposing)
+                    {
+                        if (disposing)
+                        {
+                            c.ToString();
+                        }
+                    }
+
+                    public static ValueTask DisposeAsync(this C c) => default;
+                }
+            }
+            """;
+
+        RoslynAssert.Valid(Analyzer, code);
+    }
 }
