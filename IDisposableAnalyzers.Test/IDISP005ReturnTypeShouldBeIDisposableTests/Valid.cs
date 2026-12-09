@@ -1121,17 +1121,17 @@ internal static partial class Valid
                 public static class Tests
                 {
                     [Test]
-                    public static void Throws()
+                    public static async Task Throws()
                     {
                         Assert.Throws<InvalidOperationException>(() => Create(true));
                         Assert.AreEqual(
                             "Expected",
                             Assert.Throws<InvalidOperationException>(() => Create(true))?.Message);
 
-                        Assert.ThrowsAsync<InvalidOperationException>(() => CreateAsync(true));
+                        await Assert.ThrowsAsync<InvalidOperationException>(() => CreateAsync(true));
                         Assert.AreEqual(
                             "Expected",
-                            Assert.ThrowsAsync<InvalidOperationException>(() => CreateAsync(true))?.Message);
+                            (await Assert.ThrowsAsync<InvalidOperationException>(() => CreateAsync(true)))?.Message);
                     }
 
                     private static Disposable Create(bool b)

@@ -43,7 +43,6 @@ namespace Gu.Reactive
 namespace Gu.Reactive
 {
     using System;
-    using System.IO;
     using System.Reactive.Disposables;
 
     public abstract class C : IDisposable
@@ -78,8 +77,6 @@ namespace Gu.Reactive
     {
         private readonly Lazy<int> lazy;
         private readonly SingleAssignmentDisposable subscription = new SingleAssignmentDisposable();
-
-        private bool disposed;
 
         protected C()
         {
