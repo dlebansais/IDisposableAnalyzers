@@ -50,7 +50,7 @@ namespace N
 
         public void Dispose()
         {
-            this.stream?.Dispose();
+            this.stream.Dispose();
         }
     }
 }";

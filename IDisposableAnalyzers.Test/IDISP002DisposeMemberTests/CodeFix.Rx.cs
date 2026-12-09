@@ -101,7 +101,7 @@ namespace N
 
         public void Dispose()
         {
-            this.disposable?.Dispose();
+            this.disposable.Dispose();
         }
     }
 }";

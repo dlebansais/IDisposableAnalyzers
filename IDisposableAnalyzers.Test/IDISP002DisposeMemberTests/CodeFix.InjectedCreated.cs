@@ -60,7 +60,7 @@ namespace N
 
         public void Dispose()
         {
-            this.disposable?.Dispose();
+            this.disposable.Dispose();
         }
     }
 }";
@@ -117,7 +117,7 @@ namespace N
 
         public void Dispose()
         {
-            this.disposable?.Dispose();
+            this.disposable.Dispose();
         }
     }
 }";
@@ -178,7 +178,7 @@ namespace N
 
         public void Dispose()
         {
-            this.disposable?.Dispose();
+            this.disposable.Dispose();
         }
     }
 }";
@@ -239,7 +239,7 @@ namespace N
 
         public void Dispose()
         {
-            this.disposable?.Dispose();
+            this.disposable.Dispose();
         }
     }
 }";
@@ -288,7 +288,7 @@ namespace N
 
         public void Dispose()
         {
-            this.current?.Dispose();
+            ((IDisposable)this.current).Dispose();
         }
     }
 }";

@@ -42,7 +42,7 @@ namespace N
 
         public void Dispose()
         {
-            this.stream?.Dispose();
+            this.stream.Dispose();
         }
     }
 }";
@@ -220,7 +220,7 @@ namespace N
 
         public void Dispose()
         {
-            this.stream?.Dispose();
+            this.stream.Dispose();
         }
     }
 }";
@@ -271,7 +271,7 @@ namespace N
 
         public void Dispose()
         {
-            this.stream?.Dispose();
+            this.stream.Dispose();
         }
     }
 }";
@@ -424,7 +424,7 @@ namespace N
 
         public void Dispose()
         {
-            this.stream?.Dispose();
+            this.stream.Dispose();
         }
     }
 }";
@@ -516,7 +516,7 @@ namespace N
         public void Dispose()
         {
             stream1.Dispose();
-            this.stream2?.Dispose();
+            this.stream2.Dispose();
         }
     }
 }";
@@ -556,7 +556,7 @@ namespace N
         public void Dispose()
         {
             this.stream1.Dispose();
-            this.stream2?.Dispose();
+            this.stream2.Dispose();
         }
     }
 }";
@@ -595,7 +595,7 @@ namespace N
 
         public void Dispose()
         {
-            (this.stream as IDisposable)?.Dispose();
+            ((IDisposable)this.stream).Dispose();
         }
     }
 }";
@@ -658,7 +658,7 @@ namespace N
 
         public void Dispose()
         {
-            _stream?.Dispose();
+            _stream.Dispose();
         }
     }
 }";
@@ -843,7 +843,7 @@ namespace N
             if (disposing)
             {
                 this.stream1.Dispose();
-                this.stream2?.Dispose();
+                this.stream2.Dispose();
             }
 
             base.Dispose(disposing);
@@ -944,7 +944,7 @@ namespace N
             if (disposing)
             {
                 this.stream1.Dispose();
-                this.stream2?.Dispose();
+                this.stream2.Dispose();
             }
 
             base.Dispose(disposing);
@@ -1214,7 +1214,7 @@ namespace N
 
         public void Dispose()
         {
-            this.stream?.Dispose();
+            this.stream.Dispose();
         }
     }
 }";
@@ -1290,7 +1290,7 @@ namespace N
             this.disposed = true;
             if (disposing)
             {
-                this.stream?.Dispose();
+                this.stream.Dispose();
             }
         }
 
@@ -1381,7 +1381,7 @@ namespace N
                 return;
             }
 
-            this.stream?.Dispose();
+            this.stream.Dispose();
         }
 
         protected void ThrowIfDisposed()
@@ -1483,7 +1483,7 @@ namespace N
             this.disposed = true;
             if (disposing)
             {
-                this.stream?.Dispose();
+                this.stream.Dispose();
             }
 
             base.Dispose(disposing);
@@ -1580,7 +1580,7 @@ namespace N
             this.disposed = true;
             if (disposing)
             {
-                this.stream?.Dispose();
+                this.stream.Dispose();
             }
 
             base.Dispose(disposing);
@@ -1789,7 +1789,7 @@ namespace N
             }
 
             this.disposed = true;
-            this.stream?.Dispose();
+            this.stream.Dispose();
             base.Dispose();
         }
     }

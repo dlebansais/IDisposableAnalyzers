@@ -371,7 +371,7 @@ internal static class IDisposableFactory
                     return new MemberAccessContext(expression, null);
                 }
 
-                if (semanticModel.GetNullableContext(disposable.Symbol.Locations[0].SourceSpan.Start) == NullableContext.Enabled)
+                if ((semanticModel.GetNullableContext(disposable.Symbol.Locations[0].SourceSpan.Start) & NullableContext.Enabled) == NullableContext.Enabled)
                 {
                     return semanticModel.GetSpeculativeTypeInfo(Position(), expression, SpeculativeBindingOption.BindAsExpression).Nullability.FlowState == NullableFlowState.NotNull
                         ? new MemberAccessContext(expression, null)

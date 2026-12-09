@@ -182,6 +182,62 @@ internal static partial class CodeFix
         }
 
         [Test]
+        public static void NotNullFieldInTestFixture()
+        {
+            var before = """
+                namespace N;
+
+                using System.Threading.Tasks;
+                using NUnit.Framework;
+
+                public class Tests
+                {
+                    ↓private AsyncOnly f = null!;
+
+                    [SetUp]
+                    public void SetUp()
+                    {
+                        this.f = new AsyncOnly();
+                    }
+
+                    [TearDown]
+                    public async Task TearDown()
+                    {
+                        await Task.Yield();
+                    }
+                }
+                """;
+
+            var after = """
+                namespace N;
+
+                using System.Threading.Tasks;
+                using NUnit.Framework;
+
+                public class Tests
+                {
+                    private AsyncOnly f = null!;
+
+                    [SetUp]
+                    public void SetUp()
+                    {
+                        this.f = new AsyncOnly();
+                    }
+
+                    [TearDown]
+                    public async Task TearDown()
+                    {
+                        await Task.Yield();
+                        await this.f.DisposeAsync().ConfigureAwait(false);
+                    }
+                }
+                """;
+
+            RoslynAssert.CodeFix(Analyzer, Fix, ExpectedDiagnostic, [AsyncOnlyCode, before], after);
+            RoslynAssert.CodeFix(Analyzer, TearDownFix, ExpectedDiagnostic, [AsyncOnlyCode, before], after);
+        }
+
+        [Test]
         public static void FieldInTestFixtureWithoutTearDown()
         {
             var before = """

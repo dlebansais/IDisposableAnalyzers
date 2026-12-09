@@ -59,7 +59,7 @@ internal static partial class CodeFix
 
                         public void Dispose()
                         {
-                            this.stream?.Dispose();
+                            this.stream.Dispose();
                         }
                     }
 
@@ -119,7 +119,7 @@ internal static partial class CodeFix
 
                         public void Dispose()
                         {
-                            this.stream?.Dispose();
+                            this.stream.Dispose();
                         }
                     }
 
@@ -185,7 +185,7 @@ internal static partial class CodeFix
 
                         public void Dispose()
                         {
-                            this.stream?.Dispose();
+                            this.stream.Dispose();
                         }
                     }
                 }

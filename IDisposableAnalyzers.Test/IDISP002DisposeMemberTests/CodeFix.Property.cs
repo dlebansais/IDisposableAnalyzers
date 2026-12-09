@@ -42,7 +42,7 @@ namespace N
 
         public void Dispose()
         {
-            this.Stream?.Dispose();
+            this.Stream.Dispose();
         }
     }
 }";
@@ -81,7 +81,7 @@ namespace N
 
         public void Dispose()
         {
-            this.Stream?.Dispose();
+            this.Stream.Dispose();
         }
     }
 }";
@@ -120,7 +120,7 @@ namespace N
 
         public void Dispose()
         {
-            (this.Stream as IDisposable)?.Dispose();
+            ((IDisposable)this.Stream).Dispose();
         }
     }
 }";
@@ -159,7 +159,7 @@ namespace N
 
         public void Dispose()
         {
-            (this.Stream as IDisposable)?.Dispose();
+            ((IDisposable)this.Stream).Dispose();
         }
     }
 }";
@@ -208,7 +208,7 @@ namespace N
 
         public void Dispose()
         {
-            this.Stream?.Dispose();
+            this.Stream.Dispose();
         }
     }
 }";
@@ -296,7 +296,7 @@ namespace N
             _disposed = true;
             if (disposing)
             {
-                Stream?.Dispose();
+                Stream.Dispose();
             }
         }
 
@@ -354,7 +354,7 @@ namespace N
 
         public void Dispose()
         {
-            this.Stream?.Dispose();
+            this.Stream.Dispose();
         }
     }
 }";
