@@ -20,9 +20,13 @@ public static class AllAnalyzersValid
         .Select(t => (DiagnosticAnalyzer)Activator.CreateInstance(t))
         .ToImmutableArray();
 
+    // The analyzer project contains the source of Gu.Roslyn.Extensions, so it must not also reference the built analyzer assembly.
     private static readonly Solution AnalyzersCode = CodeFactory.CreateSolution(
         ProjectFile.Find("IDisposableAnalyzers.csproj"),
-        settings: Settings.Default.WithCompilationOptions(x => x.WithSuppressedDiagnostics("CS1701")));
+        settings: Settings.Default
+                          .WithCompilationOptions(x => x.WithSuppressedDiagnostics("CS1701"))
+                          .WithMetadataReferences(Settings.Default.MetadataReferences.Where(x => x is not PortableExecutableReference { FilePath: { } path } ||
+                                                                                                 !path.EndsWith("IDisposableAnalyzers.dll", StringComparison.OrdinalIgnoreCase))));
 
     // ReSharper disable once InconsistentNaming
     private static readonly Solution ValidCode = CodeFactory.CreateSolution(
