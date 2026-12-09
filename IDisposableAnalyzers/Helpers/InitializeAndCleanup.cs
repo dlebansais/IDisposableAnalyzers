@@ -44,8 +44,8 @@ internal static class InitializeAndCleanup
         {
             return IsStartAsync(methodDeclaration, semanticModel, cancellationToken) &&
                    fieldOrProperty.ContainingType.TryFindFirstMethod("StopAsync", x => x == KnownSymbols.IHostedService.StopAsync, out var stopAsync)
-                ? stopAsync
-                : null;
+                       ? stopAsync
+                       : null;
         }
     }
 

@@ -159,8 +159,8 @@ internal class AddToCompositeDisposableFix : DocumentEditorCodeFixProvider
                             {
                                 return statement is { Parent: BlockSyntax block } &&
                                        block.Statements.TryElementAt(block.Statements.IndexOf(statement) - 1, out var result)
-                                       ? result
-                                       : null;
+                                           ? result
+                                           : null;
                             }
 
                             bool IsField(ExpressionSyntax e)

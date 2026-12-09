@@ -154,8 +154,8 @@ internal class AssignmentAnalyzer : DiagnosticAnalyzer
                                 out var match) &&
                             match.Initializer?.Value.IsExecutedBefore(assignment) == ExecutedBefore.Yes &&
                             context.SemanticModel.TryGetSymbol(match, context.CancellationToken, out ILocalSymbol? result)
-                            ? result
-                            : null;
+                                ? result
+                                : null;
                 }
 
                 return null;

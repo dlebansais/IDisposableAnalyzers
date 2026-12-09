@@ -26,16 +26,16 @@ internal readonly struct DisposeCall
     {
         return candidate.ArgumentList is { Arguments.Count: 0 } &&
                candidate.IsSymbol(KnownSymbols.IDisposable.Dispose, semanticModel, cancellationToken)
-         ? new DisposeCall(candidate)
-         : (DisposeCall?)null;
+                   ? new DisposeCall(candidate)
+                   : (DisposeCall?)null;
     }
 
     internal static DisposeCall? MatchDisposeAsync(InvocationExpressionSyntax candidate, SemanticModel semanticModel, CancellationToken cancellationToken)
     {
         return candidate.ArgumentList is { Arguments.Count: 0 } &&
                candidate.IsSymbol(KnownSymbols.IAsyncDisposable.DisposeAsync, semanticModel, cancellationToken)
-            ? new DisposeCall(candidate)
-            : (DisposeCall?)null;
+                   ? new DisposeCall(candidate)
+                   : (DisposeCall?)null;
     }
 
     internal IdentifierNameSyntax? FindDisposed(SemanticModel semanticModel, CancellationToken cancellationToken)
