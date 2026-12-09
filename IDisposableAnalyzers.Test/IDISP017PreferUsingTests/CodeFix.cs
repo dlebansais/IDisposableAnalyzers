@@ -179,6 +179,61 @@ namespace N
     }
 
     [Test]
+    public static void LocalsDeclaredBeforeDisposeUsedAfterInNestedStatement()
+    {
+        var before = @"
+namespace N
+{
+    using System.IO;
+
+    public sealed class C
+    {
+        public int M(bool condition)
+        {
+            var stream = File.OpenRead(string.Empty);
+            var b = stream.ReadByte();
+            var length = stream.Length;
+            ↓stream.Dispose();
+            if (condition)
+            {
+                return b + (int)length;
+            }
+
+            return b;
+        }
+    }
+}";
+
+        var after = @"
+namespace N
+{
+    using System.IO;
+
+    public sealed class C
+    {
+        public int M(bool condition)
+        {
+            int b;
+            long length;
+            using (var stream = File.OpenRead(string.Empty))
+            {
+                b = stream.ReadByte();
+                length = stream.Length;
+            }
+
+            if (condition)
+            {
+                return b + (int)length;
+            }
+
+            return b;
+        }
+    }
+}";
+        RoslynAssert.CodeFix(Analyzer, Fix, ExpectedDiagnostic, before, after);
+    }
+
+    [Test]
     public static void ExplicitlyTypedLocalsDeclaredBeforeDisposeOneUsedAfter()
     {
         var before = @"
