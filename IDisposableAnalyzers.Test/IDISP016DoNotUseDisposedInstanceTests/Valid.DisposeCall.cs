@@ -367,5 +367,32 @@ namespace N
 
             RoslynAssert.Valid(Analyzer, code);
         }
+
+        [Test]
+        public static void DisposeInLocalFunctionCalledAfterUse()
+        {
+            var code = @"
+namespace N
+{
+    using System.IO;
+
+    public static class C
+    {
+        public static int M(string fileName)
+        {
+            var stream = File.OpenRead(fileName);
+            void Close()
+            {
+                stream.Dispose();
+            }
+
+            var b = stream.ReadByte();
+            Close();
+            return b;
+        }
+    }
+}";
+            RoslynAssert.Valid(Analyzer, Descriptor, code);
+        }
     }
 }

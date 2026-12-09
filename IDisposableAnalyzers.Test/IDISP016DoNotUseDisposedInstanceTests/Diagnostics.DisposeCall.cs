@@ -215,5 +215,31 @@ namespace N
 }";
             RoslynAssert.Diagnostics(Analyzer, ExpectedDiagnostic, code);
         }
+
+        [Test]
+        public static void UseAfterDisposeInLocalFunction()
+        {
+            var code = @"
+namespace N
+{
+    using System.IO;
+
+    public static class C
+    {
+        public static int M(string fileName)
+        {
+            var stream = File.OpenRead(fileName);
+            int Close()
+            {
+                ↓stream.Dispose();
+                return stream.ReadByte();
+            }
+
+            return Close();
+        }
+    }
+}";
+            RoslynAssert.Diagnostics(Analyzer, ExpectedDiagnostic, code);
+        }
     }
 }

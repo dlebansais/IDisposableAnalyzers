@@ -100,6 +100,13 @@ internal class DisposeCallAnalyzer : DiagnosticAnalyzer
     {
         if (Scope(local, context.CancellationToken) is { } block)
         {
+            // A local function runs where it is called, not where it is declared, so only uses inside it are known to follow the dispose.
+            if (invocation.FirstAncestor<LocalFunctionStatementSyntax>() is { } localFunction &&
+                !localFunction.Contains(block))
+            {
+                block = localFunction;
+            }
+
             List<Location>? temp = null;
             using var walker = IdentifierNameWalker.Borrow(block);
             foreach (var identifierName in walker.IdentifierNames)
