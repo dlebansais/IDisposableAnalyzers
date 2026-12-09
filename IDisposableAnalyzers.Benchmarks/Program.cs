@@ -7,15 +7,32 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
+using System.Threading.Tasks;
 using BenchmarkDotNet.Reports;
 using BenchmarkDotNet.Running;
 using Gu.Roslyn.AnalyzerExtensions;
 using IDisposableAnalyzers.Benchmarks.Benchmarks;
 using Microsoft.CodeAnalysis;
+using Microsoft.Testing.Platform.Builder;
 
 public static class Program
 {
-    public static void Main()
+    public static async Task<int> Main(string[] args)
+    {
+        // dotnet test starts the program with arguments for Microsoft.Testing.Platform; without arguments, it runs the benchmarks.
+        if (args.Length == 0)
+        {
+            RunBenchmarks();
+            return 0;
+        }
+
+        var builder = await TestApplication.CreateBuilderAsync(args).ConfigureAwait(false);
+        builder.AddSelfRegisteredExtensions(args);
+        using var application = await builder.BuildAsync().ConfigureAwait(false);
+        return await application.RunAsync().ConfigureAwait(false);
+    }
+
+    private static void RunBenchmarks()
     {
         if (false)
         {
