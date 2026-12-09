@@ -184,6 +184,11 @@ internal sealed class AssignedValueWalker : PooledWalker<AssignedValueWalker>
 
     internal static AssignedValueWalker Borrow(IFieldSymbol field, SemanticModel semanticModel, CancellationToken cancellationToken)
     {
+        if (BackingField.MemberOf(field) is IPropertySymbol property)
+        {
+            return Borrow(property, semanticModel, cancellationToken);
+        }
+
         if (field.TrySingleDeclaration(cancellationToken, out var declaration) &&
             declaration.Parent is TypeDeclarationSyntax typeDeclaration)
         {
@@ -405,7 +410,7 @@ internal sealed class AssignedValueWalker : PooledWalker<AssignedValueWalker>
     private static AssignedValueWalker BorrowCore(ISymbol symbol, SyntaxNode context, SemanticModel semanticModel, CancellationToken cancellationToken)
     {
         var pooled = Borrow(() => new AssignedValueWalker());
-        pooled.CurrentSymbol = symbol;
+        pooled.CurrentSymbol = BackingField.MemberOf(symbol);
         pooled.context = Context.Create(context, symbol, cancellationToken);
         pooled.semanticModel = semanticModel;
         pooled.cancellationToken = cancellationToken;
@@ -442,11 +447,28 @@ internal sealed class AssignedValueWalker : PooledWalker<AssignedValueWalker>
             {
                 this.Visit(fieldDeclarationSyntax);
             }
-            else if (this.CurrentSymbol is IPropertySymbol &&
-                     this.CurrentSymbol.TrySingleDeclaration(this.cancellationToken, out PropertyDeclarationSyntax? propertyDeclaration) &&
-                     propertyDeclaration.Initializer != null)
+            else if (this.CurrentSymbol is IPropertySymbol property &&
+                     this.CurrentSymbol.TrySingleDeclaration(this.cancellationToken, out PropertyDeclarationSyntax? propertyDeclaration))
             {
-                this.values.Add(propertyDeclaration.Initializer.Value);
+                if (propertyDeclaration.Initializer != null)
+                {
+                    this.values.Add(propertyDeclaration.Initializer.Value);
+                }
+
+                // With the field keyword, the getter can assign the backing field, for example with field ??= new().
+                if (!propertyDeclaration.IsAutoProperty() &&
+                    property.IsAutoProperty() &&
+                    Scope(this.context.Node) is not ConstructorDeclarationSyntax)
+                {
+                    if (propertyDeclaration.ExpressionBody is { } expressionBody)
+                    {
+                        this.Visit(expressionBody);
+                    }
+                    else if (propertyDeclaration.TryGetGetter(out var getter))
+                    {
+                        this.Visit(getter);
+                    }
+                }
             }
 
             if (this.context.Node.TryFirstAncestorOrSelf<ConstructorDeclarationSyntax>(out var contextCtor))
@@ -659,7 +681,7 @@ internal sealed class AssignedValueWalker : PooledWalker<AssignedValueWalker>
 
         if (this.semanticModel.TryGetSymbol(assigned, this.cancellationToken, out ISymbol? assignedSymbol))
         {
-            if (assignedSymbol.IsEquivalentTo(this.CurrentSymbol))
+            if (BackingField.MemberOf(assignedSymbol).IsEquivalentTo(this.CurrentSymbol))
             {
                 this.values.Add(value);
             }

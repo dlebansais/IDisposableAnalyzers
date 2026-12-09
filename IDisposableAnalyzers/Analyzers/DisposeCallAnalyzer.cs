@@ -64,7 +64,7 @@ internal class DisposeCallAnalyzer : DiagnosticAnalyzer
                 }
             }
 
-            bool StaticMemberInStaticContext(IdentifierNameSyntax disposed, SyntaxNodeAnalysisContext context)
+            bool StaticMemberInStaticContext(ExpressionSyntax disposed, SyntaxNodeAnalysisContext context)
             {
                 return context.ContainingSymbol is { IsStatic: true } &&
                        context.SemanticModel.GetSymbolSafe(disposed, context.CancellationToken) is { } symbol &&

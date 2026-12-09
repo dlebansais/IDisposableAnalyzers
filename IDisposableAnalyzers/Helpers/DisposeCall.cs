@@ -38,7 +38,7 @@ internal readonly struct DisposeCall
                    : (DisposeCall?)null;
     }
 
-    internal IdentifierNameSyntax? FindDisposed(SemanticModel semanticModel, CancellationToken cancellationToken)
+    internal ExpressionSyntax? FindDisposed(SemanticModel semanticModel, CancellationToken cancellationToken)
     {
         return this.Invocation switch
         {
@@ -51,7 +51,7 @@ internal readonly struct DisposeCall
             _ => null,
         };
 
-        static bool TryGetName(ExpressionSyntax candidate, out IdentifierNameSyntax name)
+        static bool TryGetName(ExpressionSyntax candidate, out ExpressionSyntax name)
         {
             switch (candidate)
             {
@@ -72,13 +72,16 @@ internal readonly struct DisposeCall
                 case MemberBindingExpressionSyntax { Name: IdentifierNameSyntax identifierName }:
                     name = identifierName;
                     return true;
+                case FieldExpressionSyntax fieldExpression:
+                    name = fieldExpression;
+                    return true;
                 default:
                     name = null!;
                     return false;
             }
         }
 
-        bool TryGetRoot(IdentifierNameSyntax expression, out IdentifierNameSyntax root)
+        bool TryGetRoot(ExpressionSyntax expression, out ExpressionSyntax root)
         {
             switch (semanticModel.GetSymbolSafe(expression, cancellationToken))
             {
@@ -125,7 +128,7 @@ internal readonly struct DisposeCall
         if (this.FindDisposed(semanticModel, cancellationToken) is { } disposed &&
             semanticModel.TryGetSymbol(disposed, cancellationToken, out var disposedSymbol))
         {
-            if (disposedSymbol.IsEquivalentTo(symbol))
+            if (BackingField.MemberOf(disposedSymbol).IsEquivalentTo(BackingField.MemberOf(symbol)))
             {
                 return true;
             }

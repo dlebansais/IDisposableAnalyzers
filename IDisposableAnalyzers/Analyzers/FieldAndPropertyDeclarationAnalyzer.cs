@@ -41,11 +41,25 @@ internal class FieldAndPropertyDeclarationAnalyzer : DiagnosticAnalyzer
     {
         if (!context.IsExcludedFromAnalysis() &&
             context.ContainingSymbol is IPropertySymbol { IsStatic: false, IsIndexer: false } property &&
-            context.Node is PropertyDeclarationSyntax { AccessorList.Accessors: { } accessors } declaration &&
-            accessors.FirstOrDefault() is { Body: null, ExpressionBody: null } &&
+            context.Node is PropertyDeclarationSyntax declaration &&
+            (IsAutoProperty(declaration) || HasFieldKeywordBackingField(property)) &&
             Disposable.IsPotentiallyAssignableFrom(property.Type, context.Compilation))
         {
             HandleFieldOrProperty(context, new FieldOrPropertyAndDeclaration(property, declaration));
+        }
+
+        static bool IsAutoProperty(PropertyDeclarationSyntax declaration)
+        {
+            return declaration is { AccessorList.Accessors: { } accessors } &&
+                   accessors.FirstOrDefault() is { Body: null, ExpressionBody: null };
+        }
+
+        // A property whose accessors use the field keyword has a backing field like an auto-property.
+        // The implementing part of a partial property is skipped, its defining part is analyzed instead.
+        static bool HasFieldKeywordBackingField(IPropertySymbol property)
+        {
+            return property is { IsAbstract: false, PartialDefinitionPart: null } &&
+                   property.IsAutoProperty();
         }
     }
 

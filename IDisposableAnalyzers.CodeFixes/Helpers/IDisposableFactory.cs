@@ -77,10 +77,12 @@ internal static class IDisposableFactory
                     {
                         switch (getter)
                         {
-                            case { ExpressionBody.Expression: { } expression }:
+                            case { ExpressionBody.Expression: { } expression }
+                                when !UsesFieldKeyword(expression):
                                 return expression;
                             case { Body.Statements: { Count: 1 } statements }
-                                when statements[0] is ReturnStatementSyntax { Expression: { } expression }:
+                                when statements[0] is ReturnStatementSyntax { Expression: { } expression } &&
+                                     !UsesFieldKeyword(expression):
                                 return expression;
                         }
                     }
@@ -89,6 +91,12 @@ internal static class IDisposableFactory
                 default:
                     return e;
             }
+        }
+
+        // The field keyword is only valid inside the accessors of its property.
+        static bool UsesFieldKeyword(ExpressionSyntax expression)
+        {
+            return expression.DescendantNodesAndSelf().OfType<FieldExpressionSyntax>().Any();
         }
 
         ExpressionSyntax Normalize(ExpressionSyntax e)
