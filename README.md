@@ -45,6 +45,8 @@ Work done so far:
   * IDISP001 reports a local assigned from a method declared in source that returns its created receiver, such as `var s = new MemoryStream().Fluent();`.
   * IDISP001 no longer reports a local passed later to any `DisposeWith`, or a value passed to `ImmutableArray.Create`, to a wrapper that copies its collection parameter before storing it, or to such a wrapper held in a `using` local.
   * The dispose member fix no longer writes `?.Dispose()` for a field of a value type.
+* **New features.**
+  * IDISP017 now suggests `await using` for an awaited `DisposeAsync()` call, under the same conditions as for `Dispose()`. With `ConfigureAwait`, the code fix keeps it by writing `await using (stream.ConfigureAwait(false))`, and adds `using System.Threading.Tasks;` when needed. Upstream issue [#204](https://github.com/DotNetAnalyzers/IDisposableAnalyzers/issues/204) had silenced the rule for this code, when only a plain `using` could be suggested.
 
 Next steps: new features.
 

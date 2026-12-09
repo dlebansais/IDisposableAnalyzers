@@ -34,6 +34,17 @@ namespace N
 
 Prefer using in the code above. It is cleaner than adding try-finally. The code above will not dispose the file if the read fails.
 
+The rule also applies to an awaited `DisposeAsync()` call, with or without `ConfigureAwait`, under the same conditions:
+
+```cs
+public async Task Bar()
+{
+    var stream = File.OpenRead(string.Empty);
+    var b = stream.ReadByte();
+    await stream.DisposeAsync().ConfigureAwait(false);
+}
+```
+
 ## How to fix violations
 
 ```cs
@@ -53,6 +64,33 @@ namespace N
     }
 }
 ```
+
+For an awaited `DisposeAsync()` call, use `await using`:
+
+```cs
+public async Task Bar()
+{
+    await using (var stream = File.OpenRead(string.Empty))
+    {
+        var b = stream.ReadByte();
+    }
+}
+```
+
+When the call uses `ConfigureAwait`, keep it by disposing the configured local. The local stays declared before the statement:
+
+```cs
+public async Task Bar()
+{
+    var stream = File.OpenRead(string.Empty);
+    await using (stream.ConfigureAwait(false))
+    {
+        var b = stream.ReadByte();
+    }
+}
+```
+
+The code fix writes these forms. It adds `using System.Threading.Tasks;` when the `ConfigureAwait` extension method of `IAsyncDisposable` is not in scope.
 
 <!-- start generated config severity -->
 ## Configure severity

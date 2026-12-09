@@ -39,6 +39,23 @@ internal readonly struct DisposeCall
                    : (DisposeCall?)null;
     }
 
+    // An await using statement replaces exactly `await x.DisposeAsync();` or `await x.DisposeAsync().ConfigureAwait(...);`.
+    internal static bool IsAwaitedDisposeAsyncStatement(InvocationExpressionSyntax candidate, SemanticModel semanticModel, CancellationToken cancellationToken)
+    {
+        return MatchDisposeAsync(candidate, semanticModel, cancellationToken) is { } &&
+               (FindConfigureAwait(candidate, semanticModel, cancellationToken) ?? candidate).Parent is AwaitExpressionSyntax { Parent: ExpressionStatementSyntax };
+    }
+
+    // The ValueTask.ConfigureAwait(...) call made on the result of a DisposeAsync call, if any.
+    internal static InvocationExpressionSyntax? FindConfigureAwait(InvocationExpressionSyntax disposeAsync, SemanticModel semanticModel, CancellationToken cancellationToken)
+    {
+        return disposeAsync.Parent is MemberAccessExpressionSyntax { Parent: InvocationExpressionSyntax { ArgumentList.Arguments.Count: 1 } configureAwait } memberAccess &&
+               memberAccess.Expression == disposeAsync &&
+               configureAwait.IsSymbol(KnownSymbols.ValueTask.ConfigureAwait, semanticModel, cancellationToken)
+                   ? configureAwait
+                   : null;
+    }
+
     internal ExpressionSyntax? FindDisposed(SemanticModel semanticModel, CancellationToken cancellationToken)
     {
         return this.Invocation switch

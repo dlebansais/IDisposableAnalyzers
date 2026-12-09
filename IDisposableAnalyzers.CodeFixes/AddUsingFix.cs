@@ -23,6 +23,8 @@ using Microsoft.CodeAnalysis.Formatting;
 [Shared]
 internal class AddUsingFix : DocumentEditorCodeFixProvider
 {
+    private const string TaskAsyncEnumerableExtensions = "System.Threading.Tasks.TaskAsyncEnumerableExtensions";
+
     public override ImmutableArray<string> FixableDiagnosticIds { get; } = ImmutableArray.Create(
         Descriptors.IDISP001DisposeCreated.Id,
         Descriptors.IDISP004DoNotIgnoreCreated.Id,
@@ -338,6 +340,14 @@ internal class AddUsingFix : DocumentEditorCodeFixProvider
             return false;
         }
 
+        if (DisposeCall.FindConfigureAwait(invocation, semanticModel, cancellationToken) is { } configureAwait &&
+            ConfiguredUsingExpression(invocation, configureAwait) is var configured &&
+            !BindsConfigureAwait(configured, invocation, semanticModel, cancellationToken) &&
+            semanticModel.Compilation.GetTypeByMetadataName(TaskAsyncEnumerableExtensions) is null)
+        {
+            return false;
+        }
+
         if (TryFindDisposedLocal(invocation, semanticModel, cancellationToken, out _, out var localDeclarationStatement, out var expressionStatement) &&
             expressionStatement.Parent is BlockSyntax { Parent: FinallyClauseSyntax { Parent: TryStatementSyntax tryStatement } } &&
             !tryStatement.Catches.Any())
@@ -465,6 +475,20 @@ internal class AddUsingFix : DocumentEditorCodeFixProvider
     {
         if (TryFindDisposedLocal(invocation, editor.SemanticModel, cancellationToken, out var declaration, out var localDeclarationStatement, out var expressionStatement))
         {
+            var awaitKeyword = DisposeCall.MatchDisposeAsync(invocation, editor.SemanticModel, cancellationToken) is { }
+                ? SyntaxFactory.Token(SyntaxKind.AwaitKeyword)
+                : default;
+
+            // With ConfigureAwait, the local stays declared and the using statement disposes the configured local, as the call did.
+            var configured = DisposeCall.FindConfigureAwait(invocation, editor.SemanticModel, cancellationToken) is { } configureAwait
+                ? ConfiguredUsingExpression(invocation, configureAwait)
+                : null;
+            if (configured is not null &&
+                !BindsConfigureAwait(configured, invocation, editor.SemanticModel, cancellationToken))
+            {
+                editor.AddUsing(SyntaxFactory.UsingDirective(SyntaxFactory.ParseName("System.Threading.Tasks")));
+            }
+
             if (expressionStatement.Parent is BlockSyntax { Parent: FinallyClauseSyntax { Parent: TryStatementSyntax { Block: { } tryBlock } tryStatement } } &&
                 !tryStatement.Catches.Any())
             {
@@ -473,25 +497,39 @@ internal class AddUsingFix : DocumentEditorCodeFixProvider
                     tryBlock.Statements.TryFirst(out var statement) &&
                     statement is ExpressionStatementSyntax { Expression: AssignmentExpressionSyntax assignment })
                 {
-                    editor.ReplaceNode(
-                        tryStatement,
-                        SyntaxFactory.UsingStatement(
-                            SyntaxFactory.VariableDeclaration(
-                                SyntaxFactory.ParseTypeName("var"),
-                                SyntaxFactory.SingletonSeparatedList(
-                                    declarator.WithInitializer(SyntaxFactory.EqualsValueClause(assignment.Right)))),
-                            null,
-                            tryStatement.Block.WithStatements(tryStatement.Block.Statements.RemoveAt(0))));
-                    editor.RemoveNode(localDeclarationStatement);
+                    var body = tryStatement.Block.WithStatements(tryStatement.Block.Statements.RemoveAt(0));
+                    if (configured is not null)
+                    {
+                        editor.ReplaceNode(
+                            localDeclarationStatement,
+                            localDeclarationStatement.WithDeclaration(
+                                declaration.WithVariables(
+                                    SyntaxFactory.SingletonSeparatedList(
+                                        declarator.WithInitializer(SyntaxFactory.EqualsValueClause(assignment.Right))))));
+                        editor.ReplaceNode(tryStatement, UsingStatement(awaitKeyword, null, configured, body));
+                    }
+                    else
+                    {
+                        editor.ReplaceNode(
+                            tryStatement,
+                            UsingStatement(
+                                awaitKeyword,
+                                SyntaxFactory.VariableDeclaration(
+                                    SyntaxFactory.ParseTypeName("var"),
+                                    SyntaxFactory.SingletonSeparatedList(
+                                        declarator.WithInitializer(SyntaxFactory.EqualsValueClause(assignment.Right)))),
+                                null,
+                                body));
+                        editor.RemoveNode(localDeclarationStatement);
+                    }
+                }
+                else if (configured is not null)
+                {
+                    editor.ReplaceNode(tryStatement, UsingStatement(awaitKeyword, null, configured, tryBlock));
                 }
                 else
                 {
-                    editor.ReplaceNode(
-                        tryStatement,
-                        SyntaxFactory.UsingStatement(
-                            declaration.WithoutTrailingTrivia(),
-                            null,
-                            tryBlock));
+                    editor.ReplaceNode(tryStatement, UsingStatement(awaitKeyword, declaration.WithoutTrailingTrivia(), null, tryBlock));
                     editor.RemoveNode(localDeclarationStatement);
                 }
             }
@@ -541,13 +579,42 @@ internal class AddUsingFix : DocumentEditorCodeFixProvider
                                                          .WithAdditionalAnnotations(Formatter.Annotation)));
                 }
 
-                editor.ReplaceNode(
-                    localDeclarationStatement,
-                    SyntaxFactory.UsingStatement(
-                        declaration.WithoutTrailingTrivia(),
-                        null,
-                        SyntaxFactory.Block(statements).WithAdditionalAnnotations(Formatter.Annotation)));
+                var usingBlock = SyntaxFactory.Block(statements).WithAdditionalAnnotations(Formatter.Annotation);
+                if (configured is not null)
+                {
+                    editor.InsertAfter(localDeclarationStatement, UsingStatement(awaitKeyword, null, configured, usingBlock));
+                }
+                else
+                {
+                    editor.ReplaceNode(localDeclarationStatement, UsingStatement(awaitKeyword, declaration.WithoutTrailingTrivia(), null, usingBlock));
+                }
             }
         }
+    }
+
+    private static UsingStatementSyntax UsingStatement(SyntaxToken awaitKeyword, VariableDeclarationSyntax? declaration, ExpressionSyntax? expression, BlockSyntax block)
+    {
+        return SyntaxFactory.UsingStatement(declaration, expression, block)
+                            .WithAwaitKeyword(awaitKeyword);
+    }
+
+    // local.ConfigureAwait(...), with the arguments of the call on the result of local.DisposeAsync().
+    private static InvocationExpressionSyntax ConfiguredUsingExpression(InvocationExpressionSyntax disposeAsync, InvocationExpressionSyntax configureAwait)
+    {
+        var local = disposeAsync.Expression is MemberAccessExpressionSyntax { Expression: { } expression }
+            ? expression.WithoutTrivia()
+            : disposeAsync.Expression.WithoutTrivia();
+        return SyntaxFactory.InvocationExpression(
+            SyntaxFactory.MemberAccessExpression(
+                SyntaxKind.SimpleMemberAccessExpression,
+                local,
+                SyntaxFactory.IdentifierName("ConfigureAwait")),
+            configureAwait.ArgumentList.WithoutTrivia());
+    }
+
+    // The ConfigureAwait extension method of IAsyncDisposable needs System.Threading.Tasks in scope.
+    private static bool BindsConfigureAwait(InvocationExpressionSyntax configured, InvocationExpressionSyntax location, SemanticModel semanticModel, CancellationToken cancellationToken)
+    {
+        return semanticModel.GetSpeculativeSymbolInfo(location.SpanStart, configured, SpeculativeBindingOption.BindAsExpression).Symbol is IMethodSymbol;
     }
 }

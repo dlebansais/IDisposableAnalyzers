@@ -9,14 +9,9 @@ class Issue204
     public async ValueTask M()
     {
         var c = new C();
-        try
+        await using (c.ConfigureAwait(false))
         {
-
-        }
-        finally
-        {
-            await c.DisposeAsync()
-                   .ConfigureAwait(false);
+            _ = c.GetHashCode();
         }
     }
 

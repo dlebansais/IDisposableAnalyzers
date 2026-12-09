@@ -234,7 +234,8 @@ internal class DisposeCallAnalyzer : DiagnosticAnalyzer
 
     private static bool IsPreferUsing(ILocalSymbol local, InvocationExpressionSyntax invocation, SyntaxNodeAnalysisContext context)
     {
-        return DisposeCall.MatchDispose(invocation, context.SemanticModel, context.CancellationToken) is { } &&
+        return (DisposeCall.MatchDispose(invocation, context.SemanticModel, context.CancellationToken) is { } ||
+                DisposeCall.IsAwaitedDisposeAsyncStatement(invocation, context.SemanticModel, context.CancellationToken)) &&
                local.TrySingleDeclaration(context.CancellationToken, out var declaration) &&
                declaration is VariableDeclaratorSyntax declarator &&
                declaration.TryFirstAncestor(out LocalDeclarationStatementSyntax? localDeclarationStatement) &&
