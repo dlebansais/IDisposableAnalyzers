@@ -55,8 +55,8 @@ internal static partial class Disposable
                 => true,
             { Parent: YieldStatementSyntax _ }
                 => true,
-            { Parent: ArrowExpressionClauseSyntax { Parent: { } parent } }
-                => !parent.IsKind(SyntaxKind.ConstructorDeclaration),
+            { Parent: ArrowExpressionClauseSyntax arrow }
+                => !DiscardsValue(arrow),
             { Parent: MemberAccessExpressionSyntax { Parent: InvocationExpressionSyntax invocation } }
                 => DisposedByReturnValue(invocation, recursion, out _) &&
                    Returns(invocation, recursion),
@@ -70,6 +70,19 @@ internal static partial class Disposable
                 when Identity(candidate, recursion) is { } id &&
                      Returns(id, recursion)
                 => true,
+            _ => false,
+        };
+    }
+
+    private static bool DiscardsValue(ArrowExpressionClauseSyntax arrow)
+    {
+        return arrow.Parent switch
+        {
+            ConstructorDeclarationSyntax _ => true,
+            DestructorDeclarationSyntax _ => true,
+            MethodDeclarationSyntax { ReturnType: PredefinedTypeSyntax { Keyword: { } keyword } } => keyword.IsKind(SyntaxKind.VoidKeyword),
+            LocalFunctionStatementSyntax { ReturnType: PredefinedTypeSyntax { Keyword: { } keyword } } => keyword.IsKind(SyntaxKind.VoidKeyword),
+            AccessorDeclarationSyntax accessor => !accessor.IsKind(SyntaxKind.GetAccessorDeclaration),
             _ => false,
         };
     }

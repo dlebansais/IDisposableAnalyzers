@@ -69,6 +69,9 @@ internal static partial class Disposable
                 => false,
             { Parent: StatementSyntax _ }
                 => true,
+            { Parent: ArrowExpressionClauseSyntax arrow }
+                when DiscardsValue(arrow)
+                => true,
             { }
                 when Identity(candidate, recursion) is { } id &&
                      !Ignores(id, recursion)

@@ -62,6 +62,47 @@ public static partial class Diagnostics
             RoslynAssert.Diagnostics(Analyzer, ExpectedDiagnostic, code);
         }
 
+        [TestCase("public void M(string fileName) => ↓File.OpenRead(fileName);")]
+        [TestCase("public C(string fileName) => ↓File.OpenRead(fileName);")]
+        [TestCase("public string P { set => ↓File.OpenRead(value); }")]
+        public static void FileOpenReadInVoidExpressionBody(string member)
+        {
+            var code = """
+                namespace N
+                {
+                    using System.IO;
+
+                    public sealed class C
+                    {
+                        public void M(string fileName) => ↓File.OpenRead(fileName);
+                    }
+                }
+                """.AssertReplace("public void M(string fileName) => ↓File.OpenRead(fileName);", member);
+            RoslynAssert.Diagnostics(Analyzer, ExpectedDiagnostic, code);
+        }
+
+        [Test]
+        public static void FileOpenReadInVoidLocalFunctionExpressionBody()
+        {
+            var code = """
+                namespace N
+                {
+                    using System.IO;
+
+                    public sealed class C
+                    {
+                        public void M(string fileName)
+                        {
+                            Local();
+
+                            void Local() => ↓File.OpenRead(fileName);
+                        }
+                    }
+                }
+                """;
+            RoslynAssert.Diagnostics(Analyzer, ExpectedDiagnostic, code);
+        }
+
         [Test]
         public static void FileOpenReadPassedIntoCtorOfNotDisposing()
         {
