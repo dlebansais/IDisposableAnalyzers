@@ -37,7 +37,7 @@ public static partial class DisposableTests
             var compilation = CSharpCompilation.Create("test", new[] { syntaxTree }, Settings.Default.MetadataReferences);
             var semanticModel = compilation.GetSemanticModel(syntaxTree);
             var value = syntaxTree.FindExpression("File.OpenRead(fileName)");
-            Assert.AreEqual(false, Disposable.Ignores(value, semanticModel, CancellationToken.None));
+            Assert.That(Disposable.Ignores(value, semanticModel, CancellationToken.None), Is.EqualTo(false));
         }
 
         [TestCase("string.Format(\"{0}\", File.OpenRead(fileName))")]
@@ -60,7 +60,7 @@ public static partial class DisposableTests
             var compilation = CSharpCompilation.Create("test", new[] { syntaxTree }, Settings.Default.MetadataReferences);
             var semanticModel = compilation.GetSemanticModel(syntaxTree);
             var value = syntaxTree.FindExpression("File.OpenRead(fileName)");
-            Assert.AreEqual(true, Disposable.Ignores(value, semanticModel, CancellationToken.None));
+            Assert.That(Disposable.Ignores(value, semanticModel, CancellationToken.None), Is.EqualTo(true));
         }
 
         [TestCase("disposable")]
@@ -100,7 +100,7 @@ public static partial class DisposableTests
             var compilation = CSharpCompilation.Create("test", new[] { syntaxTree }, Settings.Default.MetadataReferences);
             var semanticModel = compilation.GetSemanticModel(syntaxTree);
             var value = syntaxTree.FindExpression("File.OpenRead(fileName)");
-            Assert.AreEqual(true, Disposable.Ignores(value, semanticModel, CancellationToken.None));
+            Assert.That(Disposable.Ignores(value, semanticModel, CancellationToken.None), Is.EqualTo(true));
         }
 
         [TestCase("var temp = disposable")]
@@ -134,7 +134,7 @@ public static partial class DisposableTests
             var compilation = CSharpCompilation.Create("test", new[] { syntaxTree }, Settings.Default.MetadataReferences);
             var semanticModel = compilation.GetSemanticModel(syntaxTree);
             var value = syntaxTree.FindExpression("File.OpenRead(fileName)");
-            Assert.AreEqual(false, Disposable.Ignores(value, semanticModel, CancellationToken.None));
+            Assert.That(Disposable.Ignores(value, semanticModel, CancellationToken.None), Is.EqualTo(false));
         }
 
         [TestCase("var temp = disposable")]
@@ -171,7 +171,7 @@ public static partial class DisposableTests
             var compilation = CSharpCompilation.Create("test", new[] { syntaxTree }, Settings.Default.MetadataReferences);
             var semanticModel = compilation.GetSemanticModel(syntaxTree);
             var value = syntaxTree.FindExpression("File.OpenRead(fileName)");
-            Assert.AreEqual(false, Disposable.Ignores(value, semanticModel, CancellationToken.None));
+            Assert.That(Disposable.Ignores(value, semanticModel, CancellationToken.None), Is.EqualTo(false));
         }
 
         [TestCase("File.OpenRead(fileName)")]
@@ -203,7 +203,7 @@ public static partial class DisposableTests
             var compilation = CSharpCompilation.Create("test", new[] { syntaxTree }, Settings.Default.MetadataReferences);
             var semanticModel = compilation.GetSemanticModel(syntaxTree);
             var value = syntaxTree.FindExpression("File.OpenRead(fileName)");
-            Assert.AreEqual(false, Disposable.Ignores(value, semanticModel, CancellationToken.None));
+            Assert.That(Disposable.Ignores(value, semanticModel, CancellationToken.None), Is.EqualTo(false));
         }
 
         [TestCase("Task.Run(() => File.OpenRead(fileName))")]
@@ -234,7 +234,7 @@ public static partial class DisposableTests
             var compilation = CSharpCompilation.Create("test", new[] { syntaxTree }, Settings.Default.MetadataReferences);
             var semanticModel = compilation.GetSemanticModel(syntaxTree);
             var value = syntaxTree.FindExpression("File.OpenRead(fileName)");
-            Assert.AreEqual(false, Disposable.Ignores(value, semanticModel, CancellationToken.None));
+            Assert.That(Disposable.Ignores(value, semanticModel, CancellationToken.None), Is.EqualTo(false));
         }
 
         [TestCase("File.OpenRead(fileName)")]
@@ -266,7 +266,7 @@ public static partial class DisposableTests
             var compilation = CSharpCompilation.Create("test", new[] { syntaxTree }, Settings.Default.MetadataReferences);
             var semanticModel = compilation.GetSemanticModel(syntaxTree);
             var value = syntaxTree.FindExpression("File.OpenRead(fileName)");
-            Assert.AreEqual(true, Disposable.Ignores(value, semanticModel, CancellationToken.None));
+            Assert.That(Disposable.Ignores(value, semanticModel, CancellationToken.None), Is.EqualTo(true));
         }
 
         [TestCase("new C(File.OpenRead(fileName))")]
@@ -314,7 +314,7 @@ public static partial class DisposableTests
             var compilation = CSharpCompilation.Create("test", new[] { syntaxTree }, Settings.Default.MetadataReferences);
             var semanticModel = compilation.GetSemanticModel(syntaxTree);
             var value = syntaxTree.FindExpression("File.OpenRead(fileName)");
-            Assert.AreEqual(true, Disposable.Ignores(value, semanticModel, CancellationToken.None));
+            Assert.That(Disposable.Ignores(value, semanticModel, CancellationToken.None), Is.EqualTo(true));
         }
 
         [Test]
@@ -337,7 +337,7 @@ public static partial class DisposableTests
             var compilation = CSharpCompilation.Create("test", new[] { syntaxTree }, Settings.Default.MetadataReferences);
             var semanticModel = compilation.GetSemanticModel(syntaxTree);
             var value = syntaxTree.FindExpression("File.OpenRead(fileName)");
-            Assert.AreEqual(false, Disposable.Ignores(value, semanticModel, CancellationToken.None));
+            Assert.That(Disposable.Ignores(value, semanticModel, CancellationToken.None), Is.EqualTo(false));
         }
 
         [Test]
@@ -363,7 +363,7 @@ public static partial class DisposableTests
             var compilation = CSharpCompilation.Create("test", new[] { syntaxTree }, Settings.Default.MetadataReferences);
             var semanticModel = compilation.GetSemanticModel(syntaxTree);
             var value = syntaxTree.FindExpression("File.OpenRead(fileName)");
-            Assert.AreEqual(false, Disposable.Ignores(value, semanticModel, CancellationToken.None));
+            Assert.That(Disposable.Ignores(value, semanticModel, CancellationToken.None), Is.EqualTo(false));
         }
 
         [Test]
@@ -401,7 +401,7 @@ public static partial class DisposableTests
             var compilation = CSharpCompilation.Create("test", new[] { syntaxTree }, Settings.Default.MetadataReferences);
             var semanticModel = compilation.GetSemanticModel(syntaxTree);
             var value = syntaxTree.FindExpression("File.OpenRead(fileName)");
-            Assert.AreEqual(false, Disposable.Ignores(value, semanticModel, CancellationToken.None));
+            Assert.That(Disposable.Ignores(value, semanticModel, CancellationToken.None), Is.EqualTo(false));
         }
 
         [TestCase("new StreamReader(File.OpenRead(string.Empty))")]
@@ -428,7 +428,7 @@ public static partial class DisposableTests
             var compilation = CSharpCompilation.Create("test", new[] { syntaxTree }, Settings.Default.MetadataReferences);
             var semanticModel = compilation.GetSemanticModel(syntaxTree);
             var value = syntaxTree.FindExpression("File.OpenRead(string.Empty)");
-            Assert.AreEqual(false, Disposable.Ignores(value, semanticModel, CancellationToken.None));
+            Assert.That(Disposable.Ignores(value, semanticModel, CancellationToken.None), Is.EqualTo(false));
         }
 
         [TestCase("await File.OpenRead(string.Empty).ReadAsync(null, 0, 0)")]
@@ -454,7 +454,7 @@ public static partial class DisposableTests
             var compilation = CSharpCompilation.Create("test", new[] { syntaxTree }, Settings.Default.MetadataReferences);
             var semanticModel = compilation.GetSemanticModel(syntaxTree);
             var value = syntaxTree.FindExpression("File.OpenRead(string.Empty)");
-            Assert.AreEqual(true, Disposable.Ignores(value, semanticModel, CancellationToken.None));
+            Assert.That(Disposable.Ignores(value, semanticModel, CancellationToken.None), Is.EqualTo(true));
         }
 
         [TestCase("new CompositeDisposable(File.OpenRead(fileName))")]
@@ -479,7 +479,7 @@ public static partial class DisposableTests
             var compilation = CSharpCompilation.Create("test", new[] { syntaxTree }, Settings.Default.MetadataReferences);
             var semanticModel = compilation.GetSemanticModel(syntaxTree);
             var value = syntaxTree.FindExpression("File.OpenRead(fileName)");
-            Assert.AreEqual(false, Disposable.Ignores(value, semanticModel, CancellationToken.None));
+            Assert.That(Disposable.Ignores(value, semanticModel, CancellationToken.None), Is.EqualTo(false));
         }
 
         [Test]
@@ -515,7 +515,7 @@ public static partial class DisposableTests
             var compilation = CSharpCompilation.Create("test", new[] { syntaxTree }, Settings.Default.MetadataReferences);
             var semanticModel = compilation.GetSemanticModel(syntaxTree);
             var value = syntaxTree.FindExpression("File.OpenRead(fileName)");
-            Assert.AreEqual(true, Disposable.Ignores(value, semanticModel, CancellationToken.None));
+            Assert.That(Disposable.Ignores(value, semanticModel, CancellationToken.None), Is.EqualTo(true));
         }
 
         [Test]
@@ -545,7 +545,7 @@ public static partial class DisposableTests
             var compilation = CSharpCompilation.Create("test", new[] { syntaxTree }, Settings.Default.MetadataReferences);
             var semanticModel = compilation.GetSemanticModel(syntaxTree);
             var value = syntaxTree.FindExpression("File.OpenRead(fileName)");
-            Assert.AreEqual(true, Disposable.Ignores(value, semanticModel, CancellationToken.None));
+            Assert.That(Disposable.Ignores(value, semanticModel, CancellationToken.None), Is.EqualTo(true));
         }
 
         [Test]
@@ -585,7 +585,7 @@ public static partial class DisposableTests
             var compilation = CSharpCompilation.Create("test", new[] { syntaxTree }, Settings.Default.MetadataReferences);
             var semanticModel = compilation.GetSemanticModel(syntaxTree);
             var value = syntaxTree.FindExpression("File.OpenRead(fileName)");
-            Assert.AreEqual(true, Disposable.Ignores(value, semanticModel, CancellationToken.None));
+            Assert.That(Disposable.Ignores(value, semanticModel, CancellationToken.None), Is.EqualTo(true));
         }
 
         [Test]
@@ -619,7 +619,7 @@ public static partial class DisposableTests
             var compilation = CSharpCompilation.Create("test", new[] { syntaxTree }, Settings.Default.MetadataReferences);
             var semanticModel = compilation.GetSemanticModel(syntaxTree);
             var value = syntaxTree.FindExpression("File.OpenRead(fileName)");
-            Assert.AreEqual(true, Disposable.Ignores(value, semanticModel, CancellationToken.None));
+            Assert.That(Disposable.Ignores(value, semanticModel, CancellationToken.None), Is.EqualTo(true));
         }
 
         [Test]
@@ -653,7 +653,7 @@ public static partial class DisposableTests
             var compilation = CSharpCompilation.Create("test", new[] { syntaxTree }, Settings.Default.MetadataReferences);
             var semanticModel = compilation.GetSemanticModel(syntaxTree);
             var value = syntaxTree.FindExpression("File.OpenRead(fileName)");
-            Assert.AreEqual(true, Disposable.Ignores(value, semanticModel, CancellationToken.None));
+            Assert.That(Disposable.Ignores(value, semanticModel, CancellationToken.None), Is.EqualTo(true));
         }
 
         [Test]
@@ -691,7 +691,7 @@ public static partial class DisposableTests
             var compilation = CSharpCompilation.Create("test", new[] { syntaxTree }, Settings.Default.MetadataReferences);
             var semanticModel = compilation.GetSemanticModel(syntaxTree);
             var value = syntaxTree.FindExpression("File.OpenRead(fileName)");
-            Assert.AreEqual(false, Disposable.Ignores(value, semanticModel, CancellationToken.None));
+            Assert.That(Disposable.Ignores(value, semanticModel, CancellationToken.None), Is.EqualTo(false));
         }
 
         [Test]
@@ -725,7 +725,7 @@ public static partial class DisposableTests
             var compilation = CSharpCompilation.Create("test", new[] { syntaxTree }, Settings.Default.MetadataReferences);
             var semanticModel = compilation.GetSemanticModel(syntaxTree);
             var value = syntaxTree.FindExpression("File.OpenRead(fileName)");
-            Assert.AreEqual(true, Disposable.Ignores(value, semanticModel, CancellationToken.None));
+            Assert.That(Disposable.Ignores(value, semanticModel, CancellationToken.None), Is.EqualTo(true));
         }
 
         [TestCase("disposable.AddAndReturn(File.OpenRead(fileName))")]
@@ -774,7 +774,7 @@ public static partial class DisposableTests
             var compilation = CSharpCompilation.Create("test", new[] { syntaxTree }, Settings.Default.MetadataReferences);
             var semanticModel = compilation.GetSemanticModel(syntaxTree);
             var value = syntaxTree.FindExpression("File.OpenRead(fileName)");
-            Assert.AreEqual(false, Disposable.Ignores(value, semanticModel, CancellationToken.None));
+            Assert.That(Disposable.Ignores(value, semanticModel, CancellationToken.None), Is.EqualTo(false));
         }
 
         [TestCase("File.OpenRead(fileName)")]
@@ -803,7 +803,7 @@ public static partial class DisposableTests
             var compilation = CSharpCompilation.Create("test", new[] { syntaxTree }, Settings.Default.MetadataReferences);
             var semanticModel = compilation.GetSemanticModel(syntaxTree);
             var value = syntaxTree.FindExpression("File.OpenRead(fileName)");
-            Assert.AreEqual(false, Disposable.Ignores(value, semanticModel, CancellationToken.None));
+            Assert.That(Disposable.Ignores(value, semanticModel, CancellationToken.None), Is.EqualTo(false));
         }
 
         [TestCase("Task.FromResult(File.OpenRead(fileName))")]
@@ -833,7 +833,7 @@ public static partial class DisposableTests
             var compilation = CSharpCompilation.Create("test", new[] { syntaxTree }, Settings.Default.MetadataReferences);
             var semanticModel = compilation.GetSemanticModel(syntaxTree);
             var value = syntaxTree.FindExpression("File.OpenRead(fileName)");
-            Assert.AreEqual(false, Disposable.Ignores(value, semanticModel, CancellationToken.None));
+            Assert.That(Disposable.Ignores(value, semanticModel, CancellationToken.None), Is.EqualTo(false));
         }
 
         [TestCase("Task.FromResult(File.OpenRead(fileName))")]
@@ -871,7 +871,7 @@ public static partial class DisposableTests
             var compilation = CSharpCompilation.Create("test", new[] { syntaxTree }, Settings.Default.MetadataReferences);
             var semanticModel = compilation.GetSemanticModel(syntaxTree);
             var value = syntaxTree.FindExpression("File.OpenRead(fileName)");
-            Assert.AreEqual(false, Disposable.Ignores(value, semanticModel, CancellationToken.None));
+            Assert.That(Disposable.Ignores(value, semanticModel, CancellationToken.None), Is.EqualTo(false));
         }
 
         [TestCase("leaveOpen: false", false)]
@@ -901,7 +901,7 @@ public static partial class DisposableTests
             var compilation = CSharpCompilation.Create("test", new[] { syntaxTree }, Settings.Default.MetadataReferences);
             var semanticModel = compilation.GetSemanticModel(syntaxTree);
             var value = syntaxTree.FindInvocation("AsReadOnlyView()");
-            Assert.AreEqual(expected, Disposable.Ignores(value, semanticModel, CancellationToken.None));
+            Assert.That(Disposable.Ignores(value, semanticModel, CancellationToken.None), Is.EqualTo(expected));
         }
 
         [Test]
@@ -928,7 +928,7 @@ public static partial class DisposableTests
             var compilation = CSharpCompilation.Create("test", new[] { syntaxTree }, Settings.Default.MetadataReferences);
             var semanticModel = compilation.GetSemanticModel(syntaxTree);
             var value = syntaxTree.FindInvocation("AsReadOnlyView()");
-            Assert.AreEqual(false, Disposable.Ignores(value, semanticModel, CancellationToken.None));
+            Assert.That(Disposable.Ignores(value, semanticModel, CancellationToken.None), Is.EqualTo(false));
         }
 
         [TestCase("leaveOpen: false", false)]
@@ -964,7 +964,7 @@ public static partial class DisposableTests
             var compilation = CSharpCompilation.Create("test", new[] { syntaxTree }, Settings.Default.MetadataReferences);
             var semanticModel = compilation.GetSemanticModel(syntaxTree);
             var value = syntaxTree.FindInvocation("AsReadOnlyView()");
-            Assert.AreEqual(expected, Disposable.Ignores(value, semanticModel, CancellationToken.None));
+            Assert.That(Disposable.Ignores(value, semanticModel, CancellationToken.None), Is.EqualTo(expected));
         }
 
         [Test]
@@ -991,7 +991,7 @@ public static partial class DisposableTests
             var compilation = CSharpCompilation.Create("test", new[] { syntaxTree }, Settings.Default.MetadataReferences);
             var semanticModel = compilation.GetSemanticModel(syntaxTree);
             var value = syntaxTree.FindInvocation("AsReadOnlyFilteredView(filter)");
-            Assert.AreEqual(false, Disposable.Ignores(value, semanticModel, CancellationToken.None));
+            Assert.That(Disposable.Ignores(value, semanticModel, CancellationToken.None), Is.EqualTo(false));
         }
 
         [Test]
@@ -1025,7 +1025,7 @@ public static partial class DisposableTests
             var compilation = CSharpCompilation.Create("test", new[] { syntaxTree }, Settings.Default.MetadataReferences);
             var semanticModel = compilation.GetSemanticModel(syntaxTree);
             var value = syntaxTree.FindExpression("new MemoryStream()");
-            Assert.AreEqual(false, Disposable.Ignores(value, semanticModel, CancellationToken.None));
+            Assert.That(Disposable.Ignores(value, semanticModel, CancellationToken.None), Is.EqualTo(false));
         }
 
         [TestCase("Create(true)")]
@@ -1084,7 +1084,7 @@ public static partial class DisposableTests
             var compilation = CSharpCompilation.Create("test", new[] { syntaxTree }, Settings.Default.MetadataReferences);
             var semanticModel = compilation.GetSemanticModel(syntaxTree);
             var value = syntaxTree.FindExpression(expressionText);
-            Assert.AreEqual(false, Disposable.Ignores(value, semanticModel, CancellationToken.None));
+            Assert.That(Disposable.Ignores(value, semanticModel, CancellationToken.None), Is.EqualTo(false));
         }
 
         [TestCase("x1 => new Disposable()")]
@@ -1121,7 +1121,7 @@ public static partial class DisposableTests
             var compilation = CSharpCompilation.Create("test", new[] { syntaxTree }, Settings.Default.MetadataReferences);
             var semanticModel = compilation.GetSemanticModel(syntaxTree);
             var value = syntaxTree.FindExpression(expressionText);
-            Assert.AreEqual(false, Disposable.Ignores(value, semanticModel, CancellationToken.None));
+            Assert.That(Disposable.Ignores(value, semanticModel, CancellationToken.None), Is.EqualTo(false));
         }
 
         [TestCase("observable.Subscribe(x => Console.WriteLine(x))")]
@@ -1155,7 +1155,7 @@ public static partial class DisposableTests
             var compilation = CSharpCompilation.Create("test", new[] { syntaxTree }, Settings.Default.MetadataReferences);
             var semanticModel = compilation.GetSemanticModel(syntaxTree);
             var value = syntaxTree.FindExpression(expressionText);
-            Assert.AreEqual(false, Disposable.Ignores(value, semanticModel, CancellationToken.None));
+            Assert.That(Disposable.Ignores(value, semanticModel, CancellationToken.None), Is.EqualTo(false));
         }
 
         [TestCase(".Append(1)")]
@@ -1213,7 +1213,7 @@ public static partial class DisposableTests
             var compilation = CSharpCompilation.Create("test", new[] { syntaxTree }, Settings.Default.MetadataReferences);
             var semanticModel = compilation.GetSemanticModel(syntaxTree);
             var value = syntaxTree.FindExpression("new S()");
-            Assert.AreEqual(false, Disposable.Ignores(value, semanticModel, CancellationToken.None));
+            Assert.That(Disposable.Ignores(value, semanticModel, CancellationToken.None), Is.EqualTo(false));
         }
 
         [Test]
@@ -1242,7 +1242,7 @@ public static partial class DisposableTests
             var compilation = CSharpCompilation.Create("test", new[] { syntaxTree }, Settings.Default.MetadataReferences);
             var semanticModel = compilation.GetSemanticModel(syntaxTree);
             var value = syntaxTree.FindExpression("new Disposable()");
-            Assert.AreEqual(false, Disposable.Ignores(value, semanticModel, CancellationToken.None));
+            Assert.That(Disposable.Ignores(value, semanticModel, CancellationToken.None), Is.EqualTo(false));
         }
 
         [Test]
@@ -1268,7 +1268,7 @@ public static partial class DisposableTests
             var compilation = CSharpCompilation.Create("test", new[] { syntaxTree }, Settings.Default.MetadataReferences);
             var semanticModel = compilation.GetSemanticModel(syntaxTree);
             var value = syntaxTree.FindInvocation("Client.GetAsync(string.Empty)");
-            Assert.AreEqual(true, Disposable.Ignores(value, semanticModel, CancellationToken.None));
+            Assert.That(Disposable.Ignores(value, semanticModel, CancellationToken.None), Is.EqualTo(true));
         }
     }
 }

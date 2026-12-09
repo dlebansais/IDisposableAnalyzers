@@ -29,7 +29,7 @@ namespace N
             var compilation = CSharpCompilation.Create("test", new[] { syntaxTree }, Settings.Default.MetadataReferences);
             var semanticModel = compilation.GetSemanticModel(syntaxTree);
             var value = syntaxTree.FindExpression("Host.CreateDefaultBuilder(args).Build()");
-            Assert.AreEqual(false, Disposable.Ignores(value, semanticModel, CancellationToken.None));
+            Assert.That(Disposable.Ignores(value, semanticModel, CancellationToken.None), Is.EqualTo(false));
         }
 
         [Test]
@@ -53,7 +53,7 @@ namespace N
             var compilation = CSharpCompilation.Create("test", new[] { syntaxTree }, Settings.Default.MetadataReferences);
             var semanticModel = compilation.GetSemanticModel(syntaxTree);
             var value = syntaxTree.FindExpression("Host.CreateDefaultBuilder(args).Build()");
-            Assert.AreEqual(false, Disposable.Ignores(value, semanticModel, CancellationToken.None));
+            Assert.That(Disposable.Ignores(value, semanticModel, CancellationToken.None), Is.EqualTo(false));
         }
     }
 }
