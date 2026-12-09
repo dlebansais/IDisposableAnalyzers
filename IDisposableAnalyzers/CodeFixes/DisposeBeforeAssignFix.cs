@@ -11,6 +11,7 @@ using Microsoft.CodeAnalysis.CodeFixes;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Microsoft.CodeAnalysis.Editing;
+using Microsoft.CodeAnalysis.Formatting;
 
 [ExportCodeFixProvider(LanguageNames.CSharp, Name = nameof(DisposeBeforeAssignFix))]
 [Shared]
@@ -57,8 +58,17 @@ internal class DisposeBeforeAssignFix : DocumentEditorCodeFixProvider
             case ParenthesizedExpressionSyntax { Parent: { } }:
                 DisposeBefore(editor, disposable, location.Parent, cancellationToken);
                 break;
-            case StatementSyntax { Parent: BlockSyntax _ } statement:
+            case StatementSyntax { Parent: BlockSyntax or SwitchSectionSyntax } statement:
                 editor.InsertBefore(statement, IDisposableFactory.DisposeStatement(disposable, editor.SemanticModel, cancellationToken));
+                break;
+            case StatementSyntax { Parent: IfStatementSyntax or ElseClauseSyntax or CommonForEachStatementSyntax or ForStatementSyntax or WhileStatementSyntax or DoStatementSyntax or UsingStatementSyntax or LockStatementSyntax or FixedStatementSyntax } statement:
+                // An embedded statement without braces: wrap it in a block so that the dispose call runs on the same path.
+                editor.ReplaceNode(
+                    statement,
+                    x => SyntaxFactory.Block(
+                                          IDisposableFactory.DisposeStatement(disposable, editor.SemanticModel, cancellationToken),
+                                          ((StatementSyntax)x).WithoutTrivia())
+                                      .WithAdditionalAnnotations(Formatter.Annotation));
                 break;
             case AnonymousFunctionExpressionSyntax lambda:
                 editor.ReplaceNode(

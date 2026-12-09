@@ -1154,4 +1154,230 @@ namespace N
         RoslynAssert.CodeFix(Analyzer, Fix, ExpectedDiagnostic, new[] { Disposable, before }, after);
         RoslynAssert.FixAll(Analyzer, Fix, ExpectedDiagnostic, new[] { Disposable, before }, after);
     }
+
+    [Test]
+    public static void AssignedInIfWithoutBraces()
+    {
+        var before = @"
+namespace N
+{
+    using System;
+    using System.IO;
+
+    public sealed class C : IDisposable
+    {
+        private Stream? stream;
+
+        public void M(bool b)
+        {
+            if (b)
+                ↓this.stream = File.OpenRead(string.Empty);
+        }
+
+        public void Dispose()
+        {
+            this.stream?.Dispose();
+        }
+    }
+}";
+
+        var after = @"
+namespace N
+{
+    using System;
+    using System.IO;
+
+    public sealed class C : IDisposable
+    {
+        private Stream? stream;
+
+        public void M(bool b)
+        {
+            if (b)
+            {
+                this.stream?.Dispose();
+                this.stream = File.OpenRead(string.Empty);
+            }
+        }
+
+        public void Dispose()
+        {
+            this.stream?.Dispose();
+        }
+    }
+}";
+        RoslynAssert.CodeFix(Analyzer, Fix, ExpectedDiagnostic, before, after);
+    }
+
+    [Test]
+    public static void AssignedInElseWithoutBraces()
+    {
+        var before = @"
+namespace N
+{
+    using System;
+    using System.IO;
+
+    public sealed class C : IDisposable
+    {
+        private Stream? stream;
+
+        public void M(bool b)
+        {
+            if (b)
+                return;
+            else
+                ↓this.stream = File.OpenRead(string.Empty);
+        }
+
+        public void Dispose()
+        {
+            this.stream?.Dispose();
+        }
+    }
+}";
+
+        var after = @"
+namespace N
+{
+    using System;
+    using System.IO;
+
+    public sealed class C : IDisposable
+    {
+        private Stream? stream;
+
+        public void M(bool b)
+        {
+            if (b)
+                return;
+            else
+            {
+                this.stream?.Dispose();
+                this.stream = File.OpenRead(string.Empty);
+            }
+        }
+
+        public void Dispose()
+        {
+            this.stream?.Dispose();
+        }
+    }
+}";
+        RoslynAssert.CodeFix(Analyzer, Fix, ExpectedDiagnostic, before, after);
+    }
+
+    [Test]
+    public static void AssignedInLoopWithoutBraces()
+    {
+        var before = @"
+namespace N
+{
+    using System;
+    using System.IO;
+
+    public sealed class C : IDisposable
+    {
+        private Stream? stream;
+
+        public void M(int n)
+        {
+            for (var i = 0; i < n; i++)
+                ↓this.stream = File.OpenRead(string.Empty);
+        }
+
+        public void Dispose()
+        {
+            this.stream?.Dispose();
+        }
+    }
+}";
+
+        var after = @"
+namespace N
+{
+    using System;
+    using System.IO;
+
+    public sealed class C : IDisposable
+    {
+        private Stream? stream;
+
+        public void M(int n)
+        {
+            for (var i = 0; i < n; i++)
+            {
+                this.stream?.Dispose();
+                this.stream = File.OpenRead(string.Empty);
+            }
+        }
+
+        public void Dispose()
+        {
+            this.stream?.Dispose();
+        }
+    }
+}";
+        RoslynAssert.CodeFix(Analyzer, Fix, ExpectedDiagnostic, before, after);
+    }
+
+    [Test]
+    public static void AssignedInSwitchSection()
+    {
+        var before = @"
+namespace N
+{
+    using System;
+    using System.IO;
+
+    public sealed class C : IDisposable
+    {
+        private Stream? stream;
+
+        public void M(int i)
+        {
+            switch (i)
+            {
+                case 1:
+                    ↓this.stream = File.OpenRead(string.Empty);
+                    break;
+            }
+        }
+
+        public void Dispose()
+        {
+            this.stream?.Dispose();
+        }
+    }
+}";
+
+        var after = @"
+namespace N
+{
+    using System;
+    using System.IO;
+
+    public sealed class C : IDisposable
+    {
+        private Stream? stream;
+
+        public void M(int i)
+        {
+            switch (i)
+            {
+                case 1:
+                    this.stream?.Dispose();
+                    this.stream = File.OpenRead(string.Empty);
+                    break;
+            }
+        }
+
+        public void Dispose()
+        {
+            this.stream?.Dispose();
+        }
+    }
+}";
+        RoslynAssert.CodeFix(Analyzer, Fix, ExpectedDiagnostic, before, after);
+    }
 }
