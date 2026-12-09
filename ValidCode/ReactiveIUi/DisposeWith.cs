@@ -3,16 +3,22 @@ namespace ValidCode.ReactiveIUi;
 
 using System;
 using System.IO;
-using System.Reactive.Disposables;
+using ReactiveUI;
+using ReactiveUI.Primitives;
+using ReactiveUI.Primitives.Disposables;
 
 sealed class DisposeWith : IDisposable
 {
-    private readonly CompositeDisposable compositeDisposable = new();
+    private readonly MultipleDisposable compositeDisposable = new();
     private readonly IDisposable disposable;
 
-    public DisposeWith()
+    public DisposeWith(IObservable<object> observable, IObserver<object> observer)
     {
         this.disposable = File.OpenRead(string.Empty).DisposeWith(this.compositeDisposable);
+        observable.Subscribe(observer).DisposeWith(this.compositeDisposable);
+        ReactiveCommand.Create(() => Console.WriteLine("Hi")).DisposeWith(this.compositeDisposable);
+        var stream = File.OpenRead(string.Empty);
+        stream.DisposeWith(this.compositeDisposable);
     }
 
     public void Dispose()

@@ -1,11 +1,11 @@
 ﻿namespace ValidCode.Rx;
 
 using System;
-using System.Reactive.Disposables;
+using System.Reactive.Disposables.Fluent;
 
 public sealed class Issue298 : IDisposable
 {
-    private readonly CompositeDisposable disposable = new();
+    private readonly System.Reactive.Disposables.CompositeDisposable disposable = new();
 
     public Issue298(IObservable<object> observable)
     {

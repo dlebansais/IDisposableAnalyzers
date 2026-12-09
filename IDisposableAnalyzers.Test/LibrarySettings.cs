@@ -1,5 +1,6 @@
 ﻿namespace IDisposableAnalyzers.Test;
 
+using System.Linq;
 using Gu.Roslyn.Asserts;
 
 internal static class LibrarySettings
@@ -9,6 +10,8 @@ internal static class LibrarySettings
         Settings.Default.ParseOptions,
         new MetadataReferencesCollection(
             MetadataReferences.Transitive(
-                typeof(System.Reactive.Disposables.DisposableMixins),
-                typeof(Gu.Wpf.Reactive.ConditionRelayCommand))));
+                typeof(System.Reactive.Disposables.CompositeDisposable),
+                typeof(ReactiveUI.ReactiveObject),
+                typeof(Gu.Wpf.Reactive.ConditionRelayCommand))
+            .Append(DisposableMixinsStandIn.Reference)));
 }

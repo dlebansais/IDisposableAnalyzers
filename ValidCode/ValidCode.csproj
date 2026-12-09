@@ -27,6 +27,6 @@
     <PackageReference Include="Ninject" Version="3.3.6" />
     <PackageReference Include="NUnit" Version="5.0.0" />
     <PackageReference Include="System.Reactive.Linq" Version="6.1.0" />
-    <PackageReference Include="reactiveui" Version="21.0.1" />
+    <PackageReference Include="reactiveui" Version="28.1.0" />
   </ItemGroup>
 </Project>

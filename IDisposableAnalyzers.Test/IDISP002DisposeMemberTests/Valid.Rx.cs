@@ -95,5 +95,36 @@ namespace N
 
             RoslynAssert.Valid(Analyzer, code, settings: LibrarySettings.Reactive);
         }
+
+        [Test]
+        public static void FieldAssignedWithFileOpenReadDisposeWithReactiveUi()
+        {
+            var code = @"
+namespace N
+{
+    using System;
+    using System.IO;
+    using ReactiveUI.Primitives;
+    using ReactiveUI.Primitives.Disposables;
+
+    class C : IDisposable
+    {
+        private readonly MultipleDisposable compositeDisposable = new MultipleDisposable();
+        private readonly IDisposable disposable;
+
+        public C()
+        {
+            this.disposable = File.OpenRead(string.Empty).DisposeWith(this.compositeDisposable);
+        }
+
+        public void Dispose()
+        {
+            this.compositeDisposable.Dispose();
+        }
+    }
+}";
+
+            RoslynAssert.Valid(Analyzer, code, settings: LibrarySettings.Reactive);
+        }
     }
 }

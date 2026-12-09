@@ -93,6 +93,47 @@ namespace N
         RoslynAssert.Valid(Analyzer, code);
     }
 
+    // ReactiveUI 28 declares DisposeWith in an extension block of ReactiveUI.Primitives.LinqExtensions.
+    [TestCase("stream.DisposeWith(this.disposable);")]
+    [TestCase("LinqExtensions.DisposeWith(stream, this.disposable);")]
+    public static void LocalDisposedWithReactiveUi(string statement)
+    {
+        var code = LocalDisposedWith.AssertReplace("using System.IO;", "using System.IO;\r\n    using ReactiveUI.Primitives;")
+                                    .AssertReplace("System.Reactive.Disposables.CompositeDisposable", "ReactiveUI.Primitives.Disposables.MultipleDisposable")
+                                    .AssertReplace("stream.DisposeWith(this.disposable);", statement);
+        RoslynAssert.Valid(Analyzer, code);
+    }
+
+    [Test]
+    public static void LocalAssignedWithReactiveUiDisposeWith()
+    {
+        var code = @"
+namespace N
+{
+    using System;
+    using System.IO;
+    using ReactiveUI.Primitives;
+    using ReactiveUI.Primitives.Disposables;
+
+    public sealed class C : IDisposable
+    {
+        private readonly MultipleDisposable disposable = new();
+
+        public C()
+        {
+            var stream = File.OpenRead(string.Empty).DisposeWith(this.disposable);
+        }
+
+        public void Dispose()
+        {
+            this.disposable.Dispose();
+        }
+    }
+}";
+
+        RoslynAssert.Valid(Analyzer, code);
+    }
+
     [Test]
     public static void LocalAssignedWithExtensionBlockMemberDisposeWith()
     {

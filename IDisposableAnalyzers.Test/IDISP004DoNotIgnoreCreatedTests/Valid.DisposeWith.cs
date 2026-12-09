@@ -112,6 +112,20 @@ namespace N
         RoslynAssert.Valid(Analyzer, code, settings: LibrarySettings.Reactive.WithMetadataReferences(x => x.Append(binary)));
     }
 
+    // ReactiveUI 28 declares DisposeWith in an extension block of ReactiveUI.Primitives.LinqExtensions.
+    [TestCase("File.OpenRead(string.Empty).DisposeWith(this.disposable);")]
+    [TestCase("observable.Subscribe(observer).DisposeWith(this.disposable);")]
+    [TestCase("ReactiveUI.ReactiveCommand.Create(() => Console.WriteLine(\"Hi\")).DisposeWith(this.disposable);")]
+    [TestCase("LinqExtensions.DisposeWith(File.OpenRead(string.Empty), this.disposable);")]
+    public static void DisposeWithReactiveUi(string statement)
+    {
+        var code = CreatedDisposedWith.AssertReplace("using System.IO;", "using System.IO;\r\n    using ReactiveUI.Primitives;")
+                                      .AssertReplace("System.Reactive.Disposables.CompositeDisposable", "ReactiveUI.Primitives.Disposables.MultipleDisposable")
+                                      .AssertReplace("public C(IObservable<Stream> observable)", "public C(IObservable<Stream> observable, IObserver<Stream> observer)")
+                                      .AssertReplace("File.OpenRead(string.Empty).DisposeWith(this.disposable);", statement);
+        RoslynAssert.Valid(Analyzer, code);
+    }
+
     [TestCase("System.Reactive.Disposables.Fluent", "File.OpenRead(string.Empty).DisposeWith(this.disposable);")]
     [TestCase("System.Reactive.Disposables.Fluent", "observable.Subscribe(x => Console.WriteLine(x)).DisposeWith(this.disposable);")]
     [TestCase("System.Reactive.Disposables.Fluent", "DisposableExtensions.DisposeWith(File.OpenRead(string.Empty), this.disposable);")]

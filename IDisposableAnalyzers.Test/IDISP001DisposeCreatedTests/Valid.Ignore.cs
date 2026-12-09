@@ -101,4 +101,35 @@ namespace N
 
         RoslynAssert.Valid(Analyzer, Code);
     }
+
+    [Test]
+    public static void ReactiveUi28DisposeWith()
+    {
+        const string Code = """
+            namespace N
+            {
+                using System;
+                using ReactiveUI;
+                using ReactiveUI.Primitives;
+                using ReactiveUI.Primitives.Disposables;
+                
+                public sealed class C : IDisposable
+                {
+                    private readonly MultipleDisposable _disposables = new();
+                    
+                    public C()
+                    {
+                        var command = ReactiveCommand.Create(() => { Console.WriteLine("Hi"); }).DisposeWith(_disposables);
+                    }
+                    
+                    public void Dispose()
+                    {
+                        _disposables.Dispose();
+                    }
+                }
+            }
+            """;
+
+        RoslynAssert.Valid(Analyzer, Code);
+    }
 }
