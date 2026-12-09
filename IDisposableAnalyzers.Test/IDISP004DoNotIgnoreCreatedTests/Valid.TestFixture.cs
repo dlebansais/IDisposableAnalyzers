@@ -3,7 +3,7 @@
 using Gu.Roslyn.Asserts;
 using NUnit.Framework;
 
-public static partial class Valid
+internal static partial class Valid
 {
     [Test]
     public static void DisposingFieldInTearDown()

@@ -16,7 +16,7 @@ using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.Diagnostics;
 using NUnit.Framework;
 
-public static class DocumentationTests
+internal static class DocumentationTests
 {
     private static readonly IReadOnlyList<DiagnosticAnalyzer> Analyzers =
         typeof(AnalyzerCategory)
@@ -191,7 +191,7 @@ public static class DocumentationTests
         Console.WriteLine();
     }
 
-    public class DescriptorInfo
+    internal sealed class DescriptorInfo
     {
         private DescriptorInfo(DiagnosticAnalyzer analyzer, DiagnosticDescriptor descriptor)
         {
@@ -289,7 +289,7 @@ Or put this at the top of the file to disable all instances.
         }
     }
 
-    public class MarkdownFile
+    internal sealed class MarkdownFile
     {
         public MarkdownFile(string name)
         {
@@ -310,7 +310,7 @@ Or put this at the top of the file to disable all instances.
         public IReadOnlyList<string> AllLines { get; }
     }
 
-    public class CodeFile
+    internal sealed class CodeFile
     {
         private static readonly ConcurrentDictionary<Type, CodeFile> Cache = new();
 

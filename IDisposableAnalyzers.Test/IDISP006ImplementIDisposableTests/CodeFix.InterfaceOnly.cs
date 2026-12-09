@@ -3,9 +3,9 @@
 using Gu.Roslyn.Asserts;
 using NUnit.Framework;
 
-public static partial class CodeFix
+internal static partial class CodeFix
 {
-    public static class InterfaceOnly
+    internal static class InterfaceOnly
     {
         //// ReSharper disable once InconsistentNaming
         private static readonly ExpectedDiagnostic CS0535 = ExpectedDiagnostic.Create(nameof(CS0535));

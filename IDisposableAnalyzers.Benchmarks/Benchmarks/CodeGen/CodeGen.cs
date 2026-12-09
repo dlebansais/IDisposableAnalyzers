@@ -11,7 +11,7 @@ using Microsoft.CodeAnalysis.Diagnostics;
 using NUnit.Framework;
 
 [Explicit("Script")]
-public class CodeGen
+internal sealed class CodeGen
 {
     private static IReadOnlyList<DiagnosticAnalyzer> AllAnalyzers { get; } =
         typeof(KnownSymbols).Assembly

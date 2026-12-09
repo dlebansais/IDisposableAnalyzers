@@ -3,7 +3,7 @@
 using Gu.Roslyn.Asserts;
 using NUnit.Framework;
 
-public static partial class Valid<T>
+internal static partial class Valid<T>
 {
     [TestCase("this.components.Add(stream)")]
     [TestCase("components.Add(stream)")]

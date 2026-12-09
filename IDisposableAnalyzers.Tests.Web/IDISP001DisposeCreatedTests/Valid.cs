@@ -7,7 +7,7 @@ using NUnit.Framework;
 [TestFixture(typeof(LocalDeclarationAnalyzer))]
 [TestFixture(typeof(ArgumentAnalyzer))]
 [TestFixture(typeof(AssignmentAnalyzer))]
-public static class Valid<T>
+internal static class Valid<T>
     where T : DiagnosticAnalyzer, new()
 {
     private static readonly DiagnosticAnalyzer Analyzer = new T();

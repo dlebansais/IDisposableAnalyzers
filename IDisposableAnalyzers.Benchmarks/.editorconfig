@@ -14,3 +14,10 @@ dotnet_analyzer_diagnostic.category-StyleCop.CSharp.DocumentationRules.severity 
 # SA0001: XML comment analysis is disabled due to project configuration
 dotnet_diagnostic.SA0001.severity = none
 
+# GU0073: Member of non-public type should be internal. NUnit only runs public test methods, and test fixtures are internal (CA1515).
+dotnet_diagnostic.GU0073.severity = none
+
+# BenchmarkDotNet builds a separate program that runs the benchmark classes, so they must be public.
+[Benchmarks/*Benchmarks.cs]
+# CA1515: Because an application's API isn't typically referenced from outside the assembly, types can be made internal.
+dotnet_diagnostic.CA1515.severity = none

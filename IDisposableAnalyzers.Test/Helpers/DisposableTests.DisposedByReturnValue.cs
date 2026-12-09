@@ -6,9 +6,9 @@ using Gu.Roslyn.Asserts;
 using Microsoft.CodeAnalysis.CSharp;
 using NUnit.Framework;
 
-public static partial class DisposableTests
+internal static partial class DisposableTests
 {
-    public static class DisposedByReturnValue
+    internal static class DisposedByReturnValue
     {
         [Test]
         public static void FactoryMethod()

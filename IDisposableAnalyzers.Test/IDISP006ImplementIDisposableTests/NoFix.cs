@@ -3,7 +3,7 @@
 using Gu.Roslyn.Asserts;
 using NUnit.Framework;
 
-public static class NoFix
+internal static class NoFix
 {
     private static readonly FieldAndPropertyDeclarationAnalyzer Analyzer = new();
     private static readonly ImplementIDisposableFix Fix = new();

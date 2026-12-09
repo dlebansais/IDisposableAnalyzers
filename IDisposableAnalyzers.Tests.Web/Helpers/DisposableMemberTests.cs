@@ -6,7 +6,7 @@ using Gu.Roslyn.Asserts;
 using Microsoft.CodeAnalysis.CSharp;
 using NUnit.Framework;
 
-public static class DisposableMemberTests
+internal static class DisposableMemberTests
 {
     [Test]
     public static void SimpleFieldIAsyncDisposable()

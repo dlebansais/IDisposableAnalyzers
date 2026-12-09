@@ -5,9 +5,9 @@ using Gu.Roslyn.Asserts;
 using Microsoft.CodeAnalysis.CSharp;
 using NUnit.Framework;
 
-public static partial class DisposableTests
+internal static partial class DisposableTests
 {
-    public static class IsPotentiallyAssignableTo
+    internal static class IsPotentiallyAssignableTo
     {
         [TestCase("1", false)]
         [TestCase("null", false)]

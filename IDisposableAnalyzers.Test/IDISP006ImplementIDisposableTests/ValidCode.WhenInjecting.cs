@@ -3,9 +3,9 @@ namespace IDisposableAnalyzers.Test.IDISP006ImplementIDisposableTests;
 using Gu.Roslyn.Asserts;
 using NUnit.Framework;
 
-public static partial class Valid
+internal static partial class Valid
 {
-    public static class WhenInjecting
+    internal static class WhenInjecting
     {
         [Test]
         public static void FactoryMethodCallingPrivateCtor()

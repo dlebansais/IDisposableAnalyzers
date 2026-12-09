@@ -4,9 +4,9 @@ using Gu.Roslyn.Asserts;
 using NUnit.Framework;
 
 // ReSharper disable once UnusedTypeParameter
-public partial class Valid<T>
+internal partial class Valid<T>
 {
-    public static class Rx
+    internal static class Rx
     {
         [Test]
         public static void SingleAssignmentDisposable()

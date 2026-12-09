@@ -4,7 +4,7 @@ using Gu.Roslyn.Asserts;
 using Microsoft.CodeAnalysis.Diagnostics;
 using NUnit.Framework;
 
-public static class Valid
+internal static class Valid
 {
     private static readonly DiagnosticAnalyzer Analyzer = new FieldAndPropertyDeclarationAnalyzer();
 

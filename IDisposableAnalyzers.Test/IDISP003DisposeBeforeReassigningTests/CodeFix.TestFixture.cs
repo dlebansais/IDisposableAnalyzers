@@ -3,9 +3,9 @@
 using Gu.Roslyn.Asserts;
 using NUnit.Framework;
 
-public static partial class CodeFix
+internal static partial class CodeFix
 {
-    public static class TestFixture
+    internal static class TestFixture
     {
         // ReSharper disable once UnusedMember.Local
         // ReSharper disable once MemberHidesStaticFromOuterClass

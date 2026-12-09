@@ -9,7 +9,7 @@ using Microsoft.CodeAnalysis.CSharp.Syntax;
 
 using NUnit.Framework;
 
-public static class AwaitTests
+internal static class AwaitTests
 {
     [TestCase("Task.Run(() => new string(' ', 1)).ConfigureAwait(false)", null)]
     [TestCase("System.Threading.Tasks.Task.Run(() => new string(' ', 1)).ConfigureAwait(false)", null)]

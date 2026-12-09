@@ -3,11 +3,11 @@
 using Gu.Roslyn.Asserts;
 using NUnit.Framework;
 
-public static class Valid
+internal static class Valid
 {
     private static readonly ClassDeclarationAnalyzer Analyzer = new();
 
-    public static class DisposeAsync
+    internal static class DisposeAsync
     {
         [Test]
         public static void SealedSimple()

@@ -8,7 +8,7 @@ using Microsoft.CodeAnalysis.CSharp;
 
 using NUnit.Framework;
 
-public static class ConstructorsWalkerTests
+internal static class ConstructorsWalkerTests
 {
     [Test]
     public static void TwoInternalChained()

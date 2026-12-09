@@ -5,9 +5,9 @@ using Gu.Roslyn.Asserts;
 using Microsoft.CodeAnalysis.CSharp;
 using NUnit.Framework;
 
-public static partial class AssignedValueWalkerTests
+internal static partial class AssignedValueWalkerTests
 {
-    public static class Indexer
+    internal static class Indexer
     {
         [TestCase("var temp1 = ints[0];", "1, 2")]
         [TestCase("var temp2 = ints[0];", "1, 2, 3")]

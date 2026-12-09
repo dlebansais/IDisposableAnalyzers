@@ -3,9 +3,9 @@
 using Gu.Roslyn.Asserts;
 using NUnit.Framework;
 
-public static partial class Valid
+internal static partial class Valid
 {
-    public static class Rx
+    internal static class Rx
     {
         [Test]
         public static void SerialDisposable()

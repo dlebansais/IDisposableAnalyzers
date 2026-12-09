@@ -15,7 +15,7 @@ using IDisposableAnalyzers.Benchmarks.Benchmarks;
 using Microsoft.CodeAnalysis;
 using Microsoft.Testing.Platform.Builder;
 
-public static class Program
+internal static class Program
 {
     public static async Task<int> Main(string[] args)
     {

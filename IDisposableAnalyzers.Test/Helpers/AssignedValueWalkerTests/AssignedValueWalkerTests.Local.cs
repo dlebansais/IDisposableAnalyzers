@@ -6,9 +6,9 @@ using Gu.Roslyn.Asserts;
 using Microsoft.CodeAnalysis.CSharp;
 using NUnit.Framework;
 
-public static partial class AssignedValueWalkerTests
+internal static partial class AssignedValueWalkerTests
 {
-    public static class Local
+    internal static class Local
     {
         [TestCase("1")]
         [TestCase("1 + 1")]

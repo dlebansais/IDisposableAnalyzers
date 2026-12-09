@@ -3,9 +3,9 @@
 using Gu.Roslyn.Asserts;
 using NUnit.Framework;
 
-public static partial class CodeFix
+internal static partial class CodeFix
 {
-    public static class AddUsingOutParameter
+    internal static class AddUsingOutParameter
     {
         private static readonly ArgumentAnalyzer Analyzer = new();
         private static readonly ExpectedDiagnostic ExpectedDiagnostic = ExpectedDiagnostic.Create(Descriptors.IDISP001DisposeCreated);

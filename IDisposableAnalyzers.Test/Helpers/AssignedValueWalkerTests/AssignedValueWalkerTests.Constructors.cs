@@ -6,9 +6,9 @@ using Gu.Roslyn.Asserts;
 using Microsoft.CodeAnalysis.CSharp;
 using NUnit.Framework;
 
-public static partial class AssignedValueWalkerTests
+internal static partial class AssignedValueWalkerTests
 {
-    public static class Constructors
+    internal static class Constructors
     {
         [TestCase("var temp1 = this.value;", "")]
         [TestCase("var temp2 = this.value;", "arg")]

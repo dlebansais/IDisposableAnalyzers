@@ -7,7 +7,7 @@ using Gu.Roslyn.Asserts;
 using Microsoft.CodeAnalysis.Diagnostics;
 using NUnit.Framework;
 
-public static class Recursion
+internal static class Recursion
 {
     private static readonly IReadOnlyList<DiagnosticAnalyzer> AllAnalyzers =
         typeof(AnalyzerCategory)

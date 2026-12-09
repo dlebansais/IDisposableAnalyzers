@@ -7,9 +7,9 @@ using Gu.Roslyn.Asserts;
 using Microsoft.CodeAnalysis.CSharp;
 using NUnit.Framework;
 
-public static partial class AssignedValueWalkerTests
+internal static partial class AssignedValueWalkerTests
 {
-    public static class RefAndOut
+    internal static class RefAndOut
     {
         [Test]
         public static void LocalAssignedWithOutParameterSimple()

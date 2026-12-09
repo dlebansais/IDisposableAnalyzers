@@ -6,9 +6,9 @@ using Gu.Roslyn.Asserts;
 using Microsoft.CodeAnalysis.CSharp;
 using NUnit.Framework;
 
-public static partial class DisposableTests
+internal static partial class DisposableTests
 {
-    public static class Assigns
+    internal static class Assigns
     {
         [Test]
         public static void WhenNotUsed()

@@ -3,9 +3,9 @@
 using Gu.Roslyn.Asserts;
 using NUnit.Framework;
 
-public static partial class CodeFix
+internal static partial class CodeFix
 {
-    public static class AddUsingForObjectCreation
+    internal static class AddUsingForObjectCreation
     {
         private static readonly AddUsingFix Fix = new();
 

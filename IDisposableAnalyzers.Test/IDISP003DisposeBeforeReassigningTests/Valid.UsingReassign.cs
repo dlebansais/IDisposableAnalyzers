@@ -4,7 +4,7 @@ using Gu.Roslyn.Asserts;
 using Microsoft.CodeAnalysis.Diagnostics;
 using NUnit.Framework;
 
-public static partial class Valid<T>
+internal static partial class Valid<T>
     where T : DiagnosticAnalyzer, new()
 {
     [Test]

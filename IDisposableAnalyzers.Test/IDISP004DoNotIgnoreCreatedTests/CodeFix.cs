@@ -2,7 +2,7 @@
 
 using Gu.Roslyn.Asserts;
 
-public static partial class CodeFix
+internal static partial class CodeFix
 {
     private static readonly CreationAnalyzer Analyzer = new();
     private static readonly ExpectedDiagnostic ExpectedDiagnostic = ExpectedDiagnostic.Create(Descriptors.IDISP004DoNotIgnoreCreated);

@@ -2,7 +2,7 @@
 
 using Microsoft.CodeAnalysis;
 
-public static partial class Valid
+internal static partial class Valid
 {
     private static readonly FieldAndPropertyDeclarationAnalyzer Analyzer = new();
     private static readonly DiagnosticDescriptor Descriptor = Descriptors.IDISP006ImplementIDisposable;

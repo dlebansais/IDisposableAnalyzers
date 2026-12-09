@@ -7,9 +7,9 @@ using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using NUnit.Framework;
 
-public static partial class DisposableTests
+internal static partial class DisposableTests
 {
-    public static class Stores
+    internal static class Stores
     {
         [Test]
         public static void WhenNotUsed()

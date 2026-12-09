@@ -7,7 +7,7 @@ using IDisposableAnalyzers.Benchmarks.Benchmarks;
 using Microsoft.CodeAnalysis.Diagnostics;
 using NUnit.Framework;
 
-public class BenchmarkTests
+internal sealed class BenchmarkTests
 {
     private static IReadOnlyList<DiagnosticAnalyzer> AllAnalyzers { get; } =
         typeof(KnownSymbols)

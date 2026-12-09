@@ -4,7 +4,7 @@ using Gu.Roslyn.Asserts;
 
 using NUnit.Framework;
 
-public static partial class Valid<T>
+internal static partial class Valid<T>
 {
     [Test]
     public static void UsingSerialDisposable()

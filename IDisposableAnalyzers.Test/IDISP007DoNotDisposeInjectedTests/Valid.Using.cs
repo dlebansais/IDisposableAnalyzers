@@ -3,7 +3,7 @@
 using Gu.Roslyn.Asserts;
 using NUnit.Framework;
 
-public static class ValidUsing
+internal static class ValidUsing
 {
     private static readonly UsingStatementAnalyzer Analyzer = new();
 

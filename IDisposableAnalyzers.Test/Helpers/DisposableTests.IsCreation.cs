@@ -14,7 +14,7 @@ using Microsoft.CodeAnalysis.CSharp;
 
 using NUnit.Framework;
 
-public static partial class DisposableTests
+internal static partial class DisposableTests
 {
     internal static class IsCreation
     {

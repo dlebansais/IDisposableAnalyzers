@@ -4,7 +4,7 @@ using Gu.Roslyn.Asserts;
 using Microsoft.CodeAnalysis.CodeFixes;
 using NUnit.Framework;
 
-public static class NoFix
+internal static class NoFix
 {
     private static readonly CreationAnalyzer Analyzer = new();
     private static readonly CodeFixProvider AddUsingFix = new AddUsingFix();

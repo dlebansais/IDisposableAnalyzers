@@ -3,7 +3,7 @@
 using Gu.Roslyn.Asserts;
 using NUnit.Framework;
 
-public static class FixAll
+internal static class FixAll
 {
     private static readonly FieldAndPropertyDeclarationAnalyzer Analyzer = new();
     private static readonly DisposeMemberFix Fix = new();

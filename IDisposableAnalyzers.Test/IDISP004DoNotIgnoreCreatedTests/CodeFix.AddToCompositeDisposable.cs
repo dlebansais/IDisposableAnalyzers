@@ -3,9 +3,9 @@
 using Gu.Roslyn.Asserts;
 using NUnit.Framework;
 
-public static partial class CodeFix
+internal static partial class CodeFix
 {
-    public static class AddToCompositeDisposable
+    internal static class AddToCompositeDisposable
     {
         private static readonly AddToCompositeDisposableFix Fix = new();
 

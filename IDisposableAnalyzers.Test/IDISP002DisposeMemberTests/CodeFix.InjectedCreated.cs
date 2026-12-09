@@ -3,9 +3,9 @@ namespace IDisposableAnalyzers.Test.IDISP002DisposeMemberTests;
 using Gu.Roslyn.Asserts;
 using NUnit.Framework;
 
-public static partial class CodeFix
+internal static partial class CodeFix
 {
-    public static class InjectedCreated
+    internal static class InjectedCreated
     {
         private static readonly FieldAndPropertyDeclarationAnalyzer Analyzer = new();
         private static readonly DisposeMemberFix Fix = new();

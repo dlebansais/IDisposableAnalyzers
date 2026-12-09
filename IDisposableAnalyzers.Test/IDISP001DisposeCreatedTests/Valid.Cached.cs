@@ -4,7 +4,7 @@ using Gu.Roslyn.Asserts;
 using NUnit.Framework;
 
 // ReSharper disable once UnusedTypeParameter
-public static partial class Valid<T>
+internal static partial class Valid<T>
 {
     [TestCase("out _")]
     [TestCase("out var stream")]

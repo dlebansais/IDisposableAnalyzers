@@ -3,9 +3,9 @@
 using Gu.Roslyn.Asserts;
 using NUnit.Framework;
 
-public static partial class Valid
+internal static partial class Valid
 {
-    public static class WhenDisposing
+    internal static class WhenDisposing
     {
         [TestCase("this.stream.Dispose();")]
         [TestCase("this.stream?.Dispose();")]

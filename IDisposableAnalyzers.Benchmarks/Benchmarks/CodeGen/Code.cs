@@ -4,7 +4,7 @@ using System.IO;
 using Gu.Roslyn.Asserts;
 using Microsoft.CodeAnalysis;
 
-public static class Code
+internal static class Code
 {
     public static string ProjectDirectory { get; } = ProjectFile.Find("IDisposableAnalyzers.Benchmarks.csproj").DirectoryName;
 

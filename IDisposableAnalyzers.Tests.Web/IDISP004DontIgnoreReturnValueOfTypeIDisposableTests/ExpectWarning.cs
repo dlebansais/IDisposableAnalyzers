@@ -4,7 +4,7 @@ using System;
 using Gu.Roslyn.Asserts;
 using NUnit.Framework;
 
-public class ExpectWarning
+internal sealed class ExpectWarning
 {
     private const string BaseCode = @"
 namespace N

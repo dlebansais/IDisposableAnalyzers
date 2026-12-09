@@ -11,7 +11,7 @@ using Microsoft.CodeAnalysis.Diagnostics;
 using NUnit.Framework;
 
 [Ignore("For harvesting test cases only.")]
-public static class ReproBox
+internal static class ReproBox
 {
     // ReSharper disable once UnusedMember.Local
     private static readonly IReadOnlyList<DiagnosticAnalyzer> AllAnalyzers =

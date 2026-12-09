@@ -3,9 +3,9 @@
 using Gu.Roslyn.Asserts;
 using NUnit.Framework;
 
-public static partial class Diagnostics
+internal static partial class Diagnostics
 {
-    public static class Property
+    internal static class Property
     {
         private static readonly FieldAndPropertyDeclarationAnalyzer Analyzer = new();
 

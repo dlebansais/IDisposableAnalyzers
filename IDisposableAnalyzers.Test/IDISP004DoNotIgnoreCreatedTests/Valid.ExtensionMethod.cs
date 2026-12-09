@@ -5,7 +5,7 @@ using Gu.Roslyn.Asserts;
 using Microsoft.CodeAnalysis;
 using NUnit.Framework;
 
-public static partial class Valid
+internal static partial class Valid
 {
     [Test]
     public static void Simple()

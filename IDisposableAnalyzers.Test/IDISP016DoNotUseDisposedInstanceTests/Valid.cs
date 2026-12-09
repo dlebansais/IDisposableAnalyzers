@@ -4,7 +4,7 @@ using Gu.Roslyn.Asserts;
 using Microsoft.CodeAnalysis;
 using NUnit.Framework;
 
-public static partial class Valid
+internal static partial class Valid
 {
     private static readonly DisposeCallAnalyzer Analyzer = new();
     private static readonly DiagnosticDescriptor Descriptor = Descriptors.IDISP016DoNotUseDisposedInstance;

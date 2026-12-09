@@ -4,7 +4,7 @@ using Gu.Roslyn.Asserts;
 using NUnit.Framework;
 
 // ReSharper disable once UnusedTypeParameter
-public partial class Valid<T>
+internal partial class Valid<T>
 {
     [Test]
     public static void IgnoresRecursiveCalculatedProperty()

@@ -4,7 +4,7 @@ using Gu.Roslyn.Asserts;
 using Microsoft.CodeAnalysis;
 using NUnit.Framework;
 
-public static class Valid
+internal static class Valid
 {
     private static readonly MethodReturnValuesAnalyzer Analyzer = new();
     private static readonly DiagnosticDescriptor Descriptor = Descriptors.IDISP015DoNotReturnCachedAndCreated;

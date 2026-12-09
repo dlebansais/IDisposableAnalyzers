@@ -3,9 +3,9 @@
 using Gu.Roslyn.Asserts;
 using NUnit.Framework;
 
-public static class Diagnostics
+internal static class Diagnostics
 {
-    public static class DisposeCall
+    internal static class DisposeCall
     {
         private static readonly DisposeCallAnalyzer Analyzer = new();
         private static readonly ExpectedDiagnostic ExpectedDiagnostic = ExpectedDiagnostic.Create(Descriptors.IDISP016DoNotUseDisposedInstance);

@@ -9,7 +9,7 @@ using NUnit.Framework;
 [TestFixture(typeof(DisposeCallAnalyzer))]
 [TestFixture(typeof(LocalDeclarationAnalyzer))]
 [TestFixture(typeof(UsingStatementAnalyzer))]
-public static class ValidRecursion<T>
+internal static class ValidRecursion<T>
     where T : DiagnosticAnalyzer, new()
 {
     private static readonly T Analyzer = new();

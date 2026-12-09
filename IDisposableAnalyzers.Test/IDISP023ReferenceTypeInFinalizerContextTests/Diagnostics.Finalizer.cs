@@ -3,9 +3,9 @@ namespace IDisposableAnalyzers.Test.IDISP023ReferenceTypeInFinalizerContextTests
 using Gu.Roslyn.Asserts;
 using NUnit.Framework;
 
-public static partial class Diagnostics
+internal static partial class Diagnostics
 {
-    public static class Finalizer
+    internal static class Finalizer
     {
         private static readonly FinalizerAnalyzer Analyzer = new();
         private static readonly ExpectedDiagnostic ExpectedDiagnostic = ExpectedDiagnostic.Create(Descriptors.IDISP023ReferenceTypeInFinalizerContext);

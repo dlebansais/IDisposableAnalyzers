@@ -4,7 +4,7 @@ namespace IDisposableAnalyzers.Test.IDISP011DontReturnDisposedTests;
 using Gu.Roslyn.Asserts;
 using NUnit.Framework;
 
-public static partial class Valid
+internal static partial class Valid
 {
     private static readonly ReturnValueAnalyzer Analyzer = new();
 

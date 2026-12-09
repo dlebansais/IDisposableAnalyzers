@@ -3,7 +3,7 @@
 using Gu.Roslyn.Asserts;
 using NUnit.Framework;
 
-public static partial class Valid<T>
+internal static partial class Valid<T>
 {
     [TestCase("Tuple.Create(File.OpenRead(file), new object())")]
     [TestCase("Tuple.Create(File.OpenRead(file), File.OpenRead(file))")]

@@ -4,9 +4,9 @@ using Gu.Roslyn.Asserts;
 using NUnit.Framework;
 
 // ReSharper disable once UnusedTypeParameter
-public partial class Valid<T>
+internal partial class Valid<T>
 {
-    public static class Recursion
+    internal static class Recursion
     {
         [Test]
         public static void IgnoresWhenDisposingRecursiveProperty()

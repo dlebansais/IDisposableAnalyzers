@@ -5,7 +5,7 @@ using Gu.Roslyn.Asserts;
 using Microsoft.CodeAnalysis.CSharp;
 using NUnit.Framework;
 
-public static class DisposeMethodTests
+internal static class DisposeMethodTests
 {
     [TestCase(Search.TopLevel)]
     [TestCase(Search.Recursive)]

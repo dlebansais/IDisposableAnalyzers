@@ -11,7 +11,7 @@ using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.Diagnostics;
 using NUnit.Framework;
 
-public static class AllAnalyzersValid
+internal static class AllAnalyzersValid
 {
     private static readonly ImmutableArray<DiagnosticAnalyzer> AllAnalyzers =
         typeof(KnownSymbols)

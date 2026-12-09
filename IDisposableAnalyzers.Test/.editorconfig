@@ -22,3 +22,5 @@ dotnet_diagnostic.CA1724.severity = none
 
 
 
+# GU0073: Member of non-public type should be internal. NUnit only runs public test methods, and test fixtures are internal (CA1515).
+dotnet_diagnostic.GU0073.severity = none

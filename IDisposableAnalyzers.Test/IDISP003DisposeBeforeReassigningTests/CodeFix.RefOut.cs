@@ -3,9 +3,9 @@ namespace IDisposableAnalyzers.Test.IDISP003DisposeBeforeReassigningTests;
 using Gu.Roslyn.Asserts;
 using NUnit.Framework;
 
-public static partial class CodeFix
+internal static partial class CodeFix
 {
-    public static class RefAndOut
+    internal static class RefAndOut
     {
         // ReSharper disable once MemberHidesStaticFromOuterClass
         private static readonly ArgumentAnalyzer Analyzer = new();

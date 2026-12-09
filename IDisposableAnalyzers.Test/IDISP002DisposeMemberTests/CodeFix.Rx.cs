@@ -3,9 +3,9 @@
 using Gu.Roslyn.Asserts;
 using NUnit.Framework;
 
-public static partial class CodeFix
+internal static partial class CodeFix
 {
-    public static class Rx
+    internal static class Rx
     {
         private static readonly FieldAndPropertyDeclarationAnalyzer Analyzer = new();
         private static readonly DisposeMemberFix Fix = new();

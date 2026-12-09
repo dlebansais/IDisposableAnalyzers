@@ -5,7 +5,7 @@ using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.Diagnostics;
 using NUnit.Framework;
 
-public static class Valid
+internal static class Valid
 {
     private static readonly DiagnosticAnalyzer Analyzer = new ReturnValueAnalyzer();
     private static readonly DiagnosticDescriptor Descriptor = Descriptors.IDISP005ReturnTypeShouldBeIDisposable;

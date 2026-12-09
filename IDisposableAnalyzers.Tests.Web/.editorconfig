@@ -14,3 +14,5 @@ dotnet_diagnostic.SA0001.severity = none
 # SA1203: Constant fields should appear before non-constant fields
 dotnet_diagnostic.SA1203.severity = none
 
+# GU0073: Member of non-public type should be internal. NUnit only runs public test methods, and test fixtures are internal (CA1515).
+dotnet_diagnostic.GU0073.severity = none
