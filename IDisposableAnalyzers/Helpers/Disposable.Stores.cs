@@ -175,7 +175,7 @@ internal static partial class Disposable
         return false;
     }
 
-    private static bool AccessibleInReturnValue(Target<ArgumentSyntax, IParameterSymbol, BaseMethodDeclarationSyntax> target, Recursion recursion, [NotNullWhen(true)] out ExpressionSyntax? creation)
+    private static bool AccessibleInReturnValue(Target<ArgumentSyntax, IParameterSymbol, SyntaxNode> target, Recursion recursion, [NotNullWhen(true)] out ExpressionSyntax? creation)
     {
         switch (target)
         {
@@ -211,6 +211,13 @@ internal static partial class Disposable
 
             case { Symbol.ContainingSymbol: { } constructor, Source.Parent: ArgumentListSyntax { Parent: BaseObjectCreationExpressionSyntax objectCreation } }:
                 if (constructor.ContainingType.MetadataName.StartsWith("Tuple`", StringComparison.Ordinal))
+                {
+                    creation = objectCreation;
+                    return true;
+                }
+
+                if (InitializesPositionalProperty(target.Symbol, recursion.CancellationToken, out var positionalProperty) &&
+                    recursion.SemanticModel.SemanticModelFor(target.Source)?.IsAccessible(target.Source.SpanStart, positionalProperty.Symbol) == true)
                 {
                     creation = objectCreation;
                     return true;

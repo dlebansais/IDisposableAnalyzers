@@ -229,19 +229,36 @@ public sealed class Recursion : IDisposable
     /// <param name="node">The invocation that you want to walk the body of the declaration of if it exists.</param>
     /// <param name="caller">The invoking method.</param>
     /// <param name="line">Line number in <paramref name="caller"/>.</param>
-    /// <returns>A <see cref="SymbolAndDeclaration{IParameterSymbol,BaseMethodDeclarationSyntax}"/>.</returns>
-    public Target<ArgumentSyntax, IParameterSymbol, BaseMethodDeclarationSyntax>? Target(ArgumentSyntax node, [CallerMemberName] string? caller = null, [CallerLineNumber] int line = 0)
+    /// <returns>A <see cref="SymbolAndDeclaration{IParameterSymbol,SyntaxNode}"/>. The declaration is a <see cref="BaseMethodDeclarationSyntax"/>, or the <see cref="TypeDeclarationSyntax"/> for a primary constructor.</returns>
+    public Target<ArgumentSyntax, IParameterSymbol, SyntaxNode>? Target(ArgumentSyntax node, [CallerMemberName] string? caller = null, [CallerLineNumber] int line = 0)
     {
         if (this.visited.Add((caller, line, node)) &&
             node is { Parent: ArgumentListSyntax { Parent: { } parent } } &&
             this.EffectiveSymbol<IMethodSymbol>(parent) is { } method &&
             method.TryFindParameter(node, out var symbol))
         {
-            _ = method.TrySingleDeclaration(this.CancellationToken, out BaseMethodDeclarationSyntax? declaration);
-            return AnalyzerExtensions.Target.Create(node, symbol, declaration);
+            return AnalyzerExtensions.Target.Create(node, symbol, Declaration());
         }
 
         return null;
+
+        SyntaxNode? Declaration()
+        {
+            if (method.TrySingleDeclaration(this.CancellationToken, out BaseMethodDeclarationSyntax? declaration))
+            {
+                return declaration;
+            }
+
+            // The parameters of a primary constructor are in scope in the whole type declaration.
+            if (method.MethodKind == MethodKind.Constructor &&
+                method.TrySingleDeclaration(this.CancellationToken, out TypeDeclarationSyntax? typeDeclaration) &&
+                typeDeclaration.ParameterList is { })
+            {
+                return typeDeclaration;
+            }
+
+            return null;
+        }
     }
 
     /// <summary>

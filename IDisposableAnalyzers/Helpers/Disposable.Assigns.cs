@@ -74,10 +74,50 @@ internal static partial class Disposable
             { Parent: MemberAccessExpressionSyntax { Parent: InvocationExpressionSyntax invocation } }
                 when DisposedByReturnValue(invocation, recursion, out _)
                 => Assigns(invocation, recursion, out fieldOrProperty),
+            { Parent: EqualsValueClauseSyntax _ }
+                when InitializesMember(candidate, recursion, out fieldOrProperty)
+                => true,
             { Parent: EqualsValueClauseSyntax { Parent: VariableDeclaratorSyntax variableDeclarator } }
             => recursion.Target(variableDeclarator) is { } target &&
                Assigns(target, recursion, out fieldOrProperty),
             _ => false,
         };
+    }
+
+    private static bool InitializesMember(ExpressionSyntax candidate, Recursion recursion, out FieldOrProperty fieldOrProperty)
+    {
+        switch (candidate)
+        {
+            case { Parent: EqualsValueClauseSyntax { Parent: VariableDeclaratorSyntax { Parent.Parent: FieldDeclarationSyntax } variableDeclarator } }
+                when recursion.SemanticModel.TryGetSymbol(variableDeclarator, recursion.CancellationToken, out ISymbol? field):
+                return FieldOrProperty.TryCreate(field, out fieldOrProperty);
+            case { Parent: EqualsValueClauseSyntax { Parent: PropertyDeclarationSyntax propertyDeclaration } }
+                when recursion.SemanticModel.TryGetSymbol(propertyDeclaration, recursion.CancellationToken, out var property):
+                return FieldOrProperty.TryCreate(property, out fieldOrProperty);
+            default:
+                fieldOrProperty = default;
+                return false;
+        }
+    }
+
+    // The parameter of a positional record initializes the property that the compiler declares for it.
+    private static bool InitializesPositionalProperty(IParameterSymbol parameter, CancellationToken cancellationToken, out FieldOrProperty fieldOrProperty)
+    {
+        if (parameter is { ContainingSymbol: IMethodSymbol { MethodKind: MethodKind.Constructor }, ContainingType.IsRecord: true } &&
+            parameter.TrySingleDeclaration(cancellationToken, out var parameterDeclaration))
+        {
+            foreach (var member in parameter.ContainingType.GetMembers(parameter.Name))
+            {
+                if (member is IPropertySymbol property &&
+                    property.DeclaringSyntaxReferences.TrySingle(out var reference) &&
+                    reference.GetSyntax(cancellationToken) == parameterDeclaration)
+                {
+                    return FieldOrProperty.TryCreate(property, out fieldOrProperty);
+                }
+            }
+        }
+
+        fieldOrProperty = default;
+        return false;
     }
 }

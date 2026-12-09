@@ -104,7 +104,7 @@ internal static partial class Disposable
         }
     }
 
-    private static bool Ignores(Target<ArgumentSyntax, IParameterSymbol, BaseMethodDeclarationSyntax> target, Recursion recursion)
+    private static bool Ignores(Target<ArgumentSyntax, IParameterSymbol, SyntaxNode> target, Recursion recursion)
     {
         if (target.Symbol.Type.MetadataName is "TestDelegate" or "AsyncTestDelegate" ||
             IsNUnitAssertDelegate(target.Symbol))
@@ -123,6 +123,12 @@ internal static partial class Disposable
                 }
 
                 return true;
+            }
+
+            if (InitializesPositionalProperty(target.Symbol, recursion.CancellationToken, out var positionalProperty) &&
+                !IgnoresAssigned(positionalProperty))
+            {
+                return false;
             }
 
             using var walker = UsagesWalker.Borrow(target.Symbol, target.Declaration, recursion.SemanticModel, recursion.CancellationToken);
@@ -144,26 +150,14 @@ internal static partial class Disposable
                         return false;
                 }
 
-                switch (candidate.Parent)
+                if (AssignedMember(candidate) is { } assignedMember)
                 {
-                    case AssignmentExpressionSyntax { Right: { } right, Left: { } left }
-                        when right == candidate &&
-                             recursion.SemanticModel.TryGetSymbol(left, recursion.CancellationToken, out var assignedSymbol) &&
-                             FieldOrProperty.TryCreate(assignedSymbol, out var assignedMember):
-                        if (DisposeMethod.FindFirst(assignedMember.ContainingType, recursion.SemanticModel.Compilation, Search.TopLevel) is { } disposeMethod &&
-                            DisposableMember.IsDisposed(assignedMember, disposeMethod, recursion.SemanticModel, recursion.CancellationToken))
-                        {
-                            return Ignores(parentExpression, recursion);
-                        }
+                    return IgnoresAssigned(assignedMember);
+                }
 
-                        if (parentExpression.Parent!.IsEither(SyntaxKind.ArrowExpressionClause, SyntaxKind.ReturnStatement))
-                        {
-                            return true;
-                        }
-
-                        return !recursion.SemanticModel.IsAccessible(target.Source.SpanStart, assignedMember.Symbol);
-                    case EqualsValueClauseSyntax { Parent: VariableDeclaratorSyntax variableDeclarator }:
-                        return Ignores(variableDeclarator, recursion);
+                if (candidate.Parent is EqualsValueClauseSyntax { Parent: VariableDeclaratorSyntax variableDeclarator })
+                {
+                    return Ignores(variableDeclarator, recursion);
                 }
 
                 if (Ignores(candidate, recursion))
@@ -172,6 +166,41 @@ internal static partial class Disposable
                 }
 
                 return false;
+            }
+
+            bool IgnoresAssigned(FieldOrProperty assignedMember)
+            {
+                if (DisposeMethod.FindFirst(assignedMember.ContainingType, recursion.SemanticModel.Compilation, Search.TopLevel) is { } disposeMethod &&
+                    DisposableMember.IsDisposed(assignedMember, disposeMethod, recursion.SemanticModel, recursion.CancellationToken))
+                {
+                    return Ignores(parentExpression, recursion);
+                }
+
+                if (parentExpression.Parent!.IsEither(SyntaxKind.ArrowExpressionClause, SyntaxKind.ReturnStatement))
+                {
+                    return true;
+                }
+
+                return !recursion.SemanticModel.IsAccessible(target.Source.SpanStart, assignedMember.Symbol);
+            }
+
+            FieldOrProperty? AssignedMember(IdentifierNameSyntax candidate)
+            {
+                if (candidate.Parent is AssignmentExpressionSyntax { Right: { } right, Left: { } left } &&
+                    right == candidate &&
+                    recursion.SemanticModel.TryGetSymbol(left, recursion.CancellationToken, out var assignedSymbol) &&
+                    FieldOrProperty.TryCreate(assignedSymbol, out var assignedMember))
+                {
+                    return assignedMember;
+                }
+
+                // A field or property initializer can use a parameter of a primary constructor.
+                if (InitializesMember(candidate, recursion, out var initializedMember))
+                {
+                    return initializedMember;
+                }
+
+                return null;
             }
         }
 

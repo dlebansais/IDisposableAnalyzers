@@ -62,7 +62,8 @@ internal static partial class Disposable
         where TSymbol : class, ISymbol
         where TNode : SyntaxNode
     {
-        if (target.Declaration is { })
+        // A parameter of a primary constructor disposed in a member is owned by the instance, see DisposedByReturnValue.
+        if (target.Declaration is { } and not TypeDeclarationSyntax)
         {
             using var walker = UsagesWalker.Borrow(target.Symbol, target.Declaration, recursion.SemanticModel, recursion.CancellationToken);
             foreach (var usage in walker.Usages)

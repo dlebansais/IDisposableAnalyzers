@@ -59,7 +59,7 @@ internal static partial class Disposable
         }
     }
 
-    private static bool DisposedByReturnValue(Target<ArgumentSyntax, IParameterSymbol, BaseMethodDeclarationSyntax> target, Recursion recursion, [NotNullWhen(true)] out ExpressionSyntax? creation)
+    private static bool DisposedByReturnValue(Target<ArgumentSyntax, IParameterSymbol, SyntaxNode> target, Recursion recursion, [NotNullWhen(true)] out ExpressionSyntax? creation)
     {
         switch (target)
         {
@@ -189,6 +189,12 @@ internal static partial class Disposable
                 return false;
         }
 
+        if (target is { Symbol: IParameterSymbol primaryConstructorParameter, Declaration: TypeDeclarationSyntax } &&
+            IsCapturedAndDisposed(primaryConstructorParameter, recursion))
+        {
+            return true;
+        }
+
         if (target.Declaration is { })
         {
             using var walker = UsagesWalker.Borrow(target.Symbol, target.Declaration, recursion.SemanticModel, recursion.CancellationToken);
@@ -211,6 +217,19 @@ internal static partial class Disposable
         }
 
         return false;
+
+        // A parameter of a primary constructor that the Dispose method disposes, directly or through a positional record property, is owned by the created instance.
+        static bool IsCapturedAndDisposed(IParameterSymbol parameter, Recursion recursion)
+        {
+            if (InitializesPositionalProperty(parameter, recursion.CancellationToken, out var positionalProperty) &&
+                DisposableMember.IsDisposed(positionalProperty, parameter.ContainingType, recursion.SemanticModel, recursion.CancellationToken))
+            {
+                return true;
+            }
+
+            using var walker = DisposeWalker.Borrow(parameter.ContainingType, recursion.SemanticModel, recursion.CancellationToken);
+            return walker.IsMemberDisposed(parameter);
+        }
 
         bool? LeavesOpen(IMethodSymbol method)
         {
