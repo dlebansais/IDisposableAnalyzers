@@ -78,6 +78,9 @@ internal static partial class Disposable
                      lambda is { Parent: ArgumentSyntax { Parent: ArgumentListSyntax { Parent: InvocationExpressionSyntax invocation } } } &&
                      invocation.IsSymbol(KnownSymbols.Task.Run, recursion.SemanticModel, recursion.CancellationToken)
                 => Recursive(invocation, recursion),
+            { Parent: SwitchExpressionArmSyntax { Parent: SwitchExpressionSyntax parent } arm }
+                when arm.Expression == candidate
+                => Recursive(parent, recursion),
             { Parent: ParenthesizedExpressionSyntax parent }
                 => Recursive(parent, recursion),
             _ => null,

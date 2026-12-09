@@ -157,6 +157,54 @@ namespace N
     }
 
     [Test]
+    public static void LocalReturnedInSwitchExpression()
+    {
+        var code = @"
+namespace N
+{
+    using System.IO;
+
+    public class C
+    {
+        public Stream M(int i)
+        {
+            var stream = File.OpenRead(string.Empty);
+            return i switch
+            {
+                1 => stream,
+                _ => stream,
+            };
+        }
+    }
+}";
+        RoslynAssert.Valid(Analyzer, code);
+    }
+
+    [Test]
+    public static void LocalReturnedInSwitchExpressionArmOrNull()
+    {
+        var code = @"
+namespace N
+{
+    using System.IO;
+
+    public class C
+    {
+        public Stream? M(int i)
+        {
+            var stream = File.OpenRead(string.Empty);
+            return i switch
+            {
+                1 => stream,
+                _ => null,
+            };
+        }
+    }
+}";
+        RoslynAssert.Valid(Analyzer, code);
+    }
+
+    [Test]
     public static void LocalFileOpenReadAfterAccessingLength()
     {
         var code = @"
