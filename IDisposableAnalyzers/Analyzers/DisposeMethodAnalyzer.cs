@@ -34,10 +34,10 @@ internal class DisposeMethodAnalyzer : DiagnosticAnalyzer
         if (!context.IsExcludedFromAnalysis() &&
             context is { ContainingSymbol: IMethodSymbol { IsStatic: false, ReturnsVoid: true, Name: "Dispose" } method, Node: MethodDeclarationSyntax methodDeclaration })
         {
-            if (method is { DeclaredAccessibility: Accessibility.Public, Parameters.Length: 0 } &&
-                method.GetAttributes().Length == 0)
+            if (method is { DeclaredAccessibility: Accessibility.Public, Parameters.Length: 0 })
             {
-                if (!method.ExplicitInterfaceImplementations.Any() &&
+                if (method.GetAttributes().Length == 0 &&
+                    !method.ExplicitInterfaceImplementations.Any() &&
                     method.ContainingType is { IsRefLikeType: false } &&
                     !IsInterfaceImplementation(method))
                 {

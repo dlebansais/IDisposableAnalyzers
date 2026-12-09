@@ -201,4 +201,72 @@ namespace N
 }";
         RoslynAssert.CodeFix(Analyzer, Fix, ExpectedDiagnostic, before, after);
     }
+
+    [Test]
+    public static void SealedWithFinalizerWhenDisposeHasAttribute()
+    {
+        var before = @"
+namespace N
+{
+    using System;
+    using System.Diagnostics;
+
+    public sealed class C : IDisposable
+    {
+        private bool isDisposed = false;
+
+        ~C()
+        {
+            this.Dispose(false);
+        }
+
+        [DebuggerStepThrough]
+        public void ↓Dispose()
+        {
+            this.Dispose(true);
+        }
+
+        private void Dispose(bool disposing)
+        {
+            if (!this.isDisposed)
+            {
+                this.isDisposed = true;
+            }
+        }
+    }
+}";
+
+        var after = @"
+namespace N
+{
+    using System;
+    using System.Diagnostics;
+
+    public sealed class C : IDisposable
+    {
+        private bool isDisposed = false;
+
+        ~C()
+        {
+            this.Dispose(false);
+        }
+
+        [DebuggerStepThrough]
+        public void Dispose()
+        {
+            this.Dispose(true);
+            GC.SuppressFinalize(this);
+        }
+
+        private void Dispose(bool disposing)
+        {
+            if (!this.isDisposed)
+            {
+                this.isDisposed = true;
+            }
+        }
+    }
+}";
+        RoslynAssert.CodeFix(Analyzer, Fix, ExpectedDiagnostic, before, after);
+    }
 }
