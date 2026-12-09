@@ -2,10 +2,12 @@
 
 using System.Collections.Immutable;
 using System.Composition;
+using System.Linq;
 using System.Threading.Tasks;
 using Gu.Roslyn.CodeFixExtensions;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CodeFixes;
+using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 
 [ExportCodeFixProvider(LanguageNames.CSharp, Name = nameof(SealFix))]
@@ -32,6 +34,27 @@ internal class SealFix : DocumentEditorCodeFixProvider
                     equivalenceKey: nameof(SealFix),
                     diagnostic);
             }
+            else if (syntaxRoot?.FindNode(diagnostic.Location.SourceSpan) is RecordDeclarationSyntax recordDeclaration &&
+                     !recordDeclaration.Modifiers.Any(SyntaxKind.SealedKeyword))
+            {
+                context.RegisterCodeFix(
+                    "Seal",
+                    e => e.ReplaceNode(recordDeclaration, x => Seal(x)),
+                    equivalenceKey: nameof(SealFix),
+                    diagnostic);
+            }
         }
+    }
+
+    private static RecordDeclarationSyntax Seal(RecordDeclarationSyntax recordDeclaration)
+    {
+        // Same rewrite as SealRewriter does for classes: protected -> private and remove virtual, top level members only.
+        var rewriter = new SealRewriter();
+        var members = recordDeclaration.Members.Select(x => x is BaseTypeDeclarationSyntax ? x : (MemberDeclarationSyntax)rewriter.Visit(x));
+        var modifiers = recordDeclaration.Modifiers.IndexOf(SyntaxKind.PartialKeyword) is var index && index >= 0
+            ? recordDeclaration.Modifiers.Insert(index, SyntaxFactory.Token(SyntaxKind.SealedKeyword))
+            : recordDeclaration.Modifiers.Add(SyntaxFactory.Token(SyntaxKind.SealedKeyword));
+        return recordDeclaration.WithMembers(SyntaxFactory.List(members))
+                                .WithModifiers(modifiers);
     }
 }

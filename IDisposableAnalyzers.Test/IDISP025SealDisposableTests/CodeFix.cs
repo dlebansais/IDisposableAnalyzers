@@ -39,4 +39,74 @@ public static class CodeFix
             """;
         RoslynAssert.CodeFix(Analyzer, Fix, ExpectedDiagnostic, before, after);
     }
+
+    [Test]
+    public static void Record()
+    {
+        var before = """
+            namespace N;
+
+            using System;
+
+            public record ↓R : IDisposable
+            {
+                public void Dispose()
+                {
+                }
+            }
+            """;
+
+        var after = """
+            namespace N;
+
+            using System;
+
+            public sealed record R : IDisposable
+            {
+                public void Dispose()
+                {
+                }
+            }
+            """;
+        RoslynAssert.CodeFix(Analyzer, Fix, ExpectedDiagnostic, before, after);
+    }
+
+    [Test]
+    public static void RecordWithProtectedVirtualMember()
+    {
+        var before = """
+            namespace N;
+
+            using System;
+
+            public partial record class ↓R(int P) : IDisposable
+            {
+                public void Dispose()
+                {
+                }
+
+                protected virtual void M()
+                {
+                }
+            }
+            """;
+
+        var after = """
+            namespace N;
+
+            using System;
+
+            public sealed partial record class R(int P) : IDisposable
+            {
+                public void Dispose()
+                {
+                }
+
+                private void M()
+                {
+                }
+            }
+            """;
+        RoslynAssert.CodeFix(Analyzer, Fix, ExpectedDiagnostic, before, after);
+    }
 }

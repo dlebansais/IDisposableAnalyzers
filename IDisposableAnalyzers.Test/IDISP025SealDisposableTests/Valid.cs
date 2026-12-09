@@ -26,6 +26,24 @@ namespace N
     }
 
     [Test]
+    public static void SealedRecord()
+    {
+        var code = @"
+namespace N
+{
+    using System;
+
+    public sealed record R : IDisposable
+    {
+        public void Dispose()
+        {
+        }
+    }
+}";
+        RoslynAssert.Valid(Analyzer, code);
+    }
+
+    [Test]
     public static void SealedPartial()
     {
         var part1 = @"

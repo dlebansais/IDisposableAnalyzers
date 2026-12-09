@@ -43,4 +43,39 @@ public static class CodeFix
             """;
         RoslynAssert.CodeFix(Analyzer, Fix, ExpectedDiagnostic, before, after);
     }
+
+    [Test]
+    public static void Record()
+    {
+        var before = """
+            namespace N;
+
+            using System;
+            using System.Threading.Tasks;
+
+            public record ↓R : IAsyncDisposable
+            {
+                public ValueTask DisposeAsync()
+                {
+                    return ValueTask.CompletedTask;
+                }
+            }
+            """;
+
+        var after = """
+            namespace N;
+
+            using System;
+            using System.Threading.Tasks;
+
+            public sealed record R : IAsyncDisposable
+            {
+                public ValueTask DisposeAsync()
+                {
+                    return ValueTask.CompletedTask;
+                }
+            }
+            """;
+        RoslynAssert.CodeFix(Analyzer, Fix, ExpectedDiagnostic, before, after);
+    }
 }
