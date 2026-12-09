@@ -2,6 +2,7 @@
 
 using System.Collections.Immutable;
 using System.Diagnostics.CodeAnalysis;
+using System.Linq;
 using System.Threading;
 
 using Gu.Roslyn.AnalyzerExtensions;
@@ -90,8 +91,7 @@ internal class CreationAnalyzer : DiagnosticAnalyzer
     private static bool IsLazyFactory(BaseObjectCreationExpressionSyntax objectCreation, SemanticModel semanticModel, CancellationToken cancellationToken, [NotNullWhen(true)] out BaseObjectCreationExpressionSyntax? lazyCreation)
     {
         // The factory of a Lazy<T> runs once, so the instance it creates is a single instance when the Lazy<T> is.
-        if (objectCreation.Parent is LambdaExpressionSyntax lambda &&
-            lambda.ExpressionBody == objectCreation &&
+        if (FactoryLambda(objectCreation) is { } lambda &&
             lambda.Parent is ArgumentSyntax { Parent: ArgumentListSyntax { Parent: BaseObjectCreationExpressionSyntax candidate } } &&
             semanticModel.GetTypeInfo(candidate, cancellationToken).Type is INamedTypeSymbol { MetadataName: "Lazy`1", ContainingNamespace: { Name: "System", ContainingNamespace.IsGlobalNamespace: true } })
         {
@@ -101,6 +101,16 @@ internal class CreationAnalyzer : DiagnosticAnalyzer
 
         lazyCreation = null;
         return false;
+    }
+
+    private static LambdaExpressionSyntax? FactoryLambda(BaseObjectCreationExpressionSyntax objectCreation)
+    {
+        return objectCreation.Parent switch
+        {
+            LambdaExpressionSyntax lambda when lambda.ExpressionBody == objectCreation => lambda,
+            ReturnStatementSyntax returnStatement => returnStatement.Ancestors().FirstOrDefault(x => x is AnonymousFunctionExpressionSyntax or LocalFunctionStatementSyntax) as LambdaExpressionSyntax,
+            _ => null,
+        };
     }
 
     private static bool IsStaticCtor(ISymbol containingSymbol) => containingSymbol is IMethodSymbol { IsStatic: true, MethodKind: MethodKind.SharedConstructor };

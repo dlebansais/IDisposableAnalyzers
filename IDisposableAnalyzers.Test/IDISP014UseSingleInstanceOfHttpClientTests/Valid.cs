@@ -119,6 +119,43 @@ namespace N
     }
 
     [Test]
+    public static void StaticLazyFieldWithBlockBodiedFactoryAssignedInInitializer()
+    {
+        var code = @"
+namespace N
+{
+    using System;
+    using System.Net.Http;
+
+    public class C
+    {
+        private static readonly Lazy<HttpClient> Client = new Lazy<HttpClient>(() => { return new HttpClient(); });
+    }
+}";
+        RoslynAssert.Valid(Analyzer, code);
+    }
+
+    [Test]
+    public static void StaticLazyPropertyWithBlockBodiedFactoryAssignedInInitializer()
+    {
+        var code = @"
+namespace N
+{
+    using System;
+    using System.Net.Http;
+
+    public class C
+    {
+        public static Lazy<HttpClient> Client { get; } = new(() =>
+        {
+            return new HttpClient();
+        });
+    }
+}";
+        RoslynAssert.Valid(Analyzer, code);
+    }
+
+    [Test]
     public static void CustomHttpClient()
     {
         var httpClientCode = @"
