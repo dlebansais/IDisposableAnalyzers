@@ -16,7 +16,8 @@ internal static partial class Disposable
             using var walker = InvocationWalker.Borrow(block);
             foreach (var invocation in walker.Invocations)
             {
-                if (invocation.IsExecutedBefore(expression) == ExecutedBefore.No)
+                if (invocation.IsExecutedBefore(expression) == ExecutedBefore.No ||
+                    IsInNestedAnonymousFunction(invocation, block))
                 {
                     continue;
                 }
@@ -67,6 +68,13 @@ internal static partial class Disposable
             }
 
             return null;
+        }
+
+        static bool IsInNestedAnonymousFunction(SyntaxNode node, BlockSyntax scope)
+        {
+            // A lambda inside the scope is not known to run before the expression.
+            return node.FirstAncestor<AnonymousFunctionExpressionSyntax>() is { } lambda &&
+                   scope.Contains(lambda);
         }
 
         bool IsReassignedAfter(SyntaxNode scope, DisposeCall disposeCall)

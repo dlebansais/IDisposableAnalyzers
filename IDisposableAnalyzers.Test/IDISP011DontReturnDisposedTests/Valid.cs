@@ -1217,4 +1217,51 @@ namespace N
 ";
         RoslynAssert.Valid(Analyzer, code);
     }
+
+    [Test]
+    public static void DisposedInLambdaNotExecutedBeforeReturn()
+    {
+        var code = @"
+namespace N
+{
+    using System;
+    using System.IO;
+
+    public class C
+    {
+        public MemoryStream M(Action<Action> register)
+        {
+            var ms = new MemoryStream();
+            register(() => ms.Dispose());
+            return ms;
+        }
+    }
+}";
+        RoslynAssert.Valid(Analyzer, code);
+    }
+
+    [Test]
+    public static void DisposedInStatementLambdaNotExecutedBeforeReturn()
+    {
+        var code = @"
+namespace N
+{
+    using System;
+    using System.IO;
+
+    public class C
+    {
+        public MemoryStream M(Action<Action> register)
+        {
+            var ms = new MemoryStream();
+            register(() =>
+            {
+                ms.Dispose();
+            });
+            return ms;
+        }
+    }
+}";
+        RoslynAssert.Valid(Analyzer, code);
+    }
 }
