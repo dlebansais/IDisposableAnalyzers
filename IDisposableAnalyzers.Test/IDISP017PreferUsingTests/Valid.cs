@@ -143,4 +143,58 @@ namespace N
 }";
         RoslynAssert.Valid(Analyzer, code);
     }
+
+    [Test]
+    public static void ReturnedInBranchBeforeDispose()
+    {
+        var code = @"
+namespace N
+{
+    using System.IO;
+
+    public class C
+    {
+        public Stream? M(bool b)
+        {
+            var stream = File.OpenRead(string.Empty);
+            if (b)
+            {
+                return stream;
+            }
+
+            stream.Dispose();
+            return null;
+        }
+    }
+}";
+        RoslynAssert.Valid(Analyzer, code);
+    }
+
+    [Test]
+    public static void AssignedToFieldInBranchBeforeDispose()
+    {
+        var code = @"
+namespace N
+{
+    using System.IO;
+
+    public class C
+    {
+        private Stream? stream;
+
+        public void M(bool b)
+        {
+            var stream = File.OpenRead(string.Empty);
+            if (b)
+            {
+                this.stream = stream;
+                return;
+            }
+
+            stream.Dispose();
+        }
+    }
+}";
+        RoslynAssert.Valid(Analyzer, code);
+    }
 }
