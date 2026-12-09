@@ -163,12 +163,16 @@ internal class ReturnValueAnalyzer : DiagnosticAnalyzer
 
     private static bool IsInUsing(SyntaxNode node)
     {
-        if (node.TryFirstAncestor<UsingStatementSyntax>(out var usingStatement))
+        // A local function has its own scope: returning from it does not leave a using of the enclosing member.
+        _ = node.TryFirstAncestor<LocalFunctionStatementSyntax>(out var localFunction);
+        if (node.TryFirstAncestor<UsingStatementSyntax>(out var usingStatement) &&
+            IsInScope(usingStatement))
         {
             return usingStatement.Statement.Contains(node);
         }
 
-        if (node.TryFirstAncestor<BlockSyntax>(out var block))
+        if (node.TryFirstAncestor<BlockSyntax>(out var block) &&
+            IsInScope(block))
         {
             foreach (var statement in block.Statements)
             {
@@ -183,10 +187,14 @@ internal class ReturnValueAnalyzer : DiagnosticAnalyzer
                 }
             }
 
-            return node.Parent != null && IsInUsing(node.Parent);
+            return block.Parent is not LocalFunctionStatementSyntax &&
+                   node.Parent != null &&
+                   IsInUsing(node.Parent);
         }
 
         return false;
+
+        bool IsInScope(SyntaxNode ancestor) => localFunction is null || localFunction.Contains(ancestor);
     }
 
     private static bool IsUsing(ISymbol symbol, CancellationToken cancellationToken)

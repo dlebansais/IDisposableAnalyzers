@@ -170,4 +170,31 @@ public static class Diagnostics
             """;
         RoslynAssert.Diagnostics(Analyzer, ExpectedDiagnostic, code);
     }
+    [Test]
+    public static void LocalFunctionWithOwnUsingDeclaration()
+    {
+        var code = """
+            namespace N
+            {
+                using System.IO;
+                using System.Threading.Tasks;
+
+                public class C
+                {
+                    public async Task M()
+                    {
+                        using var stream = File.OpenRead(string.Empty);
+                        await FlushAsync();
+
+                        static Task FlushAsync()
+                        {
+                            using var s = File.OpenRead(string.Empty);
+                            return ↓s.FlushAsync();
+                        }
+                    }
+                }
+            }
+            """;
+        RoslynAssert.Diagnostics(Analyzer, ExpectedDiagnostic, code);
+    }
 }

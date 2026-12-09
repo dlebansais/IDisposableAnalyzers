@@ -460,4 +460,56 @@ public static partial class Valid
                 """.AssertReplace("new ValueTask<int>(1)", expression);
         RoslynAssert.Valid(Analyzer, disposable, code);
     }
+    [Test]
+    public static void LocalFunctionAfterUsingDeclarationReturningTask()
+    {
+        var code = """
+            namespace N
+            {
+                using System.IO;
+                using System.Threading.Tasks;
+
+                public class C
+                {
+                    public async Task M()
+                    {
+                        using var stream = File.OpenRead(string.Empty);
+                        await FlushAsync(stream);
+
+                        static Task FlushAsync(Stream s)
+                        {
+                            return s.FlushAsync();
+                        }
+                    }
+                }
+            }
+            """;
+        RoslynAssert.Valid(Analyzer, code);
+    }
+
+    [Test]
+    public static void ExpressionBodiedLocalFunctionInUsingStatementReturningTask()
+    {
+        var code = """
+            namespace N
+            {
+                using System.IO;
+                using System.Threading.Tasks;
+
+                public class C
+                {
+                    public async Task M()
+                    {
+                        using (var stream = File.OpenRead(string.Empty))
+                        {
+                            await FlushAsync(stream);
+
+                            static Task FlushAsync(Stream s) => s.FlushAsync();
+                        }
+                    }
+                }
+            }
+            """;
+        RoslynAssert.Valid(Analyzer, code);
+    }
 }
