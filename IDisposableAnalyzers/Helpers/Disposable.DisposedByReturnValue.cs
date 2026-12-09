@@ -27,10 +27,26 @@ internal static partial class Disposable
         return false;
     }
 
+    // ReactiveUI 28 declares DisposeWith() and DisposeWith(Action), which return a new SingleDisposable that owns the receiver, unlike DisposeWith(container), which returns the receiver.
+    private static bool WrapsReceiver(IMethodSymbol method)
+        => method is { Name: "DisposeWith" } &&
+           method.ReturnType == KnownSymbols.ReactiveUiSingleDisposable;
+
+    private static bool WrapsReceiver(InvocationExpressionSyntax invocation, SemanticModel semanticModel, CancellationToken cancellationToken)
+        => invocation.TryGetMethodName(out var name) &&
+           name == "DisposeWith" &&
+           semanticModel.TryGetSymbol(invocation, cancellationToken, out var method) &&
+           WrapsReceiver(method);
+
     private static bool DisposedByReturnValue(ExpressionSyntax candidate, Recursion recursion, [NotNullWhen(true)] out ExpressionSyntax? creation)
     {
         switch (candidate)
         {
+            case { Parent: MemberAccessExpressionSyntax { Parent: InvocationExpressionSyntax invocation } memberAccess }
+                when memberAccess.Expression == candidate &&
+                     WrapsReceiver(invocation, recursion.SemanticModel, recursion.CancellationToken):
+                creation = invocation;
+                return true;
             case { Parent: ArgumentSyntax argument }
                 when recursion.Target(argument) is { } target:
                 return DisposedByReturnValue(target, recursion, out creation);
@@ -82,7 +98,8 @@ internal static partial class Disposable
 
                 break;
             case { Symbol.ContainingSymbol: IMethodSymbol method, Source.Parent: ArgumentListSyntax { Parent: InvocationExpressionSyntax invocation } }:
-                if (method == KnownSymbols.Task.FromResult)
+                if (method == KnownSymbols.Task.FromResult ||
+                    (target.Symbol.Ordinal == 0 && WrapsReceiver(method)))
                 {
                     creation = invocation;
                     return true;

@@ -73,6 +73,7 @@ internal static class KnownSymbols
     internal static readonly QualifiedType RxIScheduler = new("System.Reactive.Concurrency.IScheduler");
     internal static readonly SingleAssignmentDisposableType SingleAssignmentDisposable = new();
     internal static readonly CompositeDisposableType CompositeDisposable = new();
+    internal static readonly QualifiedType ReactiveUiSingleDisposable = new("ReactiveUI.Primitives.Disposables.SingleDisposable");
 
     internal static readonly PasswordBoxType PasswordBox = new();
     internal static readonly QualifiedType SystemWindowsFormsForm = new("System.Windows.Forms.Form");

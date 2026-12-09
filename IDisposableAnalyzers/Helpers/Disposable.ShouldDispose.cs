@@ -23,7 +23,7 @@ internal static partial class Disposable
             return false;
         }
 
-        if (Scope() is BlockSyntax localBlock && IsVariableDeclarationWithDisposeAsExtensionCall(localBlock))
+        if (Scope() is BlockSyntax localBlock && IsVariableDeclarationWithDisposeAsExtensionCall(localBlock, semanticModel, cancellationToken))
         {
             return false;
         }
@@ -154,9 +154,10 @@ internal static partial class Disposable
     }
 
     // For simplicity reasons, we do not validate the variable type, or what is to the left of the call.
-    // Instead, we simply check if the last invocation of the rhs is `.DisposeWith(<one argument>);`
-    private static bool IsVariableDeclarationWithDisposeAsExtensionCall(BlockSyntax localBlock)
+    // Instead, we simply check if the last invocation of the rhs is `.DisposeWith(<one argument>);`, and not one that wraps the receiver.
+    private static bool IsVariableDeclarationWithDisposeAsExtensionCall(BlockSyntax localBlock, SemanticModel semanticModel, CancellationToken cancellationToken)
         => localBlock is { Statements: { Count: 1 } statements } &&
            statements[0] is LocalDeclarationStatementSyntax { Declaration.Variables: { Count: 1 } vars } &&
-           vars[0].Initializer is { Value: InvocationExpressionSyntax { ArgumentList.Arguments.Count: 1, Expression: MemberAccessExpressionSyntax { Name.Identifier.Value: "DisposeWith" } } };
+           vars[0].Initializer is { Value: InvocationExpressionSyntax { ArgumentList.Arguments.Count: 1, Expression: MemberAccessExpressionSyntax { Name.Identifier.Value: "DisposeWith" } } invocation } &&
+           !WrapsReceiver(invocation, semanticModel, cancellationToken);
 }
