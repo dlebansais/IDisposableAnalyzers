@@ -124,7 +124,7 @@ internal sealed class FinalizerContextWalker : RecursiveWalker<FinalizerContextW
         foreach (var target in walker.Targets)
         {
             using var recursiveWalker = TargetWalker.Borrow(target, walker.Recursion);
-            if (recursiveWalker.UsedReferenceTypes.Count > 0)
+            if (recursiveWalker.UsesReferenceTypes)
             {
                 walker.usedReferenceTypes.Add(target.Source);
             }
@@ -166,7 +166,7 @@ internal sealed class FinalizerContextWalker : RecursiveWalker<FinalizerContextW
         {
         }
 
-        internal IReadOnlyList<SyntaxNode> UsedReferenceTypes => this.usedReferenceTypes;
+        internal bool UsesReferenceTypes => this.usedReferenceTypes.Count > 0;
 
         public override void VisitIdentifierName(IdentifierNameSyntax node)
         {
