@@ -32,8 +32,9 @@ namespace N
             var compilation = CSharpCompilation.Create("test", new[] { syntaxTree }, Settings.Default.MetadataReferences);
             var semanticModel = compilation.GetSemanticModel(syntaxTree);
             var value = syntaxTree.FindVariableDeclaration("disposable = File.OpenRead(fileName)");
-            Assert.That(semanticModel.TryGetSymbol(value, CancellationToken.None, out ILocalSymbol symbol), Is.EqualTo(true));
-            Assert.That(Disposable.Disposes(symbol, semanticModel, CancellationToken.None), Is.EqualTo(false));
+            using var scope = Assert.EnterMultipleScope();
+            Assert.That(semanticModel.TryGetSymbol(value, CancellationToken.None, out ILocalSymbol symbol), Is.True);
+            Assert.That(Disposable.Disposes(symbol, semanticModel, CancellationToken.None), Is.False);
         }
 
         [TestCase("disposable.Dispose()")]
@@ -61,8 +62,9 @@ namespace N
             var compilation = CSharpCompilation.Create("test", new[] { syntaxTree }, Settings.Default.MetadataReferences);
             var semanticModel = compilation.GetSemanticModel(syntaxTree);
             var value = syntaxTree.FindVariableDeclaration("disposable = File.OpenRead(fileName)");
-            Assert.That(semanticModel.TryGetSymbol(value, CancellationToken.None, out ILocalSymbol symbol), Is.EqualTo(true));
-            Assert.That(Disposable.Disposes(symbol, semanticModel, CancellationToken.None), Is.EqualTo(true));
+            using var scope = Assert.EnterMultipleScope();
+            Assert.That(semanticModel.TryGetSymbol(value, CancellationToken.None, out ILocalSymbol symbol), Is.True);
+            Assert.That(Disposable.Disposes(symbol, semanticModel, CancellationToken.None), Is.True);
         }
 
         [Test]
@@ -88,8 +90,9 @@ namespace N
             var compilation = CSharpCompilation.Create("test", new[] { syntaxTree }, Settings.Default.MetadataReferences);
             var semanticModel = compilation.GetSemanticModel(syntaxTree);
             var value = syntaxTree.FindVariableDeclaration("disposable");
-            Assert.That(semanticModel.TryGetSymbol(value, CancellationToken.None, out ILocalSymbol symbol), Is.EqualTo(true));
-            Assert.That(Disposable.Disposes(symbol, semanticModel, CancellationToken.None), Is.EqualTo(true));
+            using var scope = Assert.EnterMultipleScope();
+            Assert.That(semanticModel.TryGetSymbol(value, CancellationToken.None, out ILocalSymbol symbol), Is.True);
+            Assert.That(Disposable.Disposes(symbol, semanticModel, CancellationToken.None), Is.True);
         }
 
         [Test]
@@ -113,8 +116,9 @@ namespace N
             var compilation = CSharpCompilation.Create("test", new[] { syntaxTree }, Settings.Default.MetadataReferences);
             var semanticModel = compilation.GetSemanticModel(syntaxTree);
             var value = syntaxTree.FindVariableDeclaration("disposable");
-            Assert.That(semanticModel.TryGetSymbol(value, CancellationToken.None, out ILocalSymbol symbol), Is.EqualTo(true));
-            Assert.That(Disposable.Disposes(symbol, semanticModel, CancellationToken.None), Is.EqualTo(true));
+            using var scope = Assert.EnterMultipleScope();
+            Assert.That(semanticModel.TryGetSymbol(value, CancellationToken.None, out ILocalSymbol symbol), Is.True);
+            Assert.That(Disposable.Disposes(symbol, semanticModel, CancellationToken.None), Is.True);
         }
 
         [Test]
@@ -141,8 +145,9 @@ namespace N
             var compilation = CSharpCompilation.Create("test", new[] { syntaxTree }, Settings.Default.MetadataReferences);
             var semanticModel = compilation.GetSemanticModel(syntaxTree);
             var value = syntaxTree.FindVariableDeclaration("disposable = File.OpenRead(fileName)");
-            Assert.That(semanticModel.TryGetSymbol(value, CancellationToken.None, out ILocalSymbol symbol), Is.EqualTo(true));
-            Assert.That(Disposable.Disposes(symbol, semanticModel, CancellationToken.None), Is.EqualTo(true));
+            using var scope = Assert.EnterMultipleScope();
+            Assert.That(semanticModel.TryGetSymbol(value, CancellationToken.None, out ILocalSymbol symbol), Is.True);
+            Assert.That(Disposable.Disposes(symbol, semanticModel, CancellationToken.None), Is.True);
         }
 
         [Test]
@@ -167,8 +172,9 @@ namespace N
             var compilation = CSharpCompilation.Create("test", new[] { syntaxTree }, Settings.Default.MetadataReferences);
             var semanticModel = compilation.GetSemanticModel(syntaxTree);
             var value = syntaxTree.FindVariableDeclaration("stream = File.OpenRead(string.Empty)");
-            Assert.That(semanticModel.TryGetSymbol(value, CancellationToken.None, out ILocalSymbol symbol), Is.EqualTo(true));
-            Assert.That(Disposable.Disposes(symbol, semanticModel, CancellationToken.None), Is.EqualTo(true));
+            using var scope = Assert.EnterMultipleScope();
+            Assert.That(semanticModel.TryGetSymbol(value, CancellationToken.None, out ILocalSymbol symbol), Is.True);
+            Assert.That(Disposable.Disposes(symbol, semanticModel, CancellationToken.None), Is.True);
         }
 
         [Test]
@@ -191,8 +197,9 @@ namespace N
             var compilation = CSharpCompilation.Create("test", new[] { syntaxTree }, Settings.Default.MetadataReferences);
             var semanticModel = compilation.GetSemanticModel(syntaxTree);
             var value = syntaxTree.FindVariableDeclaration("var form = new Winform()");
-            Assert.That(semanticModel.TryGetSymbol(value, CancellationToken.None, out ILocalSymbol symbol), Is.EqualTo(true));
-            Assert.That(Disposable.Disposes(symbol, semanticModel, CancellationToken.None), Is.EqualTo(true));
+            using var scope = Assert.EnterMultipleScope();
+            Assert.That(semanticModel.TryGetSymbol(value, CancellationToken.None, out ILocalSymbol symbol), Is.True);
+            Assert.That(Disposable.Disposes(symbol, semanticModel, CancellationToken.None), Is.True);
         }
     }
 }

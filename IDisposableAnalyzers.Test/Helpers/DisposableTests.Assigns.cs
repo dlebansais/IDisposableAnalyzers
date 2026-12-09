@@ -30,8 +30,9 @@ namespace N
             var semanticModel = compilation.GetSemanticModel(syntaxTree);
             var value = syntaxTree.FindParameter("IDisposable disposable");
             var symbol = semanticModel.GetDeclaredSymbol(value, CancellationToken.None);
-            Assert.That(LocalOrParameter.TryCreate(symbol, out var localOrParameter), Is.EqualTo(true));
-            Assert.That(Disposable.Assigns(localOrParameter, semanticModel, CancellationToken.None, out _), Is.EqualTo(false));
+            using var scope = Assert.EnterMultipleScope();
+            Assert.That(LocalOrParameter.TryCreate(symbol, out var localOrParameter), Is.True);
+            Assert.That(Disposable.Assigns(localOrParameter, semanticModel, CancellationToken.None, out _), Is.False);
         }
 
         [Test]
@@ -55,8 +56,9 @@ namespace N
             var semanticModel = compilation.GetSemanticModel(syntaxTree);
             var value = syntaxTree.FindParameter("IDisposable disposable");
             var symbol = semanticModel.GetDeclaredSymbol(value, CancellationToken.None);
-            Assert.That(LocalOrParameter.TryCreate(symbol, out var localOrParameter), Is.EqualTo(true));
-            Assert.That(Disposable.Assigns(localOrParameter, semanticModel, CancellationToken.None, out _), Is.EqualTo(false));
+            using var scope = Assert.EnterMultipleScope();
+            Assert.That(LocalOrParameter.TryCreate(symbol, out var localOrParameter), Is.True);
+            Assert.That(Disposable.Assigns(localOrParameter, semanticModel, CancellationToken.None, out _), Is.False);
         }
 
         [Test]
@@ -82,8 +84,9 @@ namespace N
             var semanticModel = compilation.GetSemanticModel(syntaxTree);
             var value = syntaxTree.FindParameter("IDisposable disposable");
             var symbol = semanticModel.GetDeclaredSymbol(value, CancellationToken.None);
-            Assert.That(LocalOrParameter.TryCreate(symbol, out var localOrParameter), Is.EqualTo(true));
-            Assert.That(Disposable.Assigns(localOrParameter, semanticModel, CancellationToken.None, out var field), Is.EqualTo(true));
+            using var scope = Assert.EnterMultipleScope();
+            Assert.That(LocalOrParameter.TryCreate(symbol, out var localOrParameter), Is.True);
+            Assert.That(Disposable.Assigns(localOrParameter, semanticModel, CancellationToken.None, out var field), Is.True);
             Assert.That(field.Symbol.ToString(), Is.EqualTo("N.C.disposable"));
         }
 
@@ -115,8 +118,9 @@ namespace N
             var semanticModel = compilation.GetSemanticModel(syntaxTree);
             var value = syntaxTree.FindParameter("IDisposable disposable");
             var symbol = semanticModel.GetDeclaredSymbol(value, CancellationToken.None);
-            Assert.That(LocalOrParameter.TryCreate(symbol, out var localOrParameter), Is.EqualTo(true));
-            Assert.That(Disposable.Assigns(localOrParameter, semanticModel, CancellationToken.None, out var field), Is.EqualTo(true));
+            using var scope = Assert.EnterMultipleScope();
+            Assert.That(LocalOrParameter.TryCreate(symbol, out var localOrParameter), Is.True);
+            Assert.That(Disposable.Assigns(localOrParameter, semanticModel, CancellationToken.None, out var field), Is.True);
             Assert.That(field.Symbol.ToString(), Is.EqualTo("N.C.disposable"));
         }
 
@@ -144,8 +148,9 @@ namespace N
             var semanticModel = compilation.GetSemanticModel(syntaxTree);
             var value = syntaxTree.FindParameter("IDisposable disposable");
             var symbol = semanticModel.GetDeclaredSymbol(value, CancellationToken.None);
-            Assert.That(LocalOrParameter.TryCreate(symbol, out var localOrParameter), Is.EqualTo(true));
-            Assert.That(Disposable.Assigns(localOrParameter, semanticModel, CancellationToken.None, out var field), Is.EqualTo(true));
+            using var scope = Assert.EnterMultipleScope();
+            Assert.That(LocalOrParameter.TryCreate(symbol, out var localOrParameter), Is.True);
+            Assert.That(Disposable.Assigns(localOrParameter, semanticModel, CancellationToken.None, out var field), Is.True);
             Assert.That(field.Symbol.ToString(), Is.EqualTo("N.C.disposable"));
         }
 
@@ -172,8 +177,9 @@ namespace N
             var semanticModel = compilation.GetSemanticModel(syntaxTree);
             var value = syntaxTree.FindParameter("IDisposable disposable");
             var symbol = semanticModel.GetDeclaredSymbol(value, CancellationToken.None);
-            Assert.That(LocalOrParameter.TryCreate(symbol, out var localOrParameter), Is.EqualTo(true));
-            Assert.That(Disposable.Assigns(localOrParameter, semanticModel, CancellationToken.None, out var field), Is.EqualTo(true));
+            using var scope = Assert.EnterMultipleScope();
+            Assert.That(LocalOrParameter.TryCreate(symbol, out var localOrParameter), Is.True);
+            Assert.That(Disposable.Assigns(localOrParameter, semanticModel, CancellationToken.None, out var field), Is.True);
             Assert.That(field.Symbol.ToString(), Is.EqualTo("N.C.Disposable"));
         }
 
@@ -205,8 +211,9 @@ namespace N
             var semanticModel = compilation.GetSemanticModel(syntaxTree);
             var value = syntaxTree.FindParameter("IDisposable disposable");
             var symbol = semanticModel.GetDeclaredSymbol(value, CancellationToken.None);
-            Assert.That(LocalOrParameter.TryCreate(symbol, out var localOrParameter), Is.EqualTo(true));
-            Assert.That(Disposable.Assigns(localOrParameter, semanticModel, CancellationToken.None, out var field), Is.EqualTo(true));
+            using var scope = Assert.EnterMultipleScope();
+            Assert.That(LocalOrParameter.TryCreate(symbol, out var localOrParameter), Is.True);
+            Assert.That(Disposable.Assigns(localOrParameter, semanticModel, CancellationToken.None, out var field), Is.True);
             Assert.That(field.Symbol.ToString(), Is.EqualTo("N.C.Disposable"));
         }
 
@@ -235,8 +242,9 @@ namespace N
             var semanticModel = compilation.GetSemanticModel(syntaxTree);
             var value = syntaxTree.FindParameter("IDisposable disposable");
             var symbol = semanticModel.GetDeclaredSymbol(value, CancellationToken.None);
-            Assert.That(LocalOrParameter.TryCreate(symbol, out var localOrParameter), Is.EqualTo(true));
-            Assert.That(Disposable.Assigns(localOrParameter, semanticModel, CancellationToken.None, out var field), Is.EqualTo(true));
+            using var scope = Assert.EnterMultipleScope();
+            Assert.That(LocalOrParameter.TryCreate(symbol, out var localOrParameter), Is.True);
+            Assert.That(Disposable.Assigns(localOrParameter, semanticModel, CancellationToken.None, out var field), Is.True);
             Assert.That(field.Symbol.ToString(), Is.EqualTo("N.C.Disposable"));
         }
 
@@ -274,7 +282,8 @@ namespace N
             var compilation = CSharpCompilation.Create("test", new[] { syntaxTree }, Settings.Default.MetadataReferences);
             var semanticModel = compilation.GetSemanticModel(syntaxTree);
             var value = syntaxTree.FindExpression("File.OpenRead(fileName)");
-            Assert.That(Disposable.Assigns(value, semanticModel, CancellationToken.None, out var fieldOrProperty), Is.EqualTo(true));
+            using var scope = Assert.EnterMultipleScope();
+            Assert.That(Disposable.Assigns(value, semanticModel, CancellationToken.None, out var fieldOrProperty), Is.True);
             Assert.That(fieldOrProperty.Name, Is.EqualTo("disposable"));
         }
 
@@ -313,7 +322,8 @@ namespace N
             var compilation = CSharpCompilation.Create("test", new[] { syntaxTree }, Settings.Default.MetadataReferences);
             var semanticModel = compilation.GetSemanticModel(syntaxTree);
             var value = syntaxTree.FindExpression("File.OpenRead(fileName)");
-            Assert.That(Disposable.Assigns(value, semanticModel, CancellationToken.None, out var fieldOrProperty), Is.EqualTo(true));
+            using var scope = Assert.EnterMultipleScope();
+            Assert.That(Disposable.Assigns(value, semanticModel, CancellationToken.None, out var fieldOrProperty), Is.True);
             Assert.That(fieldOrProperty.Name, Is.EqualTo("disposable"));
         }
     }

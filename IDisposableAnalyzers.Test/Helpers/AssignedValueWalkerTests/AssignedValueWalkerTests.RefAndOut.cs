@@ -158,7 +158,7 @@ namespace N
             var compilation = CSharpCompilation.Create("test", new[] { syntaxTree }, Settings.Default.MetadataReferences);
             var semanticModel = compilation.GetSemanticModel(syntaxTree);
             var value = syntaxTree.FindParameter("result");
-            Assert.That(semanticModel.TryGetSymbol(value, CancellationToken.None, out var parameter), Is.EqualTo(true));
+            Assert.That(semanticModel.TryGetSymbol(value, CancellationToken.None, out var parameter), Is.True);
             using var walker = AssignedValueWalker.Borrow(parameter, semanticModel, CancellationToken.None);
             Assert.That(string.Join(", ", walker.Values), Is.EqualTo("result, 1"));
         }

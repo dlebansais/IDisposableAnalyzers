@@ -57,7 +57,8 @@ internal static partial class DisposableTests
                 CSharpCompilation.Create("test", new[] { syntaxTree }, Settings.Default.MetadataReferences);
             var semanticModel = compilation.GetSemanticModel(syntaxTree);
             var value = syntaxTree.FindEqualsValueClause(expression).Value;
-            Assert.That(semanticModel.TryGetType(value, CancellationToken.None, out var type), Is.EqualTo(true));
+            using var scope = Assert.EnterMultipleScope();
+            Assert.That(semanticModel.TryGetType(value, CancellationToken.None, out var type), Is.True);
             Assert.That(type, Is.Not.InstanceOf<IErrorTypeSymbol>());
             Assert.That(Disposable.IsCreation(value, semanticModel, CancellationToken.None), Is.EqualTo(expected));
         }
@@ -130,7 +131,7 @@ internal static partial class DisposableTests
                 CSharpCompilation.Create("test", new[] { syntaxTree }, Settings.Default.MetadataReferences);
             var semanticModel = compilation.GetSemanticModel(syntaxTree);
             var value = syntaxTree.FindInvocation(expression);
-            Assert.That(Disposable.IsCreation(value, semanticModel, CancellationToken.None), Is.EqualTo(false));
+            Assert.That(Disposable.IsCreation(value, semanticModel, CancellationToken.None), Is.False);
         }
 
         [TestCase("Id(disposable)",                                   false)]
@@ -321,7 +322,7 @@ internal static partial class DisposableTests
                 CSharpCompilation.Create("test", new[] { syntaxTree }, Settings.Default.MetadataReferences);
             var semanticModel = compilation.GetSemanticModel(syntaxTree);
             var value = syntaxTree.FindInvocation("WithOptionalParameter(value)");
-            Assert.That(Disposable.IsCreation(value, semanticModel, CancellationToken.None), Is.EqualTo(false));
+            Assert.That(Disposable.IsCreation(value, semanticModel, CancellationToken.None), Is.False);
         }
 
         [TestCase("Task.Run(() => 1)",                         false)]
@@ -455,7 +456,7 @@ internal static partial class DisposableTests
                 CSharpCompilation.Create("test", new[] { syntaxTree }, Settings.Default.MetadataReferences);
             var semanticModel = compilation.GetSemanticModel(syntaxTree);
             var value = syntaxTree.FindInvocation("disposable.AddAndReturn(File.OpenRead(string.Empty))");
-            Assert.That(Disposable.IsCreation(value, semanticModel, CancellationToken.None), Is.EqualTo(false));
+            Assert.That(Disposable.IsCreation(value, semanticModel, CancellationToken.None), Is.False);
         }
 
         [TestCase("disposable.AsCustom()")]
@@ -497,7 +498,7 @@ internal static partial class DisposableTests
             var compilation = CSharpCompilation.Create("test", new[] { syntaxTree }, Settings.Default.MetadataReferences!.Append(binary));
             var semanticModel = compilation.GetSemanticModel(syntaxTree);
             var value = syntaxTree.FindExpression(expression);
-            Assert.That(Disposable.IsCreation(value, semanticModel, CancellationToken.None), Is.EqualTo(true));
+            Assert.That(Disposable.IsCreation(value, semanticModel, CancellationToken.None), Is.True);
         }
 
         [TestCase("disposable.Fluent()")]
@@ -538,7 +539,7 @@ internal static partial class DisposableTests
             var compilation = CSharpCompilation.Create("test", new[] { syntaxTree }, references);
             var semanticModel = compilation.GetSemanticModel(syntaxTree);
             var value = syntaxTree.FindExpression(expression);
-            Assert.That(Disposable.IsCreation(value, semanticModel, CancellationToken.None), Is.EqualTo(false));
+            Assert.That(Disposable.IsCreation(value, semanticModel, CancellationToken.None), Is.False);
         }
 
         [TestCase("",                                                                                   "System.IO.File.OpenText(string.Empty)",                              true)]
@@ -596,7 +597,8 @@ internal static partial class DisposableTests
             var compilation = CSharpCompilation.Create("test", new[] { syntaxTree }, Settings.Default.MetadataReferences);
             var semanticModel = compilation.GetSemanticModel(syntaxTree);
             var value = syntaxTree.FindExpression(expression);
-            Assert.That(semanticModel.TryGetType(value, CancellationToken.None, out var type), Is.EqualTo(true));
+            using var scope = Assert.EnterMultipleScope();
+            Assert.That(semanticModel.TryGetType(value, CancellationToken.None, out var type), Is.True);
             Assert.That(type, Is.Not.InstanceOf<IErrorTypeSymbol>());
             Assert.That(Disposable.IsCreation(value, semanticModel, CancellationToken.None), Is.EqualTo(expected));
         }
@@ -634,7 +636,8 @@ internal static partial class DisposableTests
                 CSharpCompilation.Create("test", new[] { syntaxTree }, Settings.Default.MetadataReferences);
             var semanticModel = compilation.GetSemanticModel(syntaxTree);
             var value = syntaxTree.FindEqualsValueClause(expression).Value;
-            Assert.That(semanticModel.TryGetType(value, CancellationToken.None, out var type), Is.EqualTo(true));
+            using var scope = Assert.EnterMultipleScope();
+            Assert.That(semanticModel.TryGetType(value, CancellationToken.None, out var type), Is.True);
             Assert.That(type, Is.Not.InstanceOf<IErrorTypeSymbol>());
             Assert.That(Disposable.IsCreation(value, semanticModel, CancellationToken.None), Is.EqualTo(expected));
         }
@@ -721,7 +724,8 @@ internal static partial class DisposableTests
             Assert.That(compilation.GetDiagnostics().Where(x => x.Severity == DiagnosticSeverity.Error), Is.Empty);
             var semanticModel = compilation.GetSemanticModel(syntaxTree);
             var value = syntaxTree.FindExpression(expression);
-            Assert.That(semanticModel.TryGetType(value, CancellationToken.None, out var type), Is.EqualTo(true));
+            using var scope = Assert.EnterMultipleScope();
+            Assert.That(semanticModel.TryGetType(value, CancellationToken.None, out var type), Is.True);
             Assert.That(type, Is.Not.InstanceOf<IErrorTypeSymbol>());
             Assert.That(Disposable.IsCreation(value, semanticModel, CancellationToken.None), Is.EqualTo(expected));
         }
@@ -752,7 +756,7 @@ internal static partial class DisposableTests
             var compilation = CSharpCompilation.Create("test", new[] { syntaxTree }, Settings.Default.MetadataReferences);
             var semanticModel = compilation.GetSemanticModel(syntaxTree);
             var value = syntaxTree.FindInvocation(expression);
-            Assert.That(Disposable.IsCreation(value, semanticModel, CancellationToken.None), Is.EqualTo(true));
+            Assert.That(Disposable.IsCreation(value, semanticModel, CancellationToken.None), Is.True);
         }
 
         [TestCase("new S()")]
@@ -775,7 +779,7 @@ internal static partial class DisposableTests
             var compilation = CSharpCompilation.Create("test", new[] { syntaxTree });
             var semanticModel = compilation.GetSemanticModel(syntaxTree);
             var value = syntaxTree.FindExpression(expression);
-            Assert.That(Disposable.IsCreation(value, semanticModel, CancellationToken.None), Is.EqualTo(true));
+            Assert.That(Disposable.IsCreation(value, semanticModel, CancellationToken.None), Is.True);
         }
 
         [Ignore("Script")]

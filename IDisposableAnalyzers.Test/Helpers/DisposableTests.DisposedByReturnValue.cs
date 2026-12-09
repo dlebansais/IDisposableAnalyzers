@@ -40,7 +40,7 @@ namespace N
             var compilation = CSharpCompilation.Create("test", new[] { syntaxTree }, Settings.Default.MetadataReferences);
             var semanticModel = compilation.GetSemanticModel(syntaxTree);
             var value = syntaxTree.FindArgument("File.OpenRead(string.Empty)");
-            Assert.That(Disposable.DisposedByReturnValue(value, semanticModel, CancellationToken.None, out _), Is.EqualTo(true));
+            Assert.That(Disposable.DisposedByReturnValue(value, semanticModel, CancellationToken.None, out _), Is.True);
         }
 
         [TestCase("new BinaryReader(stream)", true)]
@@ -90,8 +90,9 @@ namespace N
             var compilation = CSharpCompilation.Create("test", new[] { syntaxTree }, Settings.Default.MetadataReferences);
             var semanticModel = compilation.GetSemanticModel(syntaxTree);
             var value = syntaxTree.FindParameter("stream");
-            Assert.That(semanticModel.TryGetSymbol(value, CancellationToken.None, out var symbol), Is.EqualTo(true));
-            Assert.That(LocalOrParameter.TryCreate(symbol, out var localOrParameter), Is.EqualTo(true));
+            using var scope = Assert.EnterMultipleScope();
+            Assert.That(semanticModel.TryGetSymbol(value, CancellationToken.None, out var symbol), Is.True);
+            Assert.That(LocalOrParameter.TryCreate(symbol, out var localOrParameter), Is.True);
             Assert.That(Disposable.Stores(localOrParameter, semanticModel, CancellationToken.None, out var container), Is.EqualTo(stores));
             Assert.That(Disposable.DisposedByReturnValue(syntaxTree.FindArgument("stream"), semanticModel, CancellationToken.None, out _), Is.EqualTo(stores));
             if (stores)
@@ -124,8 +125,9 @@ namespace N
             var compilation = CSharpCompilation.Create("test", new[] { syntaxTree }, Settings.Default.MetadataReferences);
             var semanticModel = compilation.GetSemanticModel(syntaxTree);
             var value = syntaxTree.FindParameter("handler");
-            Assert.That(semanticModel.TryGetSymbol(value, CancellationToken.None, out var symbol), Is.EqualTo(true));
-            Assert.That(LocalOrParameter.TryCreate(symbol, out var localOrParameter), Is.EqualTo(true));
+            using var scope = Assert.EnterMultipleScope();
+            Assert.That(semanticModel.TryGetSymbol(value, CancellationToken.None, out var symbol), Is.True);
+            Assert.That(LocalOrParameter.TryCreate(symbol, out var localOrParameter), Is.True);
             Assert.That(Disposable.Stores(localOrParameter, semanticModel, CancellationToken.None, out var container), Is.EqualTo(stores));
             Assert.That(Disposable.DisposedByReturnValue(syntaxTree.FindArgument("handler"), semanticModel, CancellationToken.None, out _), Is.EqualTo(stores));
             if (stores)

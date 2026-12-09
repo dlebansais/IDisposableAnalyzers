@@ -117,6 +117,7 @@ namespace ProjectX.Commands
             RoslynAssert.NoAnalyzerDiagnostics(Analyzer, viewModelBaseCode, popupViewModelCode, closePopupCommandCode);
         }
 
+        [Test]
         public static void Issue150()
         {
             var code = @"
@@ -141,9 +142,9 @@ namespace N
 
         public bool Exists => File.Exists(this.Name);
 
-        public string AllText { get; }
+        public string? AllText { get; }
 
-        public IReadOnlyList<string> AllLines { get; }
+        public IReadOnlyList<string>? AllLines { get; }
     }
 }";
             RoslynAssert.Valid(Analyzer, code);

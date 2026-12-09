@@ -27,7 +27,7 @@ namespace N
             var compilation = CSharpCompilation.Create("test", new[] { syntaxTree }, Settings.Default.MetadataReferences);
             var semanticModel = compilation.GetSemanticModel(syntaxTree);
             var value = syntaxTree.FindExpression(code);
-            Assert.That(Disposable.IsCreation(value, semanticModel, CancellationToken.None), Is.EqualTo(false));
+            Assert.That(Disposable.IsCreation(value, semanticModel, CancellationToken.None), Is.False);
         }
 
         // [TestCase("HttpClient.GetAsync(\"http://example.com\")",                             false)]
