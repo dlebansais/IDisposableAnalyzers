@@ -460,5 +460,33 @@ public static partial class Diagnostics
                 """;
             RoslynAssert.Diagnostics(Analyzer, ExpectedDiagnostic, code);
         }
+
+        [TestCase("await ↓OpenAsync(fileName);")]
+        [TestCase("await ↓OpenAsync(fileName).ConfigureAwait(false);")]
+        public static void AwaitTaskOfStreamAsStatement(string statement)
+        {
+            var code = """
+                namespace N
+                {
+                    using System.IO;
+                    using System.Threading.Tasks;
+
+                    public sealed class C
+                    {
+                        public async Task M(string fileName)
+                        {
+                            await ↓OpenAsync(fileName);
+                        }
+
+                        private static async Task<Stream> OpenAsync(string fileName)
+                        {
+                            await Task.Delay(1);
+                            return File.OpenRead(fileName);
+                        }
+                    }
+                }
+                """.AssertReplace("await ↓OpenAsync(fileName);", statement);
+            RoslynAssert.Diagnostics(Analyzer, ExpectedDiagnostic, code);
+        }
     }
 }

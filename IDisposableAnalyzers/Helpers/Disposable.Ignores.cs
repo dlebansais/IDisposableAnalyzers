@@ -65,6 +65,8 @@ internal static partial class Disposable
                 => true,
             { Parent: AwaitExpressionSyntax { Parent: ParenthesizedExpressionSyntax { } expression } }
                 => Ignores(expression, recursion),
+            { Parent: AwaitExpressionSyntax { Parent: ExpressionStatementSyntax _ } }
+                => true,
             { Parent: AnonymousFunctionExpressionSyntax _ }
                 => false,
             { Parent: StatementSyntax _ }
