@@ -41,6 +41,48 @@ namespace N
         }
 
         [Test]
+        public static void TargetTypedNewDisposablePassedToNonOwningMethod()
+        {
+            var code = @"
+namespace N
+{
+    public sealed class C
+    {
+        public void M()
+        {
+            Meh(↓new());
+        }
+
+        private static void Meh(Disposable disposable)
+        {
+        }
+    }
+}";
+            RoslynAssert.Diagnostics(Analyzer, ExpectedDiagnostic, DisposableCode, code);
+        }
+
+        [Test]
+        public static void NewDisposablePassedToNonOwningMethod()
+        {
+            var code = @"
+namespace N
+{
+    public sealed class C
+    {
+        public void M()
+        {
+            Meh(↓new Disposable());
+        }
+
+        private static void Meh(Disposable disposable)
+        {
+        }
+    }
+}";
+            RoslynAssert.Diagnostics(Analyzer, ExpectedDiagnostic, DisposableCode, code);
+        }
+
+        [Test]
         public static void NewDisposablePassedIntoCtor()
         {
             var c1 = @"
