@@ -2,6 +2,7 @@
 
 using System.Collections.Immutable;
 using System.Composition;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -33,7 +34,7 @@ internal class CreateAndAssignFieldFix : DocumentEditorCodeFixProvider
         {
             if (diagnostic.Id == Descriptors.IDISP001DisposeCreated.Id &&
                 syntaxRoot?.FindNode(diagnostic.Location.SourceSpan).FirstAncestorOrSelf<LocalDeclarationStatementSyntax>() is { } localDeclaration &&
-                localDeclaration is { Declaration: { Type: { } type, Variables: { Count: 1 } variables }, Parent: BlockSyntax { Parent: ConstructorDeclarationSyntax _ } } &&
+                localDeclaration is { Declaration: { Type: { } type, Variables: { Count: 1 } variables }, Parent: BlockSyntax { Parent: ConstructorDeclarationSyntax localCtor } } &&
                 variables[0] is { Initializer: { } } local &&
                 localDeclaration.TryFirstAncestor(out TypeDeclarationSyntax? containingType))
             {
@@ -49,7 +50,7 @@ internal class CreateAndAssignFieldFix : DocumentEditorCodeFixProvider
                                                       containingType!,
                                                       local!.Identifier.ValueText,
                                                       Accessibility.Private,
-                                                      DeclarationModifiers.ReadOnly,
+                                                      FieldModifiers(localCtor!),
                                                       editor.SemanticModel.GetType(type!, cancellationToken)!,
                                                       cancellationToken)
                                                   .ConfigureAwait(false);
@@ -63,8 +64,7 @@ internal class CreateAndAssignFieldFix : DocumentEditorCodeFixProvider
             }
             else if (diagnostic.Id == Descriptors.IDISP004DoNotIgnoreCreated.Id &&
                      syntaxRoot?.FindNode(diagnostic.Location.SourceSpan).FirstAncestorOrSelf<ExpressionStatementSyntax>() is { } statement &&
-                     statement.TryFirstAncestor<ConstructorDeclarationSyntax>(out var ctor) &&
-                     ctor is { Parent: TypeDeclarationSyntax parent })
+                     statement.Ancestors().FirstOrDefault(x => x is ConstructorDeclarationSyntax or AnonymousFunctionExpressionSyntax or LocalFunctionStatementSyntax) is ConstructorDeclarationSyntax { Parent: TypeDeclarationSyntax parent } ctor)
             {
                 context.RegisterCodeFix(
                     "Create and assign field.",
@@ -78,7 +78,7 @@ internal class CreateAndAssignFieldFix : DocumentEditorCodeFixProvider
                                                       parent,
                                                       "disposable",
                                                       Accessibility.Private,
-                                                      DeclarationModifiers.ReadOnly,
+                                                      FieldModifiers(ctor),
                                                       IDisposableFactory.SystemIDisposable,
                                                       cancellationToken)
                                                   .ConfigureAwait(false);
@@ -91,5 +91,10 @@ internal class CreateAndAssignFieldFix : DocumentEditorCodeFixProvider
                 }
             }
         }
+    }
+
+    private static DeclarationModifiers FieldModifiers(ConstructorDeclarationSyntax ctor)
+    {
+        return DeclarationModifiers.ReadOnly.WithIsStatic(ctor.Modifiers.Any(SyntaxKind.StaticKeyword));
     }
 }

@@ -46,6 +46,11 @@ internal static class DocumentEditorExt
             type: type);
         _ = editor.AddField(containingType, field);
         var identifierNameSyntax = SyntaxFactory.IdentifierName(field.Declaration.Variables[0].Identifier);
+        if (modifiers.IsStatic)
+        {
+            return identifierNameSyntax;
+        }
+
         switch (await editor.OriginalDocument.QualifyFieldAccessAsync(cancellationToken).ConfigureAwait(false))
         {
             case CodeStyleResult.No:

@@ -86,5 +86,43 @@ namespace N
             RoslynAssert.CodeFix(Analyzer, Fix, ExpectedDiagnostic, before, after);
             RoslynAssert.FixAll(Analyzer, Fix, ExpectedDiagnostic, before, after);
         }
+
+        [Test]
+        public static void LocalToStaticFieldInStaticCtor()
+        {
+            var before = @"
+namespace N
+{
+    using System;
+    using System.IO;
+
+    internal sealed class C
+    {
+        static C()
+        {
+            ↓var stream = File.OpenRead(string.Empty);
+        }
+    }
+}";
+
+            var after = @"
+namespace N
+{
+    using System;
+    using System.IO;
+
+    internal sealed class C
+    {
+        private static readonly FileStream stream;
+
+        static C()
+        {
+            stream = File.OpenRead(string.Empty);
+        }
+    }
+}";
+            RoslynAssert.CodeFix(Analyzer, Fix, ExpectedDiagnostic, before, after);
+            RoslynAssert.FixAll(Analyzer, Fix, ExpectedDiagnostic, before, after);
+        }
     }
 }

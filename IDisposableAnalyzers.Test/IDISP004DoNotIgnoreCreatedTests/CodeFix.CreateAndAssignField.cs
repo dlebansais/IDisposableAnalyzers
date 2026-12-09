@@ -136,5 +136,67 @@ namespace N
             RoslynAssert.CodeFix(Analyzer, Fix, ExpectedDiagnostic, before, after);
             RoslynAssert.FixAll(Analyzer, Fix, ExpectedDiagnostic, before, after);
         }
+
+        [Test]
+        public static void AssignIgnoredReturnValueToStaticFieldInStaticCtor()
+        {
+            var before = @"
+namespace N
+{
+    using System;
+    using System.IO;
+
+    public sealed class C
+    {
+        static C()
+        {
+            ↓File.OpenRead(string.Empty);
+        }
+    }
+}";
+
+            var after = @"
+namespace N
+{
+    using System;
+    using System.IO;
+
+    public sealed class C
+    {
+        private static readonly IDisposable disposable;
+
+        static C()
+        {
+            disposable = File.OpenRead(string.Empty);
+        }
+    }
+}";
+            RoslynAssert.CodeFix(Analyzer, Fix, ExpectedDiagnostic, before, after);
+            RoslynAssert.FixAll(Analyzer, Fix, ExpectedDiagnostic, before, after);
+        }
+
+        [Test]
+        public static void NoFixInLambdaInCtor()
+        {
+            var code = @"
+namespace N
+{
+    using System;
+    using System.IO;
+
+    public sealed class C
+    {
+        public C()
+        {
+            Action action = () =>
+            {
+                ↓File.OpenRead(string.Empty);
+            };
+            action();
+        }
+    }
+}";
+            RoslynAssert.NoFix(Analyzer, Fix, ExpectedDiagnostic, code);
+        }
     }
 }
