@@ -45,6 +45,31 @@ internal static partial class CodeFix
         }
 
         [Test]
+        public static void NoFixWhenReassigningObjectField()
+        {
+            var code = """
+                namespace N;
+
+                using System;
+                using System.Threading.Tasks;
+
+                public sealed class C : IAsyncDisposable
+                {
+                    private object f = new AsyncOnly();
+
+                    public void Reset()
+                    {
+                        ↓this.f = new AsyncOnly();
+                    }
+
+                    public ValueTask DisposeAsync() => ((IAsyncDisposable)this.f).DisposeAsync();
+                }
+                """;
+
+            RoslynAssert.NoFix(Analyzer, Fix, ExpectedDiagnostic, [AsyncOnlyCode, code]);
+        }
+
+        [Test]
         public static void ReassigningFieldInTestFixtureDisposedInTearDown()
         {
             var before = """

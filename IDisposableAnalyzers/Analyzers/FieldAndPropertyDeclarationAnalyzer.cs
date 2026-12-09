@@ -107,7 +107,7 @@ internal class FieldAndPropertyDeclarationAnalyzer : DiagnosticAnalyzer
 
                 // A member that implements only IAsyncDisposable is disposed in DisposeAsync, it cannot be disposed in Dispose without blocking.
                 if (DisposeMethod.FindFirst(member.FieldOrProperty.ContainingType, context.Compilation, Search.TopLevel) is { } dispose &&
-                    !(disposeAsync is { } && Disposable.IsAsyncOnly(member.FieldOrProperty.Type, context.Compilation)) &&
+                    !(disposeAsync is { } && Disposable.IsAsyncOnly(member.FieldOrProperty, context.SemanticModel, context.CancellationToken)) &&
                     !DisposableMember.IsDisposed(member.FieldOrProperty, dispose, context.SemanticModel, context.CancellationToken))
                 {
                     dispose = DisposeMethod.FindVirtual(member.FieldOrProperty.ContainingType, context.Compilation, Search.TopLevel) ?? dispose;
@@ -127,7 +127,7 @@ internal class FieldAndPropertyDeclarationAnalyzer : DiagnosticAnalyzer
                         Diagnostic.Create(
                             Descriptors.IDISP006ImplementIDisposable,
                             member.Declaration.GetLocation(),
-                            Disposable.IsAsyncOnly(member.FieldOrProperty.Type, context.Compilation) ? "IAsyncDisposable" : "IDisposable"));
+                            Disposable.IsAsyncOnly(member.FieldOrProperty, context.SemanticModel, context.CancellationToken) ? "IAsyncDisposable" : "IDisposable"));
                 }
 
                 bool IsDisposedInCleanup()

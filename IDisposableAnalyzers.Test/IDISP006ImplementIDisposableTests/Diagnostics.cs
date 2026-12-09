@@ -53,6 +53,33 @@ internal static class Diagnostics
         RoslynAssert.Diagnostics(Analyzer, ExpectedDiagnostic.WithMessage(message), Types, code);
     }
 
+    // A member declared as object is async-only when every created value assigned to it is.
+    [TestCase("new AsyncOnly()", "Implement IAsyncDisposable")]
+    [TestCase("Create()", "Implement IAsyncDisposable")]
+    [TestCase("new SyncOnly()", "Implement IDisposable")]
+    [TestCase("new Both()", "Implement IDisposable")]
+    [TestCase("flag ? new AsyncOnly() : new SyncOnly()", "Implement IDisposable")]
+    public static void MessageForObjectMember(string value, string message)
+    {
+        var code = """
+            namespace N;
+
+            public sealed class C
+            {
+                ↓private readonly object f;
+
+                public C(bool flag)
+                {
+                    this.f = new AsyncOnly();
+                }
+
+                private static object Create() => new AsyncOnly();
+            }
+            """.AssertReplace("this.f = new AsyncOnly();", $"this.f = {value};");
+
+        RoslynAssert.Diagnostics(Analyzer, ExpectedDiagnostic.WithMessage(message), Types, code);
+    }
+
     [Test]
     public static void CancellationTokenRegistrationField()
     {

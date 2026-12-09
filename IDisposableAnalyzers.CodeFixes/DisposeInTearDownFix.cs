@@ -44,7 +44,7 @@ internal class DisposeInTearDownFix : DocumentEditorCodeFixProvider
                 assignment is { Left: { } left })
             {
                 // A member that implements only IAsyncDisposable is disposed by awaiting DisposeAsync, in an async cleanup method.
-                var isAsyncOnly = Disposable.IsAsyncOnly(fieldOrProperty.Type, semanticModel.Compilation);
+                var isAsyncOnly = Disposable.IsAsyncOnly(fieldOrProperty, semanticModel, context.CancellationToken);
                 if (InitializeAndCleanup.FindCleanup(initialize, semanticModel, context.CancellationToken) is { } cleanup)
                 {
                     if (isAsyncOnly)

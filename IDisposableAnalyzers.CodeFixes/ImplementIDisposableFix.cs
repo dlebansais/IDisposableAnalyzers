@@ -207,7 +207,7 @@ internal class ImplementIDisposableFix : DocumentEditorCodeFixProvider
                syntaxRoot?.FindNode(diagnostic.Location.SourceSpan) is MemberDeclarationSyntax member &&
                semanticModel.TryGetSymbol(member, cancellationToken, out ISymbol? symbol) &&
                FieldOrProperty.TryCreate(symbol, out var fieldOrProperty) &&
-               Disposable.IsAsyncOnly(fieldOrProperty.Type, semanticModel.Compilation);
+               Disposable.IsAsyncOnly(fieldOrProperty, semanticModel, cancellationToken);
     }
 
     private static bool IsSupportedDiagnostic(Diagnostic diagnostic)

@@ -74,6 +74,54 @@ internal static partial class Disposable
              !type.IsAssignableTo(KnownSymbols.IDisposable, compilation),
     };
 
+    /// <summary>
+    /// Check if the values held by <paramref name="member"/> implement <see cref="System.IAsyncDisposable"/> but not <see cref="System.IDisposable"/>.
+    /// A disposable declared type decides. A member declared with a type that is not disposable, such as object, is async-only when every disposable value assigned to it is.
+    /// </summary>
+    internal static bool IsAsyncOnly(FieldOrProperty member, SemanticModel semanticModel, CancellationToken cancellationToken)
+    {
+        if (IsAssignableFrom(member.Type, semanticModel.Compilation))
+        {
+            return IsAsyncOnly(member.Type, semanticModel.Compilation);
+        }
+
+        using var walker = AssignedValueWalker.Borrow(member.Symbol, semanticModel, cancellationToken);
+        using var recursive = RecursiveValues.Borrow(walker.Values, semanticModel, cancellationToken);
+        var isAsyncOnly = false;
+        recursive.Reset();
+        while (recursive.MoveNext())
+        {
+            if (TypeOf(recursive.Current) is { } type &&
+                IsAssignableFrom(type, semanticModel.Compilation))
+            {
+                if (!IsAsyncOnly(type, semanticModel.Compilation))
+                {
+                    return false;
+                }
+
+                isAsyncOnly = true;
+            }
+        }
+
+        return isAsyncOnly;
+
+        // A value found by recursion may be in another syntax tree of the compilation.
+        ITypeSymbol? TypeOf(ExpressionSyntax value)
+        {
+            if (value.SyntaxTree == semanticModel.SyntaxTree)
+            {
+                return semanticModel.GetTypeInfo(value, cancellationToken).Type;
+            }
+
+            if (semanticModel.Compilation.ContainsSyntaxTree(value.SyntaxTree))
+            {
+                return semanticModel.Compilation.GetSemanticModel(value.SyntaxTree).GetTypeInfo(value, cancellationToken).Type;
+            }
+
+            return null;
+        }
+    }
+
     internal static bool IsNop(ExpressionSyntax candidate, SemanticModel semanticModel, CancellationToken cancellationToken)
     {
         if (semanticModel.TryGetSymbol(candidate, cancellationToken, out var symbol) &&

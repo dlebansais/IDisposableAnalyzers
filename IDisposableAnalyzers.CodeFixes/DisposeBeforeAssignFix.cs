@@ -5,6 +5,7 @@ using System.Collections.Immutable;
 using System.Composition;
 using System.Threading;
 using System.Threading.Tasks;
+using Gu.Roslyn.AnalyzerExtensions;
 using Gu.Roslyn.CodeFixExtensions;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CodeFixes;
@@ -54,10 +55,21 @@ internal class DisposeBeforeAssignFix : DocumentEditorCodeFixProvider
             }
         }
 
+        // A field or property declared as object can hold values that implement only IAsyncDisposable.
         bool IsAsyncOnly(ExpressionSyntax disposable)
         {
-            return semanticModel is { } &&
-                   semanticModel.GetTypeInfo(disposable, context.CancellationToken).Type is { } type &&
+            if (semanticModel is null)
+            {
+                return false;
+            }
+
+            if (semanticModel.TryGetSymbol(disposable, context.CancellationToken, out var symbol) &&
+                FieldOrProperty.TryCreate(symbol, out var member))
+            {
+                return Disposable.IsAsyncOnly(member, semanticModel, context.CancellationToken);
+            }
+
+            return semanticModel.GetTypeInfo(disposable, context.CancellationToken).Type is { } type &&
                    Disposable.IsAsyncOnly(type, semanticModel.Compilation);
         }
     }
