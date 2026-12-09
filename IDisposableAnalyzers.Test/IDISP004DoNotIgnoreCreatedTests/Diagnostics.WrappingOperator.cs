@@ -35,8 +35,8 @@ internal static partial class Diagnostics
             }
             """;
 
-        [TestCase("_ = wrapper + ↓File.OpenRead(string.Empty);")]
-        [TestCase("_ = (Wrapper)↓File.OpenRead(string.Empty);")]
+        [TestCase("_ = ↓wrapper + ↓File.OpenRead(string.Empty);")]
+        [TestCase("_ = ↓(Wrapper)↓File.OpenRead(string.Empty);")]
         [TestCase("_ = ↓Wrapper.Wrap(↓File.OpenRead(string.Empty));")]
         [TestCase("↓Wrapper.Wrap(↓File.OpenRead(string.Empty));")]
         public static void ResultIgnored(string statement)

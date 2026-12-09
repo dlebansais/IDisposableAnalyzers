@@ -15,6 +15,21 @@ using Microsoft.CodeAnalysis.Diagnostics;
 [DiagnosticAnalyzer(LanguageNames.CSharp)]
 internal class CreationAnalyzer : DiagnosticAnalyzer
 {
+    // The expressions that can call a user-defined operator or conversion, which can return a created value.
+    private static readonly ImmutableArray<SyntaxKind> OperatorKinds = ImmutableArray.Create(
+        SyntaxKind.AddExpression,
+        SyntaxKind.SubtractExpression,
+        SyntaxKind.MultiplyExpression,
+        SyntaxKind.DivideExpression,
+        SyntaxKind.ModuloExpression,
+        SyntaxKind.LeftShiftExpression,
+        SyntaxKind.RightShiftExpression,
+        SyntaxKind.UnsignedRightShiftExpression,
+        SyntaxKind.BitwiseAndExpression,
+        SyntaxKind.BitwiseOrExpression,
+        SyntaxKind.ExclusiveOrExpression,
+        SyntaxKind.CastExpression);
+
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics { get; } = ImmutableArray.Create(
         Descriptors.IDISP004DoNotIgnoreCreated,
         Descriptors.IDISP014UseSingleInstanceOfHttpClient);
@@ -24,6 +39,7 @@ internal class CreationAnalyzer : DiagnosticAnalyzer
         context.ConfigureGeneratedCodeAnalysis(GeneratedCodeAnalysisFlags.None);
         context.EnableConcurrentExecution();
         context.RegisterSyntaxNodeAction(c => Handle(c), SyntaxKind.ObjectCreationExpression, SyntaxKind.ImplicitObjectCreationExpression, SyntaxKind.InvocationExpression, SyntaxKind.SimpleMemberAccessExpression, SyntaxKind.ConditionalAccessExpression);
+        context.RegisterSyntaxNodeAction(c => Handle(c), OperatorKinds);
     }
 
     private static void Handle(SyntaxNodeAnalysisContext context)
@@ -63,6 +79,9 @@ internal class CreationAnalyzer : DiagnosticAnalyzer
                 => invocation,
             BaseObjectCreationExpressionSyntax objectCreation
                 => objectCreation,
+            BinaryExpressionSyntax or CastExpressionSyntax
+                when context.SemanticModel.GetSymbolSafe(context.Node, context.CancellationToken) is IMethodSymbol { MethodKind: MethodKind.UserDefinedOperator or MethodKind.Conversion }
+                => (ExpressionSyntax)context.Node,
             MemberAccessExpressionSyntax { Expression: { } expression }
                 when context.SemanticModel.TryGetSymbol(expression, context.CancellationToken, out IPropertySymbol? property) &&
                      Disposable.IsPotentiallyAssignableFrom(property.Type, context.Compilation)
