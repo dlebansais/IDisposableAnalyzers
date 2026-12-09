@@ -681,5 +681,86 @@ namespace N
 
             RoslynAssert.Valid(Analyzer, DisposableCode, code);
         }
+
+        [Test]
+        public static void CallingDllImportHelper()
+        {
+            var code = @"
+namespace N
+{
+    using System;
+    using System.Runtime.InteropServices;
+
+    public sealed class C : IDisposable
+    {
+        private IntPtr handle;
+
+        ~C()
+        {
+            this.Dispose(false);
+        }
+
+        public void Dispose()
+        {
+            this.Dispose(true);
+            GC.SuppressFinalize(this);
+        }
+
+        private void Dispose(bool disposing)
+        {
+            if (this.handle != IntPtr.Zero)
+            {
+                CloseHandle(this.handle);
+                this.handle = IntPtr.Zero;
+            }
+        }
+
+        [DllImport(""kernel32.dll"", SetLastError = true)]
+        private static extern bool CloseHandle(IntPtr handle);
+    }
+}";
+
+            RoslynAssert.Valid(Analyzer, code);
+        }
+
+        [Test]
+        public static void CallingHelperWithMethodImplAttribute()
+        {
+            var code = @"
+namespace N
+{
+    using System;
+    using System.Runtime.CompilerServices;
+
+    public sealed class C : IDisposable
+    {
+        private int count;
+
+        ~C()
+        {
+            this.Dispose(false);
+        }
+
+        public void Dispose()
+        {
+            this.Dispose(true);
+            GC.SuppressFinalize(this);
+        }
+
+        private void Dispose(bool disposing)
+        {
+            this.Reset();
+        }
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private void Reset()
+        {
+            this.count = this.count + 1;
+        }
+    }
+}";
+
+            RoslynAssert.Valid(Analyzer, code);
+        }
     }
 }

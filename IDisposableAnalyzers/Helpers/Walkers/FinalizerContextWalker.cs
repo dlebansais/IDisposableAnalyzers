@@ -181,6 +181,11 @@ internal sealed class FinalizerContextWalker : RecursiveWalker<FinalizerContextW
             base.VisitIdentifierName(node);
         }
 
+        public override void VisitAttributeList(AttributeListSyntax node)
+        {
+            // Attributes are metadata and do not run in finalizer context.
+        }
+
         internal static TargetWalker Borrow(Target<SyntaxNode, ISymbol, SyntaxNode> target, Recursion recursion)
         {
             return BorrowAndVisit(target.Declaration!, SearchScope.Recursive, recursion, () => new TargetWalker());
