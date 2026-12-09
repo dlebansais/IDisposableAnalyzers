@@ -197,4 +197,47 @@ namespace N
 
         RoslynAssert.Valid(Analyzer, DisposableCode, code);
     }
+
+    [Test]
+    public static void PropertyReturningFactoryLambdaExpressionBody()
+    {
+        var code = @"
+namespace N
+{
+    using System;
+
+    public sealed class C
+    {
+        public Func<IDisposable> Factory => () => new Disposable();
+    }
+}";
+
+        RoslynAssert.Valid(Analyzer, DisposableCode, code);
+    }
+
+    [Test]
+    public static void PropertyReturningFactoryBlockLambdaFromGetter()
+    {
+        var code = @"
+namespace N
+{
+    using System;
+
+    public sealed class C
+    {
+        public Func<IDisposable> Factory
+        {
+            get
+            {
+                return () =>
+                {
+                    return new Disposable();
+                };
+            }
+        }
+    }
+}";
+
+        RoslynAssert.Valid(Analyzer, DisposableCode, code);
+    }
 }

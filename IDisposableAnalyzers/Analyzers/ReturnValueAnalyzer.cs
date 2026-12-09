@@ -73,6 +73,25 @@ internal class ReturnValueAnalyzer : DiagnosticAnalyzer
         }
     }
 
+    private static bool IsReturnedByPropertyGetter(ExpressionSyntax returnValue)
+    {
+        foreach (var ancestor in returnValue.Ancestors())
+        {
+            switch (ancestor)
+            {
+                case AnonymousFunctionExpressionSyntax _:
+                case LocalFunctionStatementSyntax _:
+                    return false;
+                case AccessorDeclarationSyntax accessor:
+                    return accessor.IsKind(SyntaxKind.GetAccessorDeclaration);
+                case ArrowExpressionClauseSyntax { Parent: PropertyDeclarationSyntax _ }:
+                    return true;
+            }
+        }
+
+        return false;
+    }
+
     private static void HandleReturnValue(SyntaxNodeAnalysisContext context, ExpressionSyntax returnValue)
     {
         if (Disposable.IsCreation(returnValue, context.SemanticModel, context.CancellationToken) &&
@@ -85,13 +104,7 @@ internal class ReturnValueAnalyzer : DiagnosticAnalyzer
             }
             else
             {
-                if (returnValue.FirstAncestor<AccessorDeclarationSyntax>() is { } accessor &&
-                    accessor.IsKind(SyntaxKind.GetAccessorDeclaration))
-                {
-                    context.ReportDiagnostic(Diagnostic.Create(Descriptors.IDISP012PropertyShouldNotReturnCreated, returnValue.GetLocation()));
-                }
-
-                if (returnValue.FirstAncestor<ArrowExpressionClauseSyntax>() is { Parent: PropertyDeclarationSyntax _ })
+                if (IsReturnedByPropertyGetter(returnValue))
                 {
                     context.ReportDiagnostic(Diagnostic.Create(Descriptors.IDISP012PropertyShouldNotReturnCreated, returnValue.GetLocation()));
                 }
