@@ -246,4 +246,66 @@ namespace N
 
         RoslynAssert.NoFix(Analyzer, Fix, ExpectedDiagnostic, code);
     }
+
+    [Test]
+    public static void NoFixWhenLocalUsedBetweenDeclarationAndTryDisposeInFinally()
+    {
+        var code = @"
+namespace N
+{
+    using System.IO;
+
+    public sealed class C
+    {
+        public void M()
+        {
+            var stream = File.OpenRead(string.Empty);
+            stream.ReadByte();
+            try
+            {
+                stream.ReadByte();
+            }
+            finally
+            {
+                ↓stream.Dispose();
+            }
+        }
+    }
+}";
+
+        RoslynAssert.NoFix(Analyzer, Fix, ExpectedDiagnostic, code);
+    }
+
+    [Test]
+    public static void NoFixWhenTryDisposeInFinallyInNestedBlock()
+    {
+        var code = @"
+namespace N
+{
+    using System.IO;
+
+    public sealed class C
+    {
+        public void M(bool b)
+        {
+            var stream = File.OpenRead(string.Empty);
+            if (b)
+            {
+                try
+                {
+                    stream.ReadByte();
+                }
+                finally
+                {
+                    ↓stream.Dispose();
+                }
+            }
+
+            stream.ReadByte();
+        }
+    }
+}";
+
+        RoslynAssert.NoFix(Analyzer, Fix, ExpectedDiagnostic, code);
+    }
 }

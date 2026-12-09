@@ -197,6 +197,18 @@ internal class AddUsingFix : DocumentEditorCodeFixProvider
         }
 
         if (TryFindDisposedLocal(invocation, semanticModel, cancellationToken, out _, out var localDeclarationStatement, out var expressionStatement) &&
+            expressionStatement.Parent is BlockSyntax { Parent: FinallyClauseSyntax { Parent: TryStatementSyntax tryStatement } } &&
+            !tryStatement.Catches.Any())
+        {
+            // The declaration is moved to the position of the try statement, statements in between would no longer see the local.
+            return localDeclarationStatement.Parent is BlockSyntax { Statements: { } statements } &&
+                   statements.IndexOf(localDeclarationStatement) is var index &&
+                   index >= 0 &&
+                   index + 1 < statements.Count &&
+                   statements[index + 1] == tryStatement;
+        }
+
+        if (TryFindDisposedLocal(invocation, semanticModel, cancellationToken, out _, out localDeclarationStatement, out expressionStatement) &&
             localDeclarationStatement.Parent is BlockSyntax block &&
             block == expressionStatement.Parent)
         {
