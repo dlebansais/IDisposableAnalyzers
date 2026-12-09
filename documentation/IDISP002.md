@@ -58,6 +58,30 @@ public sealed class Foo : IAsyncDisposable
 }
 ```
 
+In a test class, such a member assigned in a setup method is disposed in the matching cleanup method, with NUnit or MSTest. The code fix adds the awaited call, checking for `null` first when the member may be null. A `void` cleanup method becomes `async Task`, unless it is virtual, implements an interface or is called elsewhere: then no fix is offered. When there is no cleanup method, the code fix creates an `async Task` `TearDown` or `OneTimeTearDown`.
+
+```c#
+public class Tests
+{
+    private AsyncConnection? connection;
+
+    [SetUp]
+    public void SetUp()
+    {
+        this.connection = new AsyncConnection();
+    }
+
+    [TearDown]
+    public async Task TearDown()
+    {
+        if (this.connection is not null)
+        {
+            await this.connection.DisposeAsync().ConfigureAwait(false);
+        }
+    }
+}
+```
+
 <!-- start generated config severity -->
 ## Configure severity
 

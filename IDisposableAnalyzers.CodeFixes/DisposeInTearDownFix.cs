@@ -39,13 +39,31 @@ internal class DisposeInTearDownFix : DocumentEditorCodeFixProvider
                 semanticModel is { } &&
                 semanticModel.TryGetSymbol(member, context.CancellationToken, out ISymbol? memberSymbol) &&
                 FieldOrProperty.TryCreate(memberSymbol, out var fieldOrProperty) &&
-                !Disposable.IsAsyncOnly(fieldOrProperty.Type, semanticModel.Compilation) &&
                 member.FirstAncestor<ClassDeclarationSyntax>() is { } classDeclaration &&
                 InitializeAndCleanup.IsAssignedInInitialize(fieldOrProperty, classDeclaration, semanticModel, context.CancellationToken, out var assignment, out var initialize) &&
                 assignment is { Left: { } left })
             {
+                // A member that implements only IAsyncDisposable is disposed by awaiting DisposeAsync, in an async cleanup method.
+                var isAsyncOnly = Disposable.IsAsyncOnly(fieldOrProperty.Type, semanticModel.Compilation);
                 if (InitializeAndCleanup.FindCleanup(initialize, semanticModel, context.CancellationToken) is { } cleanup)
                 {
+                    if (isAsyncOnly)
+                    {
+                        if (await AsyncCleanup.CanAwaitInAsync(cleanup, context.Document, semanticModel, context.CancellationToken).ConfigureAwait(false))
+                        {
+                            context.RegisterCodeFix(
+                                $"Dispose member in {cleanup.Identifier.ValueText}.",
+                                (editor, cancellationToken) => AsyncCleanup.AddAwaitedStatement(
+                                    editor,
+                                    cleanup,
+                                    IDisposableFactory.DisposeAsyncStatementCheckingNull(fieldOrProperty, cleanup, editor.SemanticModel, cancellationToken)),
+                                $"Dispose member in {cleanup.Identifier.ValueText}.",
+                                diagnostic);
+                        }
+
+                        continue;
+                    }
+
                     switch (cleanup)
                     {
                         case { Body: { } body }:
@@ -72,6 +90,24 @@ internal class DisposeInTearDownFix : DocumentEditorCodeFixProvider
                 }
                 else if (TearDown() is { } tearDown)
                 {
+                    if (isAsyncOnly)
+                    {
+                        context.RegisterCodeFix(
+                            $"Create {tearDown.Identifier.ValueText} method and Dispose member",
+                            (editor, cancellationToken) =>
+                            {
+                                AsyncCleanup.EnsureTaskInScope(editor, initialize);
+                                editor.InsertAfter(
+                                    initialize,
+                                    AsyncCleanup.WithAwaitedStatement(
+                                        tearDown,
+                                        IDisposableFactory.DisposeAsyncStatementCheckingNull(fieldOrProperty, initialize, editor.SemanticModel, cancellationToken)));
+                            },
+                            $"Create",
+                            diagnostic);
+                        continue;
+                    }
+
                     context.RegisterCodeFix(
                         $"Create {tearDown.Identifier.ValueText} method and Dispose member",
                         (editor, cancellationToken) => editor.InsertAfter(

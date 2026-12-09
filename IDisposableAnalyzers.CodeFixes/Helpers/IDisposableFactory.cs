@@ -124,41 +124,30 @@ internal static class IDisposableFactory
         switch (MemberAccessContext.Create(disposable, method, semanticModel, cancellationToken))
         {
             case { NotNull: { } notNull }:
-                if (disposable.Type.IsAssignableTo(KnownSymbols.IAsyncDisposable, semanticModel.Compilation) &&
-                    DisposeMethod.FindDisposeAsync(disposable.Type, semanticModel.Compilation, Search.Recursive) is { ExplicitInterfaceImplementations.IsEmpty: true })
-                {
-                    return AsyncDisposeStatement(notNull.WithoutTrivia()).WithLeadingElasticLineFeed();
-                }
-
-                return AsyncDisposeStatement(
-                        SyntaxFactory.ParenthesizedExpression(
-                            SyntaxFactory.CastExpression(
-                                SystemIAsyncDisposable,
-                                notNull.WithoutTrivia())))
-                    .WithLeadingElasticLineFeed();
-
-                static ExpressionStatementSyntax AsyncDisposeStatement(ExpressionSyntax expression)
-                {
-                    return SyntaxFactory.ExpressionStatement(
-                        SyntaxFactory.AwaitExpression(
-                            expression: SyntaxFactory.InvocationExpression(
-                                expression: SyntaxFactory.MemberAccessExpression(
-                                    kind: SyntaxKind.SimpleMemberAccessExpression,
-                                    expression: SyntaxFactory.InvocationExpression(
-                                        expression: SyntaxFactory.MemberAccessExpression(
-                                            kind: SyntaxKind.SimpleMemberAccessExpression,
-                                            expression: expression,
-                                            name: SyntaxFactory.IdentifierName("DisposeAsync")),
-                                        argumentList: SyntaxFactory.ArgumentList()),
-                                    name: SyntaxFactory.IdentifierName("ConfigureAwait")),
-                                argumentList: SyntaxFactory.ArgumentList(
-                                    SyntaxFactory.SingletonSeparatedList(
-                                        SyntaxFactory.Argument(SyntaxFactory.LiteralExpression(SyntaxKind.FalseLiteralExpression)))))));
-                }
-
+                return AwaitDisposeAsyncStatement(disposable, notNull, semanticModel.Compilation).WithLeadingElasticLineFeed();
             default:
                 throw new InvalidOperationException("Error generating DisposeAsyncStatement.");
         }
+    }
+
+    // Unlike ?.Dispose(), an awaited ?.DisposeAsync() does not compile: a member that may be null is checked first.
+    internal static StatementSyntax DisposeAsyncStatementCheckingNull(FieldOrProperty disposable, MethodDeclarationSyntax method, SemanticModel semanticModel, CancellationToken cancellationToken)
+    {
+        return MemberAccessContext.Create(disposable, method, semanticModel, cancellationToken) switch
+        {
+            { NotNull: { } notNull }
+                => AwaitDisposeAsyncStatement(disposable, notNull, semanticModel.Compilation).WithLeadingElasticLineFeed(),
+            { MaybeNull: { } maybeNull }
+                => SyntaxFactory.IfStatement(
+                                    SyntaxFactory.IsPatternExpression(
+                                        maybeNull.WithoutTrivia(),
+                                        SyntaxFactory.UnaryPattern(
+                                            SyntaxFactory.Token(SyntaxKind.NotKeyword),
+                                            SyntaxFactory.ConstantPattern(SyntaxFactory.LiteralExpression(SyntaxKind.NullLiteralExpression)))),
+                                    SyntaxFactory.Block(AwaitDisposeAsyncStatement(disposable, maybeNull, semanticModel.Compilation)))
+                                .WithLeadingElasticLineFeed(),
+            _ => throw new InvalidOperationException("Error generating DisposeAsyncStatement."),
+        };
     }
 
     internal static ExpressionStatementSyntax DisposeStatement(FieldOrProperty disposable, MethodDeclarationSyntax method, SemanticModel semanticModel, CancellationToken cancellationToken)
@@ -308,6 +297,32 @@ internal static class IDisposableFactory
     internal static ArgumentListSyntax Arguments(ExpressionSyntax expression)
     {
         return SyntaxFactory.ArgumentList(SyntaxFactory.SingletonSeparatedList(SyntaxFactory.Argument(expression)));
+    }
+
+    private static ExpressionStatementSyntax AwaitDisposeAsyncStatement(FieldOrProperty disposable, ExpressionSyntax expression, Compilation compilation)
+    {
+        ExpressionSyntax disposed = expression.WithoutTrivia();
+        if (!disposable.Type.IsAssignableTo(KnownSymbols.IAsyncDisposable, compilation) ||
+            DisposeMethod.FindDisposeAsync(disposable.Type, compilation, Search.Recursive) is not { ExplicitInterfaceImplementations.IsEmpty: true })
+        {
+            disposed = SyntaxFactory.ParenthesizedExpression(SyntaxFactory.CastExpression(SystemIAsyncDisposable, disposed));
+        }
+
+        return SyntaxFactory.ExpressionStatement(
+            SyntaxFactory.AwaitExpression(
+                expression: SyntaxFactory.InvocationExpression(
+                    expression: SyntaxFactory.MemberAccessExpression(
+                        kind: SyntaxKind.SimpleMemberAccessExpression,
+                        expression: SyntaxFactory.InvocationExpression(
+                            expression: SyntaxFactory.MemberAccessExpression(
+                                kind: SyntaxKind.SimpleMemberAccessExpression,
+                                expression: disposed,
+                                name: SyntaxFactory.IdentifierName("DisposeAsync")),
+                            argumentList: SyntaxFactory.ArgumentList()),
+                        name: SyntaxFactory.IdentifierName("ConfigureAwait")),
+                    argumentList: SyntaxFactory.ArgumentList(
+                        SyntaxFactory.SingletonSeparatedList(
+                            SyntaxFactory.Argument(SyntaxFactory.LiteralExpression(SyntaxKind.FalseLiteralExpression)))))));
     }
 
     internal readonly struct MemberAccessContext

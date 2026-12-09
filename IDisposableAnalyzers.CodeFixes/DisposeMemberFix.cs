@@ -41,9 +41,23 @@ internal class DisposeMemberFix : DocumentEditorCodeFixProvider
                     syntaxRoot.TryFindNodeOrAncestor(additionalLocation, out MethodDeclarationSyntax? method))
                 {
                     // A member that implements only IAsyncDisposable cannot be disposed in a synchronous method.
+                    // In a test cleanup method, it is disposed by awaiting DisposeAsync, and the method becomes async if needed.
                     if (method is not { Identifier.ValueText: "DisposeAsync" } &&
                         Disposable.IsAsyncOnly(disposable.Type, semanticModel.Compilation))
                     {
+                        if (method is not { Identifier.ValueText: "Dispose" } &&
+                            await AsyncCleanup.CanAwaitInAsync(method, context.Document, semanticModel, context.CancellationToken).ConfigureAwait(false))
+                        {
+                            context.RegisterCodeFix(
+                                $"{symbol.Name}.DisposeAsync() in {method}",
+                                (editor, cancellationToken) => AsyncCleanup.AddAwaitedStatement(
+                                    editor,
+                                    method,
+                                    IDisposableFactory.DisposeAsyncStatementCheckingNull(disposable, method, editor.SemanticModel, cancellationToken)),
+                                "TearDown",
+                                diagnostic);
+                        }
+
                         continue;
                     }
 

@@ -47,6 +47,7 @@ Work done so far:
   * The dispose member fix no longer writes `?.Dispose()` for a field of a value type.
 * **New features.**
   * IDISP017 now suggests `await using` for an awaited `DisposeAsync()` call, under the same conditions as for `Dispose()`. With `ConfigureAwait`, the code fix keeps it by writing `await using (stream.ConfigureAwait(false))`, and adds `using System.Threading.Tasks;` when needed. Upstream issue [#204](https://github.com/DotNetAnalyzers/IDisposableAnalyzers/issues/204) had silenced the rule for this code, when only a plain `using` could be suggested.
+  * The fixes of IDISP002 and IDISP003 in a test class now dispose a member that implements only `IAsyncDisposable` in its cleanup method, with `await`. A `void` cleanup method becomes `async Task` when nothing depends on its signature, and a missing `TearDown` is created as `async Task`.
 
 Next steps: new features.
 

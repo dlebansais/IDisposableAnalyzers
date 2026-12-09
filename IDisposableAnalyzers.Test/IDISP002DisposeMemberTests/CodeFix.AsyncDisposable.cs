@@ -5,7 +5,7 @@ using NUnit.Framework;
 
 internal static partial class CodeFix
 {
-    internal static class AsyncDisposable
+    internal static partial class AsyncDisposable
     {
         private static readonly FieldAndPropertyDeclarationAnalyzer Analyzer = new();
         private static readonly DisposeMemberFix Fix = new();
@@ -194,35 +194,6 @@ internal static partial class CodeFix
                 """;
 
             RoslynAssert.NoFix(Analyzer, Fix, ExpectedDiagnostic, [AsyncOnlyCode, code]);
-        }
-
-        [Test]
-        public static void NoFixForFieldInTestFixture()
-        {
-            var code = """
-                namespace N;
-
-                using NUnit.Framework;
-
-                public class Tests
-                {
-                    ↓private AsyncOnly? f;
-
-                    [SetUp]
-                    public void SetUp()
-                    {
-                        this.f = new AsyncOnly();
-                    }
-
-                    [TearDown]
-                    public void TearDown()
-                    {
-                    }
-                }
-                """;
-
-            RoslynAssert.NoFix(Analyzer, Fix, ExpectedDiagnostic, [AsyncOnlyCode, code]);
-            RoslynAssert.NoFix(Analyzer, new DisposeInTearDownFix(), ExpectedDiagnostic, [AsyncOnlyCode, code]);
         }
     }
 }

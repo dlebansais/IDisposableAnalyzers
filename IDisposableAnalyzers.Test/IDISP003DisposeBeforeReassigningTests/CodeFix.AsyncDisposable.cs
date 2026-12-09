@@ -45,9 +45,9 @@ internal static partial class CodeFix
         }
 
         [Test]
-        public static void NoFixWhenReassigningFieldInTestFixture()
+        public static void ReassigningFieldInTestFixtureDisposedInTearDown()
         {
-            var code = """
+            var before = """
                 namespace N;
 
                 using NUnit.Framework;
@@ -64,8 +64,35 @@ internal static partial class CodeFix
                 }
                 """;
 
-            RoslynAssert.NoFix(Analyzer, Fix, ExpectedDiagnostic, [AsyncOnlyCode, code]);
-            RoslynAssert.NoFix(Analyzer, new DisposeInTearDownFix(), ExpectedDiagnostic, [AsyncOnlyCode, code]);
+            var after = """
+                namespace N;
+
+                using System.Threading.Tasks;
+                using NUnit.Framework;
+
+                public class Tests
+                {
+                    private AsyncOnly? f;
+
+                    [SetUp]
+                    public void SetUp()
+                    {
+                        this.f = new AsyncOnly();
+                    }
+
+                    [TearDown]
+                    public async Task TearDown()
+                    {
+                        if (this.f is not null)
+                        {
+                            await this.f.DisposeAsync().ConfigureAwait(false);
+                        }
+                    }
+                }
+                """;
+
+            RoslynAssert.NoFix(Analyzer, Fix, ExpectedDiagnostic, [AsyncOnlyCode, before]);
+            RoslynAssert.CodeFix(Analyzer, new DisposeInTearDownFix(), ExpectedDiagnostic, [AsyncOnlyCode, before], after);
         }
     }
 }
