@@ -83,6 +83,9 @@ internal static partial class Disposable
             { Parent: ArgumentSyntax argument }
                 when recursion.Target(argument) is { } target
                 => Ignores(target, recursion),
+            { }
+                when recursion.Operand(candidate) is { } operand
+                => Ignores(operand, recursion),
             { Parent: MemberAccessExpressionSyntax _ }
                 => WrappedAndIgnored(),
             { Parent: ConditionalAccessExpressionSyntax _ }
@@ -127,86 +130,107 @@ internal static partial class Disposable
                 return true;
             }
 
-            if (InitializesPositionalProperty(target.Symbol, recursion.CancellationToken, out var positionalProperty) &&
-                !IgnoresAssigned(positionalProperty))
+            return IgnoresParameter(target.Symbol, target.Declaration, target.Source, parentExpression, recursion);
+        }
+
+        return false;
+    }
+
+    // A user-defined operator receives an operand as a parameter.
+    // The value that holds what the operator stores is the result of a binary operator, or the left side of a compound assignment.
+    private static bool Ignores(Target<ExpressionSyntax, IParameterSymbol, SyntaxNode> operand, Recursion recursion)
+    {
+        return operand.Source.Parent switch
+        {
+            _ when operand.Declaration is null
+                => false,
+            AssignmentExpressionSyntax { Left: { } left }
+                => IgnoresParameter(operand.Symbol, operand.Declaration, operand.Source, left, recursion),
+            BinaryExpressionSyntax binary
+                => IgnoresParameter(operand.Symbol, operand.Declaration, operand.Source, binary, recursion),
+            _ => false,
+        };
+    }
+
+    private static bool IgnoresParameter(IParameterSymbol parameter, SyntaxNode declaration, SyntaxNode source, ExpressionSyntax parentExpression, Recursion recursion)
+    {
+        if (InitializesPositionalProperty(parameter, recursion.CancellationToken, out var positionalProperty) &&
+            !IgnoresAssigned(positionalProperty))
+        {
+            return false;
+        }
+
+        using var walker = UsagesWalker.Borrow(parameter, declaration, recursion.SemanticModel, recursion.CancellationToken);
+        if (walker.Usages.Count == 0)
+        {
+            return true;
+        }
+
+        return walker.Usages.All(x => IsIgnored(x));
+
+        bool IsIgnored(IdentifierNameSyntax candidate)
+        {
+            switch (candidate.Parent?.Kind())
             {
-                return false;
+                case SyntaxKind.NotEqualsExpression:
+                    return true;
+                case SyntaxKind.Argument:
+                    // Stopping analysis here assuming it is handled
+                    return false;
             }
 
-            using var walker = UsagesWalker.Borrow(target.Symbol, target.Declaration, recursion.SemanticModel, recursion.CancellationToken);
-            if (walker.Usages.Count == 0)
+            if (AssignedMember(candidate) is { } assignedMember)
+            {
+                return IgnoresAssigned(assignedMember);
+            }
+
+            if (candidate.Parent is EqualsValueClauseSyntax { Parent: VariableDeclaratorSyntax variableDeclarator })
+            {
+                return Ignores(variableDeclarator, recursion);
+            }
+
+            if (Ignores(candidate, recursion))
             {
                 return true;
             }
 
-            return walker.Usages.All(x => IsIgnored(x));
-
-            bool IsIgnored(IdentifierNameSyntax candidate)
-            {
-                switch (candidate.Parent?.Kind())
-                {
-                    case SyntaxKind.NotEqualsExpression:
-                        return true;
-                    case SyntaxKind.Argument:
-                        // Stopping analysis here assuming it is handled
-                        return false;
-                }
-
-                if (AssignedMember(candidate) is { } assignedMember)
-                {
-                    return IgnoresAssigned(assignedMember);
-                }
-
-                if (candidate.Parent is EqualsValueClauseSyntax { Parent: VariableDeclaratorSyntax variableDeclarator })
-                {
-                    return Ignores(variableDeclarator, recursion);
-                }
-
-                if (Ignores(candidate, recursion))
-                {
-                    return true;
-                }
-
-                return false;
-            }
-
-            bool IgnoresAssigned(FieldOrProperty assignedMember)
-            {
-                if (DisposeMethod.FindFirst(assignedMember.ContainingType, recursion.SemanticModel.Compilation, Search.TopLevel) is { } disposeMethod &&
-                    DisposableMember.IsDisposed(assignedMember, disposeMethod, recursion.SemanticModel, recursion.CancellationToken))
-                {
-                    return Ignores(parentExpression, recursion);
-                }
-
-                if (parentExpression.Parent!.IsEither(SyntaxKind.ArrowExpressionClause, SyntaxKind.ReturnStatement))
-                {
-                    return true;
-                }
-
-                return !recursion.SemanticModel.IsAccessible(target.Source.SpanStart, assignedMember.Symbol);
-            }
-
-            FieldOrProperty? AssignedMember(IdentifierNameSyntax candidate)
-            {
-                if (candidate.Parent is AssignmentExpressionSyntax { Right: { } right, Left: { } left } &&
-                    right == candidate &&
-                    recursion.SemanticModel.TryGetSymbol(left, recursion.CancellationToken, out var assignedSymbol) &&
-                    FieldOrProperty.TryCreate(assignedSymbol, out var assignedMember))
-                {
-                    return assignedMember;
-                }
-
-                // A field or property initializer can use a parameter of a primary constructor.
-                if (InitializesMember(candidate, recursion, out var initializedMember))
-                {
-                    return initializedMember;
-                }
-
-                return null;
-            }
+            return false;
         }
 
-        return false;
+        bool IgnoresAssigned(FieldOrProperty assignedMember)
+        {
+            if (DisposeMethod.FindFirst(assignedMember.ContainingType, recursion.SemanticModel.Compilation, Search.TopLevel) is { } disposeMethod &&
+                DisposableMember.IsDisposed(assignedMember, disposeMethod, recursion.SemanticModel, recursion.CancellationToken))
+            {
+                return Ignores(parentExpression, recursion);
+            }
+
+            if (parentExpression.Parent!.IsEither(SyntaxKind.ArrowExpressionClause, SyntaxKind.ReturnStatement))
+            {
+                return true;
+            }
+
+            return !recursion.SemanticModel.IsAccessible(source.SpanStart, assignedMember.Symbol);
+        }
+
+        FieldOrProperty? AssignedMember(IdentifierNameSyntax candidate)
+        {
+            if (candidate.Parent is AssignmentExpressionSyntax { Right: { } right, Left: { } left } &&
+                right == candidate &&
+                recursion.SemanticModel.TryGetSymbol(left, recursion.CancellationToken, out var assignedSymbol) &&
+                FieldOrProperty.TryCreate(assignedSymbol, out var assignedMember))
+            {
+                return assignedMember;
+            }
+
+            // A field or property initializer can use a parameter of a primary constructor.
+            if (InitializesMember(candidate, recursion, out var initializedMember))
+            {
+                return initializedMember;
+            }
+
+            return null;
+        }
     }
 
     // NUnit 4.6 added overloads of Assert.Throws and Assert.ThrowsAsync that take System.Action and System.Func<Task> instead of TestDelegate and AsyncTestDelegate.

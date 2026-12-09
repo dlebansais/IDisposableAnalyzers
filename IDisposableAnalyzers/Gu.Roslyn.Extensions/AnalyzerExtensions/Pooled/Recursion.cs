@@ -277,6 +277,49 @@ public sealed class Recursion : IDisposable
     }
 
     /// <summary>
+    /// Get the parameter of the user-defined operator that receives <paramref name="node"/> and the declaration of the operator if it exists.
+    /// The operand is the right side of a compound assignment, or either side of a binary expression.
+    /// Calling this is safe in case of recursion as it only returns a value once for each called for <paramref name="node"/>.
+    /// </summary>
+    /// <param name="node">The operand.</param>
+    /// <param name="caller">The invoking method.</param>
+    /// <param name="line">Line number in <paramref name="caller"/>.</param>
+    /// <returns>A <see cref="SymbolAndDeclaration{IParameterSymbol,SyntaxNode}"/>. The declaration is an <see cref="OperatorDeclarationSyntax"/>.</returns>
+    public Target<ExpressionSyntax, IParameterSymbol, SyntaxNode>? Operand(ExpressionSyntax node, [CallerMemberName] string? caller = null, [CallerLineNumber] int line = 0)
+    {
+        if (this.visited.Add((caller, line, node)) &&
+            Operation() is { } operation &&
+            this.EffectiveSymbol<IMethodSymbol>(operation) is { MethodKind: MethodKind.UserDefinedOperator } method &&
+            Parameter(method, operation) is { } parameter)
+        {
+            _ = method.TrySingleDeclaration(this.CancellationToken, out SyntaxNode? declaration);
+            return AnalyzerExtensions.Target.Create(node, parameter, declaration);
+        }
+
+        return null;
+
+        // An instance compound assignment operator takes the right operand as its only parameter.
+        IParameterSymbol? Parameter(IMethodSymbol operatorMethod, ExpressionSyntax expression) => operatorMethod switch
+        {
+            { IsStatic: false, Parameters: { Length: 1 } parameters } => parameters[0],
+            { IsStatic: true, Parameters: { Length: 2 } parameters } => expression is BinaryExpressionSyntax { Left: { } left } && left == node ? parameters[0] : parameters[1],
+            _ => null,
+        };
+
+        ExpressionSyntax? Operation() => node.Parent switch
+        {
+            AssignmentExpressionSyntax { Right: { } right } assignment
+                when right == node &&
+                     !assignment.IsKind(SyntaxKind.SimpleAssignmentExpression) &&
+                     !assignment.IsKind(SyntaxKind.CoalesceAssignmentExpression)
+                => assignment,
+            BinaryExpressionSyntax binary
+                => binary,
+            _ => null,
+        };
+    }
+
+    /// <summary>
     /// Get the target symbol and declaration if exists.
     /// Calling this is safe in case of recursion as it only returns a value once for each called for <paramref name="node"/>.
     /// </summary>

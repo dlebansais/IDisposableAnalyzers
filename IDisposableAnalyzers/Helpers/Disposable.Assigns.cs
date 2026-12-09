@@ -3,6 +3,7 @@
 using System.Threading;
 using Gu.Roslyn.AnalyzerExtensions;
 using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 
 internal static partial class Disposable
@@ -63,7 +64,11 @@ internal static partial class Disposable
             when Identity(candidate, recursion) is { } id &&
                  Assigns(id, recursion, out fieldOrProperty)
             => true,
-            { Parent: AssignmentExpressionSyntax { Left: { } left, Right: { } right } }
+            { }
+            when recursion.Operand(candidate) is { } operand
+            => Assigns(operand, recursion, out fieldOrProperty) &&
+               recursion.ContainingType.IsAssignableTo(fieldOrProperty.Symbol.ContainingType, recursion.SemanticModel.Compilation),
+            { Parent: AssignmentExpressionSyntax { RawKind: (int)SyntaxKind.SimpleAssignmentExpression or (int)SyntaxKind.CoalesceAssignmentExpression, Left: { } left, Right: { } right } }
             => right.Contains(candidate) &&
                recursion.SemanticModel.TryGetSymbol(left, recursion.CancellationToken, out var assignedSymbol) &&
                FieldOrProperty.TryCreate(assignedSymbol, out fieldOrProperty),

@@ -85,9 +85,18 @@ internal sealed class AssignedValueWalker : PooledWalker<AssignedValueWalker>
         {
             this.HandleDeconstruction(left, right);
         }
-        else
+        else if (node.IsKind(SyntaxKind.SimpleAssignmentExpression) ||
+                 node.IsKind(SyntaxKind.CoalesceAssignmentExpression) ||
+                 !this.semanticModel.TryGetSymbol(node, this.cancellationToken, out IMethodSymbol? method) ||
+                 method.MethodKind != MethodKind.UserDefinedOperator)
         {
             this.HandleAssignedValue(node.Left, node.Right);
+        }
+        else if (method.IsStatic)
+        {
+            // The value of a compound assignment with a static user-defined operator is the result of the operator.
+            // An instance compound assignment operator changes the instance in place and assigns no value.
+            this.HandleAssignedValue(node.Left, node);
         }
 
         base.VisitAssignmentExpression(node);
