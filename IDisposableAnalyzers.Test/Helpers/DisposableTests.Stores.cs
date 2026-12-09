@@ -1015,5 +1015,62 @@ namespace N
             Assert.That(Disposable.Stores(localOrParameter, semanticModel, CancellationToken.None, out var container), Is.True);
             Assert.That(container?.Name, Is.EqualTo("compositeDisposable"));
         }
+
+        [TestCase("stream.DisposeWith(this.compositeDisposable)")]
+        [TestCase("DisposableExtensions.DisposeWith(stream, this.compositeDisposable)")]
+        public static void ExtensionBlockDisposeWith(string expression)
+        {
+            var extensions = @"
+namespace N
+{
+    using System;
+    using System.Reactive.Disposables;
+
+    public static class DisposableExtensions
+    {
+        extension<T>(T item)
+            where T : IDisposable
+        {
+            public T DisposeWith(CompositeDisposable compositeDisposable)
+            {
+                compositeDisposable.Add(item);
+                return item;
+            }
+        }
+    }
+}";
+            var code = @"
+namespace N
+{
+    using System;
+    using System.IO;
+
+    sealed class C : IDisposable
+    {
+        private readonly System.Reactive.Disposables.CompositeDisposable compositeDisposable = new System.Reactive.Disposables.CompositeDisposable();
+        private readonly IDisposable disposable;
+
+        public C(Stream stream)
+        {
+            this.disposable = stream.DisposeWith(this.compositeDisposable);
+        }
+
+        public void Dispose()
+        {
+            this.compositeDisposable.Dispose();
+        }
+    }
+}".AssertReplace("stream.DisposeWith(this.compositeDisposable)", expression);
+            var syntaxTree = CSharpSyntaxTree.ParseText(code, (CSharpParseOptions)Settings.Default.ParseOptions);
+            var extensionsTree = CSharpSyntaxTree.ParseText(extensions, (CSharpParseOptions)Settings.Default.ParseOptions);
+            var compilation = CSharpCompilation.Create("test", new[] { syntaxTree, extensionsTree }, Settings.Default.MetadataReferences);
+            var semanticModel = compilation.GetSemanticModel(syntaxTree);
+            var value = syntaxTree.FindParameter("Stream stream");
+            using var scope = Assert.EnterMultipleScope();
+            Assert.That(semanticModel.TryGetSymbol(value, CancellationToken.None, out var symbol), Is.True);
+            Assert.That(LocalOrParameter.TryCreate(symbol, out var localOrParameter), Is.True);
+            Assert.That(Disposable.Stores(localOrParameter, semanticModel, CancellationToken.None, out var container), Is.True);
+            Assert.That(container?.Name, Is.EqualTo("compositeDisposable"));
+        }
     }
 }

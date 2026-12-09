@@ -117,32 +117,39 @@ internal static partial class Disposable
 
         static bool ShouldNotDispose(IdentifierNameSyntax usage, Recursion recursion)
         {
-            if (Returns(usage, recursion))
+            if (Returns(usage, Restart(recursion)))
             {
                 return true;
             }
 
-            if (Assigns(usage, recursion, out _))
+            if (Assigns(usage, Restart(recursion), out _))
             {
                 return true;
             }
 
-            if (Stores(usage, recursion, out _))
+            if (Stores(usage, Restart(recursion), out _))
             {
                 return true;
             }
 
-            if (Disposes(usage, recursion))
+            if (Disposes(usage, Restart(recursion)))
             {
                 return true;
             }
 
-            if (DisposedByReturnValue(usage, recursion, out _))
+            if (DisposedByReturnValue(usage, Restart(recursion), out _))
             {
                 return true;
             }
 
             return false;
+        }
+
+        // Each check follows the same calls, for example to a method that returns its receiver, and a recursion visits each call only once.
+        static Recursion Restart(Recursion recursion)
+        {
+            recursion.Restart(recursion.SemanticModel, recursion.CancellationToken);
+            return recursion;
         }
     }
 

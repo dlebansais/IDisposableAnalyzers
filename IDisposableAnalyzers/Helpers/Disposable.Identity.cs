@@ -16,6 +16,9 @@ internal static partial class Disposable
                 when method.TryGetThisParameter(out var parameter) &&
                      parameter.ContainingSymbol is IMethodSymbol extensionMethod
                 => TypeSymbolComparer.Equal(extensionMethod.ReturnType, parameter.Type),
+            { DeclaringSyntaxReferences.Length: 0, IsStatic: false, ContainingType.IsExtension: true }
+                when method.TryGetThisParameter(out var parameter)
+                => TypeSymbolComparer.Equal(method.OriginalDefinition.ReturnType, parameter.Type),
             { DeclaringSyntaxReferences.Length: 0, IsStatic: false }
                 => !method.MetadataName.Contains("Open") &&
                    !method.MetadataName.Contains("Create") &&
@@ -99,19 +102,24 @@ internal static partial class Disposable
             case IMethodSymbol { DeclaringSyntaxReferences.Length: 0 } method
                  when AssumeIsIdentity(method):
                 return true;
+            case IParameterSymbol { Ordinal: 0, ContainingSymbol: IMethodSymbol { IsExtensionMethod: true, DeclaringSyntaxReferences.Length: 0 } method }
+                when AssumeIsIdentity(method.OriginalDefinition):
+                return true;
             case IMethodSymbol { MethodKind: MethodKind.ReducedExtension, ReducedFrom.Parameters: { } parameters }
                 when target.Declaration is MethodDeclarationSyntax methodDeclaration &&
                      parameters.TryFirst(out var parameter):
-                using (var walker = Gu.Roslyn.AnalyzerExtensions.ReturnValueWalker.Borrow(methodDeclaration))
+                if (ReturnsParameter(methodDeclaration, parameter, recursion))
                 {
-                    foreach (var returnValue in walker.ReturnValues)
-                    {
-                        if (returnValue is IdentifierNameSyntax identifierName &&
-                            identifierName.IsSymbol(parameter, recursion.SemanticModel, recursion.CancellationToken))
-                        {
-                            return true;
-                        }
-                    }
+                    return true;
+                }
+
+                break;
+            case IMethodSymbol { IsStatic: false, ContainingType.IsExtension: true } method
+                when target.Declaration is MethodDeclarationSyntax methodDeclaration &&
+                     method.TryGetThisParameter(out var parameter):
+                if (ReturnsParameter(methodDeclaration, parameter, recursion))
+                {
+                    return true;
                 }
 
                 break;
@@ -166,6 +174,21 @@ internal static partial class Disposable
                             return true;
                     }
                 }
+            }
+        }
+
+        return false;
+    }
+
+    private static bool ReturnsParameter(MethodDeclarationSyntax methodDeclaration, IParameterSymbol parameter, Recursion recursion)
+    {
+        using var walker = Gu.Roslyn.AnalyzerExtensions.ReturnValueWalker.Borrow(methodDeclaration);
+        foreach (var returnValue in walker.ReturnValues)
+        {
+            if (returnValue is IdentifierNameSyntax identifierName &&
+                identifierName.IsSymbol(parameter, recursion.SemanticModel, recursion.CancellationToken))
+            {
+                return true;
             }
         }
 

@@ -18,6 +18,13 @@ internal static class MethodSymbolExt
             return method.Parameters.TryFirst(out parameter);
         }
 
+        // The receiver of a member of an extension block is the parameter of the block.
+        if (method is { IsStatic: false, OriginalDefinition.ContainingType: { IsExtension: true, ExtensionParameter: { } extensionParameter } })
+        {
+            parameter = extensionParameter;
+            return true;
+        }
+
         parameter = null;
         return false;
     }

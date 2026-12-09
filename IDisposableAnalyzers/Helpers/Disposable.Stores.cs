@@ -133,6 +133,13 @@ internal static partial class Disposable
             case InvocationExpressionSyntax { Expression: MemberAccessExpressionSyntax { Name.Identifier.ValueText: "DisposeWith" }, ArgumentList.Arguments: { Count: 1 } arguments }:
                 container = recursion.SemanticModel.GetSymbolSafe(arguments[0].Expression, recursion.CancellationToken);
                 return container != null;
+            case InvocationExpressionSyntax { ArgumentList.Arguments: { Count: 2 } arguments } invocation
+                when invocation.TryGetMethodName(out var name) &&
+                     name == "DisposeWith" &&
+                     recursion.SemanticModel.TryGetSymbol(invocation, recursion.CancellationToken, out var method) &&
+                     method is { IsStatic: true, IsExtensionMethod: true }:
+                container = recursion.SemanticModel.GetSymbolSafe(arguments[1].Expression, recursion.CancellationToken);
+                return container != null;
             default:
                 container = null;
                 return false;

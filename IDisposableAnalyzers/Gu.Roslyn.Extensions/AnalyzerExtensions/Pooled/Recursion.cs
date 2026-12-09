@@ -237,10 +237,25 @@ public sealed class Recursion : IDisposable
             this.EffectiveSymbol<IMethodSymbol>(parent) is { } method &&
             method.TryFindParameter(node, out var symbol))
         {
-            return AnalyzerExtensions.Target.Create(node, symbol, Declaration());
+            return AnalyzerExtensions.Target.Create(node, DeclaredParameter(symbol), Declaration());
         }
 
         return null;
+
+        // The static form of a call to a member of an extension block binds to an implementation method.
+        // Its parameters are not the symbols that the body of the member uses: the receiver is the parameter of the block.
+        IParameterSymbol DeclaredParameter(IParameterSymbol parameter)
+        {
+            if (method is { IsStatic: true, IsImplicitlyDeclared: true } &&
+                parameter.TrySingleDeclaration(this.CancellationToken, out var parameterSyntax) &&
+                this.SemanticModel.SemanticModelFor(parameterSyntax)?.GetDeclaredSymbol(parameterSyntax, this.CancellationToken) is { } declared &&
+                declared.ContainingSymbol is INamedTypeSymbol { IsExtension: true } or { ContainingType.IsExtension: true })
+            {
+                return declared;
+            }
+
+            return parameter;
+        }
 
         SyntaxNode? Declaration()
         {
