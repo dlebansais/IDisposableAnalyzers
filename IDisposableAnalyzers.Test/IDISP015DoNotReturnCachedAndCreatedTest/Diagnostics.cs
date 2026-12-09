@@ -107,4 +107,89 @@ namespace N
 }";
         RoslynAssert.Diagnostics(Analyzer, ExpectedDiagnostic, code);
     }
+
+    [Test]
+    public static void PropertyGetterReturnFileOpenRead()
+    {
+        var code = @"
+namespace N
+{
+    using System;
+    using System.IO;
+
+    public sealed class C
+    {
+        private readonly IDisposable disposable;
+        private readonly bool condition;
+
+        public C(IDisposable disposable, bool condition)
+        {
+            this.disposable = disposable;
+            this.condition = condition;
+        }
+
+        public IDisposable P
+        {
+            ↓get
+            {
+                if (this.condition)
+                {
+                    return this.disposable;
+                }
+
+                return File.OpenRead(string.Empty);
+            }
+        }
+    }
+}";
+        RoslynAssert.Diagnostics(Analyzer, ExpectedDiagnostic, code);
+    }
+
+    [Test]
+    public static void ExpressionBodiedPropertyTernary()
+    {
+        var code = @"
+namespace N
+{
+    using System;
+
+    public sealed class C
+    {
+        private readonly IDisposable disposable;
+        private readonly bool condition;
+
+        public C(IDisposable disposable, bool condition)
+        {
+            this.disposable = disposable;
+            this.condition = condition;
+        }
+
+        public IDisposable ↓P => this.condition ? new Disposable() : this.disposable;
+    }
+}";
+        RoslynAssert.Diagnostics(Analyzer, ExpectedDiagnostic, DisposableCode, code);
+    }
+
+    [Test]
+    public static void ExpressionBodiedIndexerTernary()
+    {
+        var code = @"
+namespace N
+{
+    using System;
+
+    public sealed class C
+    {
+        private readonly IDisposable disposable;
+
+        public C(IDisposable disposable)
+        {
+            this.disposable = disposable;
+        }
+
+        public IDisposable ↓this[bool b] => b ? new Disposable() : this.disposable;
+    }
+}";
+        RoslynAssert.Diagnostics(Analyzer, ExpectedDiagnostic, DisposableCode, code);
+    }
 }
