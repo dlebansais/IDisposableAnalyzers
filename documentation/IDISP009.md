@@ -15,11 +15,33 @@ The type has a Dispose method but does not implement `IDisposable`.
 
 ## Motivation
 
-ADD MOTIVATION HERE
+A public `Dispose()` method tells readers that the type owns resources, but without the `IDisposable` interface, `using` statements, dependency injection containers and the other rules of this package do not see it, and callers can forget to call it.
+
+```cs
+public class C
+{
+    private readonly Stream stream = File.OpenRead("file.txt");
+
+    public void Dispose() => this.stream.Dispose();
+}
+```
+
+The rule checks a public, non-static `void Dispose()` method with no parameters. It does not report a method that has attributes, an explicit interface implementation, a method that implements the `Dispose` of another interface, a method declared in a C# 14 extension block, or a `ref struct`, which uses the `Dispose` pattern without the interface.
 
 ## How to fix violations
 
-ADD HOW TO FIX VIOLATIONS HERE
+Add `IDisposable` to the base list of the type. The code fix does it.
+
+```cs
+public class C : IDisposable
+{
+    private readonly Stream stream = File.OpenRead("file.txt");
+
+    public void Dispose() => this.stream.Dispose();
+}
+```
+
+If the method does not release resources, rename it.
 
 <!-- start generated config severity -->
 ## Configure severity

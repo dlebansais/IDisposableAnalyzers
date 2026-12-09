@@ -24,6 +24,7 @@ Work done so far:
 * **Bug fixes.** A systematic review of the analyzers found 43 problems, each now covered by regression tests: one code fix crash, 19 false positives, 14 missing diagnostics, 6 code fixes that produced wrong code, and 3 follow-ups. Two of them turned out to be already fixed and only gained tests.
 * **Tests.** The tests run on NUnit 5 and Microsoft.Testing.Platform, with the classic NUnit assertions replaced by `Assert.That`. This revealed tests that had never run: a test missing its `[Test]` attribute, and 16 tests in a generic fixture that NUnit 4 did not discover. They now run and pass. A `DisposeWith` test ignored since 2020 now passes too.
 * **Dependencies.** The packages are on their latest versions, and the vulnerable ones are gone. Entity Framework Core is held back on purpose on version 10, the last for .NET 10. The build is free of warnings.
+* **Documentation.** The pages of IDISP009, IDISP010, IDISP012, IDISP024 and IDISP025 were empty templates. They now explain each rule, with examples.
 * **Visual Studio extension.** The VSIX installs in Visual Studio 2026, on x64 and Arm64.
 * **New C# features.** The analyzers now understand the features of C# 11 to 14:
   * **Primary constructors and positional records.** A type that disposes a constructor parameter, directly or through a member initialized from it, owns the argument passed to it, so IDISP001 and IDISP004 no longer report that argument. A type that only reads the parameter is still reported.

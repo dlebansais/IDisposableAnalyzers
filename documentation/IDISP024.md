@@ -16,11 +16,33 @@ Don't call GC.SuppressFinalize(this) when the type is sealed and has no finalize
 
 ## Motivation
 
-ADD MOTIVATION HERE
+`GC.SuppressFinalize(this)` tells the garbage collector that the finalizer of the object no longer needs to run. A sealed type with no finalizer, in its own declaration or in a base class, has nothing to suppress, so the call does nothing and suggests a finalizer that does not exist.
+
+```cs
+public sealed class C : IDisposable
+{
+    private readonly Stream stream = File.OpenRead("file.txt");
+
+    public void Dispose()
+    {
+        this.stream.Dispose();
+        GC.SuppressFinalize(this);
+    }
+}
+```
+
+A type that is not sealed keeps the call, because a derived class can add a finalizer.
 
 ## How to fix violations
 
-ADD HOW TO FIX VIOLATIONS HERE
+Remove the call. The code fix does it.
+
+```cs
+public void Dispose()
+{
+    this.stream.Dispose();
+}
+```
 
 <!-- start generated config severity -->
 ## Configure severity

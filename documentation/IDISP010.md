@@ -15,11 +15,40 @@ Call base.Dispose(disposing).
 
 ## Motivation
 
-ADD MOTIVATION HERE
+An override of `Dispose()` or `Dispose(bool)` that does not call the base method skips the cleanup of the base class, so the resources it owns are never released.
+
+```cs
+public class Derived : Base
+{
+    private readonly Stream stream = File.OpenRead("file.txt");
+
+    protected override void Dispose(bool disposing)
+    {
+        if (disposing)
+        {
+            this.stream.Dispose();
+        }
+    }
+}
+```
+
+The rule always reports an override of a method declared in a compiled assembly, since its body cannot be checked. When the base class is declared in source, it reports the override only if the base method disposes members that the override does not dispose.
 
 ## How to fix violations
 
-ADD HOW TO FIX VIOLATIONS HERE
+Call the base method, passing the same `disposing` argument for `Dispose(bool)`. The code fix adds the call.
+
+```cs
+protected override void Dispose(bool disposing)
+{
+    if (disposing)
+    {
+        this.stream.Dispose();
+    }
+
+    base.Dispose(disposing);
+}
+```
 
 <!-- start generated config severity -->
 ## Configure severity
