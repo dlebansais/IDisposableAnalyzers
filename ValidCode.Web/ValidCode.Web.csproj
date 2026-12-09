@@ -17,6 +17,8 @@
     <ProjectReference Include="..\IDisposableAnalyzers\IDisposableAnalyzers.csproj" OutputItemType="Analyzer" />
   </ItemGroup>
 
+  <Import Project="..\AnalyzerProjectReference.targets" />
+
   <ItemGroup>
     <PackageReference Include="Microsoft.EntityFrameworkCore" Version="9.0.8" />
   </ItemGroup>

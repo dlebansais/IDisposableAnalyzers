@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project>
+    <!--
+    A ProjectReference with OutputItemType="Analyzer" passes only IDisposableAnalyzers.dll to the compiler.
+    The compiler finds the dependencies of an analyzer only among the other analyzer files it is given,
+    so the DLLs copied next to IDisposableAnalyzers.dll are added as analyzers too, as the package does.
+    -->
+    <Target Name="AddIDisposableAnalyzersDependencies" AfterTargets="ResolveProjectReferences">
+        <ItemGroup>
+            <IDisposableAnalyzersFolder Include="@(Analyzer->'%(RootDir)%(Directory)')" Condition="'%(Filename)%(Extension)'=='IDisposableAnalyzers.dll'" />
+            <IDisposableAnalyzersDependency Include="%(IDisposableAnalyzersFolder.Identity)*.dll" Exclude="%(IDisposableAnalyzersFolder.Identity)IDisposableAnalyzers.dll" />
+            <Analyzer Include="@(IDisposableAnalyzersDependency)" />
+        </ItemGroup>
+    </Target>
+</Project>

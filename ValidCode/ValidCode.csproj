@@ -18,6 +18,8 @@
     <ProjectReference Include="..\IDisposableAnalyzers\IDisposableAnalyzers.csproj" OutputItemType="Analyzer" />
   </ItemGroup>
 
+  <Import Project="..\AnalyzerProjectReference.targets" />
+
   <ItemGroup>
     <PackageReference Include="EntityFramework" Version="6.5.1" />
     <PackageReference Include="Gu.Inject" Version="0.3.9" />

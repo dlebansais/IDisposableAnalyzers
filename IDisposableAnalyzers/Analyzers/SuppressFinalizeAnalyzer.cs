@@ -12,11 +12,6 @@ using Microsoft.CodeAnalysis.Diagnostics;
 [DiagnosticAnalyzer(LanguageNames.CSharp)]
 internal class SuppressFinalizeAnalyzer : DiagnosticAnalyzer
 {
-    static SuppressFinalizeAnalyzer()
-    {
-        AssemblyLoading.LoadAssembliesManually();
-    }
-
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics { get; } = ImmutableArray.Create(
         Descriptors.IDISP024DoNotCallSuppressFinalize);
 

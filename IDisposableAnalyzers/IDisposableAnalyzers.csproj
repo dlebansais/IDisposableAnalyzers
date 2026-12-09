@@ -14,10 +14,8 @@
     <AnalysisLevel>latest</AnalysisLevel>
   </PropertyGroup>
 
-  <!-- Specific to packing an analyzer -->
-  <!-- But we use create-package.bat instead -->
+  <!-- Specific to packing an analyzer, with create-package.bat -->
   <PropertyGroup>
-    <GeneratePackageOnBuild>true</GeneratePackageOnBuild>
     <PackageId>dlebansais.IDisposableAnalyzers</PackageId>
     <PackageVersion>4.0.8.17</PackageVersion>
     <IncludeBuildOutput>false</IncludeBuildOutput>
@@ -43,7 +41,7 @@
   <PropertyGroup>
     <SignAssembly>true</SignAssembly>
     <AssemblyOriginatorKeyFile>..\IDisposableAnalyzers.snk</AssemblyOriginatorKeyFile>
-    <DefineConstants>$(DefineConstants);DEBUG_LOGGING</DefineConstants>
+    <!-- <DefineConstants>$(DefineConstants);DEBUG_LOGGING</DefineConstants> -->
   </PropertyGroup>
 
   <ItemGroup>
@@ -75,105 +73,37 @@
     <PackageReference Include="dlebansais.Method.Contracts" Version="2.0.5" GeneratePathProperty="true" />
   </ItemGroup>
 
+  <!-- An analyzer must be packaged with its dependencies, in the analyzers folder. -->
   <ItemGroup>
-    <None Update="tools\*" Pack="true" PackagePath="" />
-    <None Include="$(OutputPath)\$(AssemblyName).dll" Pack="true" PackagePath="analyzers/dotnet/cs" Visible="false" />
-    <None Include="$(Pkgdlebansais_IDisposableAnalyzers_Attributes)\lib\netstandard2.0\IDisposableAnalyzers.Attributes.dll" Pack="true" PackagePath="analyzers/dotnet/cs" Visible="false" />
-    <None Include="$(PkgSystem_Text_Json)\lib\netstandard2.0\System.Text.Json.dll" Pack="true" PackagePath="analyzers/dotnet/cs" Visible="false" />
-    <None Include="$(PkgMicrosoft_Bcl_AsyncInterfaces)\lib\netstandard2.0\Microsoft.Bcl.AsyncInterfaces.dll" Pack="true" PackagePath="analyzers/dotnet/cs" Visible="false" />
-    <None Include="$(PkgSystem_Text_Encodings_Web)\lib\netstandard2.0\System.Text.Encodings.Web.dll" Pack="true" PackagePath="analyzers/dotnet/cs" Visible="false" />
-    <TfmSpecificPackageFile Include="README-short.md" PackagePath="" />
+    <None Include="$(TargetPath)" Pack="true" PackagePath="analyzers/dotnet/cs" Visible="false" />
+    <None Include="$(Pkgdlebansais_IDisposableAnalyzers_Attributes)\lib\netstandard2.0\IDisposableAnalyzers.Attributes.dll" Pack="true" PackagePath="analyzers/dotnet/cs" CopyToOutputDirectory="PreserveNewest" Visible="false" />
+    <None Include="$(PkgSystem_Text_Json)\lib\netstandard2.0\System.Text.Json.dll" Pack="true" PackagePath="analyzers/dotnet/cs" CopyToOutputDirectory="PreserveNewest" Visible="false" />
+    <None Include="$(PkgMicrosoft_Bcl_AsyncInterfaces)\lib\netstandard2.0\Microsoft.Bcl.AsyncInterfaces.dll" Pack="true" PackagePath="analyzers/dotnet/cs" CopyToOutputDirectory="PreserveNewest" Visible="false" />
+    <None Include="$(PkgSystem_Text_Encodings_Web)\lib\netstandard2.0\System.Text.Encodings.Web.dll" Pack="true" PackagePath="analyzers/dotnet/cs" CopyToOutputDirectory="PreserveNewest" Visible="false" />
+    <None Include="README-short.md" Pack="true" PackagePath="" />
   </ItemGroup>
 
   <ItemGroup Condition="$(DefineConstants.Contains(DEBUG_LOGGING))">
-    <None Include="$(PkgMicrosoft_Extensions_Logging_Abstractions)\lib\netstandard2.0\Microsoft.Extensions.Logging.Abstractions.dll" Pack="true" PackagePath="analyzers/dotnet/cs" Visible="false" />
-    <None Include="$(PkgMicrosoft_Extensions_DependencyInjection_Abstractions)\lib\netstandard2.0\Microsoft.Extensions.DependencyInjection.Abstractions.dll" Pack="true" PackagePath="analyzers/dotnet/cs" Visible="false" />
-    <None Include="$(PkgSystem_Threading_Tasks_Extensions)\lib\netstandard2.0\System.Threading.Tasks.Extensions.dll" Pack="true" PackagePath="analyzers/dotnet/cs" Visible="false" />
-    <None Include="$(PkgSystem_Runtime_CompilerServices_Unsafe)\lib\netstandard2.0\System.Runtime.CompilerServices.Unsafe.dll" Pack="true" PackagePath="analyzers/dotnet/cs" Visible="false" />
-    <None Include="$(PkgSystem_Buffers)\lib\netstandard2.0\System.Buffers.dll" Pack="true" PackagePath="analyzers/dotnet/cs" Visible="false" />
-    <None Include="$(PkgSystem_Diagnostics_DiagnosticSource)\lib\netstandard2.0\System.Diagnostics.DiagnosticSource.dll" Pack="true" PackagePath="analyzers/dotnet/cs" Visible="false" />
-    <None Include="$(PkgSystem_Memory)\lib\netstandard2.0\System.Memory.dll" Pack="true" PackagePath="analyzers/dotnet/cs" Visible="false" />
-    <None Include="$(PkgSystem_Numerics_Vectors)\lib\netstandard2.0\System.Numerics.Vectors.dll" Pack="true" PackagePath="analyzers/dotnet/cs" Visible="false" />
-    <None Include="$(Pkgdlebansais_DebugLogging)\lib\netstandard2.0\DebugLogging.dll" Pack="true" PackagePath="analyzers/dotnet/cs" Visible="false" />
-    <None Include="$(Pkgdlebansais_ProcessCommunication)\lib\netstandard2.0\ProcessCommunication.dll" Pack="true" PackagePath="analyzers/dotnet/cs" Visible="false" />
-    <None Include="$(Pkgdlebansais_Method_Contracts)\lib\netstandard2.0\Method.Contracts.dll" Pack="true" PackagePath="analyzers/dotnet/cs" Visible="false" />
+    <None Include="$(PkgMicrosoft_Extensions_Logging_Abstractions)\lib\netstandard2.0\Microsoft.Extensions.Logging.Abstractions.dll" Pack="true" PackagePath="analyzers/dotnet/cs" CopyToOutputDirectory="PreserveNewest" Visible="false" />
+    <None Include="$(PkgMicrosoft_Extensions_DependencyInjection_Abstractions)\lib\netstandard2.0\Microsoft.Extensions.DependencyInjection.Abstractions.dll" Pack="true" PackagePath="analyzers/dotnet/cs" CopyToOutputDirectory="PreserveNewest" Visible="false" />
+    <None Include="$(PkgSystem_Threading_Tasks_Extensions)\lib\netstandard2.0\System.Threading.Tasks.Extensions.dll" Pack="true" PackagePath="analyzers/dotnet/cs" CopyToOutputDirectory="PreserveNewest" Visible="false" />
+    <None Include="$(PkgSystem_Runtime_CompilerServices_Unsafe)\lib\netstandard2.0\System.Runtime.CompilerServices.Unsafe.dll" Pack="true" PackagePath="analyzers/dotnet/cs" CopyToOutputDirectory="PreserveNewest" Visible="false" />
+    <None Include="$(PkgSystem_Buffers)\lib\netstandard2.0\System.Buffers.dll" Pack="true" PackagePath="analyzers/dotnet/cs" CopyToOutputDirectory="PreserveNewest" Visible="false" />
+    <None Include="$(PkgSystem_Diagnostics_DiagnosticSource)\lib\netstandard2.0\System.Diagnostics.DiagnosticSource.dll" Pack="true" PackagePath="analyzers/dotnet/cs" CopyToOutputDirectory="PreserveNewest" Visible="false" />
+    <None Include="$(PkgSystem_Memory)\lib\netstandard2.0\System.Memory.dll" Pack="true" PackagePath="analyzers/dotnet/cs" CopyToOutputDirectory="PreserveNewest" Visible="false" />
+    <None Include="$(PkgSystem_Numerics_Vectors)\lib\netstandard2.0\System.Numerics.Vectors.dll" Pack="true" PackagePath="analyzers/dotnet/cs" CopyToOutputDirectory="PreserveNewest" Visible="false" />
+    <None Include="$(Pkgdlebansais_DebugLogging)\lib\netstandard2.0\DebugLogging.dll" Pack="true" PackagePath="analyzers/dotnet/cs" CopyToOutputDirectory="PreserveNewest" Visible="false" />
+    <None Include="$(Pkgdlebansais_ProcessCommunication)\lib\netstandard2.0\ProcessCommunication.dll" Pack="true" PackagePath="analyzers/dotnet/cs" CopyToOutputDirectory="PreserveNewest" Visible="false" />
+    <None Include="$(Pkgdlebansais_Method_Contracts)\lib\netstandard2.0\Method.Contracts.dll" Pack="true" PackagePath="analyzers/dotnet/cs" CopyToOutputDirectory="PreserveNewest" Visible="false" />
   </ItemGroup>
 
-  <ItemGroup>
-    <None Include="$(Pkgdlebansais_IDisposableAnalyzers_Attributes)\lib\netstandard2.0\IDisposableAnalyzers.Attributes.dll" CopyToOutputDirectory="PreserveNewest" />
-    <None Include="$(PkgSystem_Text_Json)\lib\netstandard2.0\System.Text.Json.dll" CopyToOutputDirectory="PreserveNewest" />
-    <None Include="$(PkgMicrosoft_Bcl_AsyncInterfaces)\lib\netstandard2.0\Microsoft.Bcl.AsyncInterfaces.dll" CopyToOutputDirectory="PreserveNewest" />
-    <None Include="$(PkgSystem_Text_Encodings_Web)\lib\netstandard2.0\System.Text.Encodings.Web.dll" CopyToOutputDirectory="PreserveNewest" />
-  </ItemGroup>
-
-  <ItemGroup Condition="$(DefineConstants.Contains(DEBUG_LOGGING))">
-    <None Include="$(PkgMicrosoft_Extensions_Logging_Abstractions)\lib\netstandard2.0\Microsoft.Extensions.Logging.Abstractions.dll" CopyToOutputDirectory="PreserveNewest" />
-    <None Include="$(PkgMicrosoft_Extensions_DependencyInjection_Abstractions)\lib\netstandard2.0\Microsoft.Extensions.DependencyInjection.Abstractions.dll" CopyToOutputDirectory="PreserveNewest" />
-    <None Include="$(PkgSystem_Threading_Tasks_Extensions)\lib\netstandard2.0\System.Threading.Tasks.Extensions.dll" CopyToOutputDirectory="PreserveNewest" />
-    <None Include="$(PkgSystem_Runtime_CompilerServices_Unsafe)\lib\netstandard2.0\System.Runtime.CompilerServices.Unsafe.dll" CopyToOutputDirectory="PreserveNewest" />
-    <None Include="$(PkgSystem_Buffers)\lib\netstandard2.0\System.Buffers.dll" CopyToOutputDirectory="PreserveNewest" />
-    <None Include="$(PkgSystem_Diagnostics_DiagnosticSource)\lib\netstandard2.0\System.Diagnostics.DiagnosticSource.dll" CopyToOutputDirectory="PreserveNewest" />
-    <None Include="$(PkgSystem_Memory)\lib\netstandard2.0\System.Memory.dll" CopyToOutputDirectory="PreserveNewest" />
-    <None Include="$(PkgSystem_Numerics_Vectors)\lib\netstandard2.0\System.Numerics.Vectors.dll" CopyToOutputDirectory="PreserveNewest" />
-    <None Include="$(Pkgdlebansais_DebugLogging)\lib\netstandard2.0\DebugLogging.dll" CopyToOutputDirectory="PreserveNewest" />
-    <None Include="$(Pkgdlebansais_ProcessCommunication)\lib\netstandard2.0\ProcessCommunication.dll" CopyToOutputDirectory="PreserveNewest" />
-    <None Include="$(Pkgdlebansais_Method_Contracts)\lib\netstandard2.0\Method.Contracts.dll" CopyToOutputDirectory="PreserveNewest" />
-  </ItemGroup>
-
-  <Target Name="PostBuild" AfterTargets="PostBuildEvent" Condition="'$(SolutionDir)'!='*Undefined*' And '$(TargetFramework)'=='netstandard2.0'">
+  <!-- Debug builds also copy the package content to the nuget-debug folder. -->
+  <Target Name="CopyToDebugPackageFolder" AfterTargets="Build" Condition="'$(Configuration)'=='Debug' And '$(SolutionDir)'!='*Undefined*'">
     <ItemGroup>
-      <None Remove="@(None)" />
+      <DebugPackageFile Include="@(None)" Condition="'%(None.PackagePath)'=='analyzers/dotnet/cs'" />
+      <DebugPackageFile Include="$(TargetDir)$(TargetName).pdb" />
     </ItemGroup>
-
-    <ItemGroup Condition="'$(Configuration)'=='Debug'">
-      <None Include="$(TargetDir)$(ProjectName).dll" />
-      <None Include="$(TargetDir)$(ProjectName).pdb" />
-      <None Include="$(TargetDir)IDisposableAnalyzers.Attributes.dll" />
-      <None Include="$(TargetDir)System.Text.Json.dll" />
-      <None Include="$(TargetDir)Microsoft.Bcl.AsyncInterfaces.dll" />
-      <None Include="$(TargetDir)System.Text.Encodings.Web.dll" />
-  </ItemGroup>
-
-  <ItemGroup Condition="'$(Configuration)'=='Debug' And $(DefineConstants.Contains(DEBUG_LOGGING))">
-      <None Include="$(TargetDir)Microsoft.Extensions.Logging.Abstractions.dll" />
-      <None Include="$(TargetDir)Microsoft.Extensions.DependencyInjection.Abstractions.dll" />
-      <None Include="$(TargetDir)System.Threading.Tasks.Extensions.dll" />
-      <None Include="$(TargetDir)System.Runtime.CompilerServices.Unsafe.dll" />
-      <None Include="$(TargetDir)System.Buffers.dll" />
-      <None Include="$(TargetDir)System.Diagnostics.DiagnosticSource.dll" />
-      <None Include="$(TargetDir)System.Memory.dll" />
-      <None Include="$(TargetDir)System.Numerics.Vectors.dll" />
-      <None Include="$(TargetDir)DebugLogging.dll" />
-      <None Include="$(TargetDir)ProcessCommunication.dll" />
-      <None Include="$(TargetDir)Method.Contracts.dll" />
-    </ItemGroup>
-    <Copy SourceFiles="@(None)" DestinationFolder="$(SolutionDir)nuget-debug\analyzers\dotnet\cs\" Condition="'$(Configuration)'=='Debug'" />
-    <Copy SourceFiles="README-short.md" DestinationFolder="$(SolutionDir)nuget-debug\" Condition="'$(Configuration)'=='Debug'" />
-
-    <!-- An analyzer must be packaged with its dependencies -->
-    <ItemGroup Condition="'$(Configuration)'=='Release'">
-      <None Include="$(TargetDir)$(ProjectName).dll" />
-      <None Include="$(TargetDir)IDisposableAnalyzers.Attributes.dll" />
-      <None Include="$(TargetDir)System.Text.Json.dll" />
-      <None Include="$(TargetDir)Microsoft.Bcl.AsyncInterfaces.dll" />
-      <None Include="$(TargetDir)System.Text.Encodings.Web.dll" />
-  </ItemGroup>
-
-  <ItemGroup Condition="'$(Configuration)'=='Release' And $(DefineConstants.Contains(DEBUG_LOGGING))">
-      <None Include="$(TargetDir)Microsoft.Extensions.Logging.Abstractions.dll" />
-      <None Include="$(TargetDir)Microsoft.Extensions.DependencyInjection.Abstractions.dll" />
-      <None Include="$(TargetDir)System.Threading.Tasks.Extensions.dll" />
-      <None Include="$(TargetDir)System.Runtime.CompilerServices.Unsafe.dll" />
-      <None Include="$(TargetDir)System.Buffers.dll" />
-      <None Include="$(TargetDir)System.Diagnostics.DiagnosticSource.dll" />
-      <None Include="$(TargetDir)System.Memory.dll" />
-      <None Include="$(TargetDir)System.Numerics.Vectors.dll" />
-      <None Include="$(TargetDir)DebugLogging.dll" />
-      <None Include="$(TargetDir)ProcessCommunication.dll" />
-      <None Include="$(TargetDir)Method.Contracts.dll" />
-    </ItemGroup>
-    <Copy SourceFiles="@(None)" DestinationFolder="$(SolutionDir)nuget\analyzers\dotnet\cs\" Condition="'$(Configuration)'=='Release'" />
-    <Copy SourceFiles="README-short.md" DestinationFolder="$(SolutionDir)nuget\" Condition="'$(Configuration)'=='Release'" />
-
+    <Copy SourceFiles="@(DebugPackageFile)" DestinationFolder="$(SolutionDir)nuget-debug\analyzers\dotnet\cs\" />
+    <Copy SourceFiles="README-short.md" DestinationFolder="$(SolutionDir)nuget-debug\" />
   </Target>
 </Project>

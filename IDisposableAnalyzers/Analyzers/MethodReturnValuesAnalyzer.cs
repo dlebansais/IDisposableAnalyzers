@@ -12,11 +12,6 @@ using Microsoft.CodeAnalysis.Diagnostics;
 [DiagnosticAnalyzer(LanguageNames.CSharp)]
 internal class MethodReturnValuesAnalyzer : DiagnosticAnalyzer
 {
-    static MethodReturnValuesAnalyzer()
-    {
-        AssemblyLoading.LoadAssembliesManually();
-    }
-
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics { get; } = ImmutableArray.Create(
         Descriptors.IDISP015DoNotReturnCachedAndCreated);
 

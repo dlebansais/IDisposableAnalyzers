@@ -13,11 +13,6 @@ using Microsoft.CodeAnalysis.Diagnostics;
 [DiagnosticAnalyzer(LanguageNames.CSharp)]
 internal class FieldAndPropertyDeclarationAnalyzer : DiagnosticAnalyzer
 {
-    static FieldAndPropertyDeclarationAnalyzer()
-    {
-        AssemblyLoading.LoadAssembliesManually();
-    }
-
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics { get; } = ImmutableArray.Create(
         Descriptors.IDISP002DisposeMember,
         Descriptors.IDISP006ImplementIDisposable,

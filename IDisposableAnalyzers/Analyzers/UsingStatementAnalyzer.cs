@@ -12,11 +12,6 @@ using Microsoft.CodeAnalysis.Diagnostics;
 [DiagnosticAnalyzer(LanguageNames.CSharp)]
 internal class UsingStatementAnalyzer : DiagnosticAnalyzer
 {
-    static UsingStatementAnalyzer()
-    {
-        AssemblyLoading.LoadAssembliesManually();
-    }
-
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics { get; } = ImmutableArray.Create(
         Descriptors.IDISP007DoNotDisposeInjected);
 
