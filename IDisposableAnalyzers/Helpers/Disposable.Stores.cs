@@ -55,7 +55,7 @@ internal static partial class Disposable
                 return StoresOrAssigns(arrayCreation, out container);
             case { Parent: InitializerExpressionSyntax { Parent: ArrayCreationExpressionSyntax arrayCreation } }:
                 return StoresOrAssigns(arrayCreation, out container);
-            case { Parent: InitializerExpressionSyntax { Parent: ObjectCreationExpressionSyntax objectInitializer } }:
+            case { Parent: InitializerExpressionSyntax { Parent: BaseObjectCreationExpressionSyntax objectInitializer } }:
                 return StoresOrAssigns(objectInitializer, out container);
             case { Parent: AssignmentExpressionSyntax { Right: { } right, Left: ElementAccessExpressionSyntax { Expression: { } element } } }
                 when right.Contains(candidate):
@@ -64,7 +64,7 @@ internal static partial class Disposable
                 when Identity(candidate, recursion) is { } id &&
                      Stores(id, recursion, out container):
                 return true;
-            case { Parent: ArgumentSyntax { Parent: ArgumentListSyntax { Parent: ObjectCreationExpressionSyntax _ } } argument }
+            case { Parent: ArgumentSyntax { Parent: ArgumentListSyntax { Parent: BaseObjectCreationExpressionSyntax _ } } argument }
                 when recursion.Target(argument) is { } target:
                 if (DisposedByReturnValue(target, recursion, out var objectCreation) ||
                     AccessibleInReturnValue(target, recursion, out objectCreation))
@@ -209,7 +209,7 @@ internal static partial class Disposable
 
                 return false;
 
-            case { Symbol.ContainingSymbol: { } constructor, Source.Parent: ArgumentListSyntax { Parent: ObjectCreationExpressionSyntax objectCreation } }:
+            case { Symbol.ContainingSymbol: { } constructor, Source.Parent: ArgumentListSyntax { Parent: BaseObjectCreationExpressionSyntax objectCreation } }:
                 if (constructor.ContainingType.MetadataName.StartsWith("Tuple`", StringComparison.Ordinal))
                 {
                     creation = objectCreation;

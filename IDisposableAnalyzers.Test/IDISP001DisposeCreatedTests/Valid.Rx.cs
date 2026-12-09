@@ -36,6 +36,65 @@ namespace N
     }
 
     [Test]
+    public static void LocalInTargetTypedCompositeDisposableInitializer()
+    {
+        var code = @"
+namespace N
+{
+    using System;
+    using System.IO;
+    using System.Reactive.Disposables;
+
+    public sealed class C : IDisposable
+    {
+        private readonly CompositeDisposable disposable;
+
+        public C()
+        {
+            var stream = File.OpenRead(string.Empty);
+            this.disposable = new() { stream };
+        }
+
+        public void Dispose()
+        {
+            this.disposable.Dispose();
+        }
+    }
+}";
+
+        RoslynAssert.Valid(Analyzer, code);
+    }
+
+    [Test]
+    public static void LocalPassedToTargetTypedNewAssignedToField()
+    {
+        var code = @"
+namespace N
+{
+    using System;
+    using System.IO;
+
+    public sealed class C : IDisposable
+    {
+        private readonly StreamReader reader;
+
+        public C()
+        {
+            var stream = File.OpenRead(string.Empty);
+            this.reader = new(stream);
+        }
+
+        public void Dispose()
+        {
+            this.reader.Dispose();
+        }
+    }
+}";
+
+        RoslynAssert.Valid(Analyzer, code);
+    }
+
+    [Test]
     public static void CompositeDisposableAdd()
     {
         var code = @"

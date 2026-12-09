@@ -34,7 +34,7 @@ internal static partial class Disposable
             case { Parent: ArgumentSyntax argument }
                 when recursion.Target(argument) is { } target:
                 return DisposedByReturnValue(target, recursion, out creation);
-            case { Parent: InitializerExpressionSyntax { Parent: ObjectCreationExpressionSyntax objectCreation } }
+            case { Parent: InitializerExpressionSyntax { Parent: BaseObjectCreationExpressionSyntax objectCreation } }
                 when recursion.SemanticModel.TryGetType(objectCreation, recursion.CancellationToken, out var type) &&
                      type == KnownSymbols.CompositeDisposable:
                 creation = objectCreation;
