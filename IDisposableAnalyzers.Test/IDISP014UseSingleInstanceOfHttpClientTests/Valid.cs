@@ -85,6 +85,40 @@ namespace N
     }
 
     [Test]
+    public static void StaticLazyFieldAssignedInInitializer()
+    {
+        var code = @"
+namespace N
+{
+    using System;
+    using System.Net.Http;
+
+    public class C
+    {
+        private static readonly Lazy<HttpClient> Client = new Lazy<HttpClient>(() => new HttpClient());
+    }
+}";
+        RoslynAssert.Valid(Analyzer, code);
+    }
+
+    [Test]
+    public static void StaticLazyPropertyAssignedInInitializer()
+    {
+        var code = @"
+namespace N
+{
+    using System;
+    using System.Net.Http;
+
+    public class C
+    {
+        public static Lazy<HttpClient> Client { get; } = new(() => new HttpClient());
+    }
+}";
+        RoslynAssert.Valid(Analyzer, code);
+    }
+
+    [Test]
     public static void CustomHttpClient()
     {
         var httpClientCode = @"

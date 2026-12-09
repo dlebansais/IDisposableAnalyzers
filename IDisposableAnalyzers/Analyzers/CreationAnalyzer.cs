@@ -1,6 +1,8 @@
 ﻿namespace IDisposableAnalyzers;
 
 using System.Collections.Immutable;
+using System.Diagnostics.CodeAnalysis;
+using System.Threading;
 
 using Gu.Roslyn.AnalyzerExtensions;
 
@@ -38,8 +40,8 @@ internal class CreationAnalyzer : DiagnosticAnalyzer
             if (context.Node is ObjectCreationExpressionSyntax objectCreation &&
                 context.SemanticModel.TryGetType(objectCreation, context.CancellationToken, out var type) &&
                 type.IsAssignableTo(KnownSymbols.HttpClient, context.Compilation) &&
-                !IsStaticFieldInitializer(objectCreation) &&
-                !IsStaticPropertyInitializer(objectCreation) &&
+                !IsStaticInitializer(objectCreation) &&
+                !(IsLazyFactory(objectCreation, context.SemanticModel, context.CancellationToken, out var lazyCreation) && IsStaticInitializer(lazyCreation)) &&
                 !IsStaticCtor(context.ContainingSymbol))
             {
                 context.ReportDiagnostic(Diagnostic.Create(Descriptors.IDISP014UseSingleInstanceOfHttpClient, objectCreation.GetLocation()));
@@ -71,16 +73,34 @@ internal class CreationAnalyzer : DiagnosticAnalyzer
         };
     }
 
-    private static bool IsStaticFieldInitializer(ObjectCreationExpressionSyntax objectCreation)
+    private static bool IsStaticInitializer(ExpressionSyntax objectCreation) => IsStaticFieldInitializer(objectCreation) || IsStaticPropertyInitializer(objectCreation);
+
+    private static bool IsStaticFieldInitializer(ExpressionSyntax objectCreation)
     {
         return objectCreation.Parent is EqualsValueClauseSyntax { Parent: VariableDeclaratorSyntax { Parent: VariableDeclarationSyntax { Parent: FieldDeclarationSyntax fieldDeclaration } } } &&
                fieldDeclaration.Modifiers.Any(SyntaxKind.StaticKeyword);
     }
 
-    private static bool IsStaticPropertyInitializer(ObjectCreationExpressionSyntax objectCreation)
+    private static bool IsStaticPropertyInitializer(ExpressionSyntax objectCreation)
     {
         return objectCreation.Parent is EqualsValueClauseSyntax { Parent: PropertyDeclarationSyntax propertyDeclaration } &&
                propertyDeclaration.Modifiers.Any(SyntaxKind.StaticKeyword);
+    }
+
+    private static bool IsLazyFactory(ObjectCreationExpressionSyntax objectCreation, SemanticModel semanticModel, CancellationToken cancellationToken, [NotNullWhen(true)] out BaseObjectCreationExpressionSyntax? lazyCreation)
+    {
+        // The factory of a Lazy<T> runs once, so the instance it creates is a single instance when the Lazy<T> is.
+        if (objectCreation.Parent is LambdaExpressionSyntax lambda &&
+            lambda.ExpressionBody == objectCreation &&
+            lambda.Parent is ArgumentSyntax { Parent: ArgumentListSyntax { Parent: BaseObjectCreationExpressionSyntax candidate } } &&
+            semanticModel.GetTypeInfo(candidate, cancellationToken).Type is INamedTypeSymbol { MetadataName: "Lazy`1", ContainingNamespace: { Name: "System", ContainingNamespace.IsGlobalNamespace: true } })
+        {
+            lazyCreation = candidate;
+            return true;
+        }
+
+        lazyCreation = null;
+        return false;
     }
 
     private static bool IsStaticCtor(ISymbol containingSymbol) => containingSymbol is IMethodSymbol { IsStatic: true, MethodKind: MethodKind.SharedConstructor };
