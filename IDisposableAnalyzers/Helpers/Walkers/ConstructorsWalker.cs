@@ -34,7 +34,8 @@ internal sealed class ConstructorsWalker : PooledWalker<ConstructorsWalker>
 
     public override void VisitConstructorDeclaration(ConstructorDeclarationSyntax node)
     {
-        if (ReferenceEquals(this.context, node.Parent))
+        if (this.IsDeclarationOfType(node.Parent) &&
+            !IsDefiningPartialDeclaration(node))
         {
             if (!node.Modifiers.Any(SyntaxKind.PrivateKeyword))
             {
@@ -81,7 +82,7 @@ internal sealed class ConstructorsWalker : PooledWalker<ConstructorsWalker>
 
     public override void VisitConstructorInitializer(ConstructorInitializerSyntax node)
     {
-        if (node.Parent?.Parent == this.context)
+        if (this.IsDeclarationOfType(node.Parent?.Parent))
         {
             this.initializers.Add(node);
         }
@@ -146,5 +147,35 @@ internal sealed class ConstructorsWalker : PooledWalker<ConstructorsWalker>
         this.cancellationToken = CancellationToken.None;
         this.type = null!;
         this.context = null!;
+    }
+
+    private static bool IsDefiningPartialDeclaration(ConstructorDeclarationSyntax node)
+    {
+        return node is { Body: null, ExpressionBody: null } &&
+               node.Modifiers.Any(SyntaxKind.PartialKeyword);
+    }
+
+    private bool IsDeclarationOfType(SyntaxNode? node)
+    {
+        if (ReferenceEquals(this.context, node))
+        {
+            return true;
+        }
+
+        // The constructors of a partial type can be declared in any of its parts.
+        if (node is TypeDeclarationSyntax &&
+            this.context.Modifiers.Any(SyntaxKind.PartialKeyword))
+        {
+            foreach (var reference in this.Type.DeclaringSyntaxReferences)
+            {
+                if (reference.SyntaxTree == node.SyntaxTree &&
+                    reference.Span == node.Span)
+                {
+                    return true;
+                }
+            }
+        }
+
+        return false;
     }
 }

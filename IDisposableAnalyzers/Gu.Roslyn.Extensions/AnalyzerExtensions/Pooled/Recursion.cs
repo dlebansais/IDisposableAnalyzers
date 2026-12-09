@@ -452,6 +452,15 @@ public sealed class Recursion : IDisposable
         if (this.SemanticModel.TryGetSymbol<TSymbol>(node, this.CancellationToken, out var symbol))
         {
             symbol = (TSymbol)symbol.OriginalDefinition;
+
+            // The body and the parameters used in it are those of the implementation of a partial member.
+            symbol = symbol switch
+            {
+                IMethodSymbol { PartialImplementationPart: TSymbol implementation } => implementation,
+                IPropertySymbol { PartialImplementationPart: TSymbol implementation } => implementation,
+                _ => symbol,
+            };
+
             if (IsExplicitBase())
             {
                 return symbol;

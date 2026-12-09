@@ -47,7 +47,7 @@ public static partial class ISymbolExt
             throw new System.ArgumentNullException(nameof(property));
         }
 
-        declaration = property.DeclaringSyntaxReferences.TrySingle(out var reference)
+        declaration = (property.PartialImplementationPart ?? property).DeclaringSyntaxReferences.TrySingle(out var reference)
             ? reference.GetSyntax(cancellationToken) as BasePropertyDeclarationSyntax
             : null;
 
@@ -167,7 +167,7 @@ public static partial class ISymbolExt
             throw new System.ArgumentNullException(nameof(method));
         }
 
-        declaration = method.DeclaringSyntaxReferences.TrySingle(out var reference)
+        declaration = (method.PartialImplementationPart ?? method).DeclaringSyntaxReferences.TrySingle(out var reference)
             ? reference.GetSyntax(cancellationToken) as T
             : null;
 
@@ -234,10 +234,21 @@ public static partial class ISymbolExt
             throw new System.ArgumentNullException(nameof(symbol));
         }
 
-        declaration = symbol.DeclaringSyntaxReferences.TrySingle(out var reference)
+        declaration = ImplementationPart(symbol).DeclaringSyntaxReferences.TrySingle(out var reference)
             ? reference.GetSyntax(cancellationToken).FirstAncestorOrSelf<T>()
             : null;
 
         return declaration is { };
+    }
+
+    // The defining declaration of a partial method, constructor or property has no body, walk the implementation instead.
+    private static ISymbol ImplementationPart(ISymbol symbol)
+    {
+        return symbol switch
+        {
+            IMethodSymbol { PartialImplementationPart: { } implementation } => implementation,
+            IPropertySymbol { PartialImplementationPart: { } implementation } => implementation,
+            _ => symbol,
+        };
     }
 }
