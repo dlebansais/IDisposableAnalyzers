@@ -125,6 +125,7 @@ public readonly struct FieldOrProperty : IEquatable<FieldOrProperty>
             SymbolKind.Property
                 when this.Symbol.TrySingleDeclaration(cancellationToken, out PropertyDeclarationSyntax? propertyDeclaration)
                 => propertyDeclaration.Initializer,
+            SymbolKind.Field or SymbolKind.Property => null,
             _ => throw new InvalidOperationException("Should never get here."),
         };
     }

@@ -229,6 +229,57 @@ namespace N
         }
 
         [Test]
+        public static void AssignedWithFileOpenReadByDeconstructionInCtor()
+        {
+            var before = @"
+namespace N
+{
+    using System;
+    using System.IO;
+
+    public sealed class C : IDisposable
+    {
+        ↓private readonly Stream stream;
+        private readonly int n;
+
+        public C(string fileName)
+        {
+            (this.stream, this.n) = (File.OpenRead(fileName), 1);
+        }
+
+        public void Dispose()
+        {
+        }
+    }
+}";
+
+            var after = @"
+namespace N
+{
+    using System;
+    using System.IO;
+
+    public sealed class C : IDisposable
+    {
+        private readonly Stream stream;
+        private readonly int n;
+
+        public C(string fileName)
+        {
+            (this.stream, this.n) = (File.OpenRead(fileName), 1);
+        }
+
+        public void Dispose()
+        {
+            this.stream?.Dispose();
+        }
+    }
+}";
+            RoslynAssert.CodeFix(Analyzer, Fix, ExpectedDiagnostic, before, after);
+            RoslynAssert.FixAll(Analyzer, Fix, ExpectedDiagnostic, before, after);
+        }
+
+        [Test]
         public static void AssignedWithNewDisposableInCtor()
         {
             var before = @"

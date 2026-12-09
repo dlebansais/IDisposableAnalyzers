@@ -81,7 +81,15 @@ internal sealed class AssignedValueWalker : PooledWalker<AssignedValueWalker>
 
     public override void VisitAssignmentExpression(AssignmentExpressionSyntax node)
     {
-        this.HandleAssignedValue(node.Left, node.Right);
+        if (node is { Left: TupleExpressionSyntax left, Right: TupleExpressionSyntax right })
+        {
+            this.HandleDeconstruction(left, right);
+        }
+        else
+        {
+            this.HandleAssignedValue(node.Left, node.Right);
+        }
+
         base.VisitAssignmentExpression(node);
     }
 
@@ -521,6 +529,27 @@ internal sealed class AssignedValueWalker : PooledWalker<AssignedValueWalker>
 
             return (SyntaxNode?)location.FirstAncestorOrSelf<AnonymousFunctionExpressionSyntax>() ??
                                 location.FirstAncestorOrSelf<MemberDeclarationSyntax>();
+        }
+    }
+
+    private void HandleDeconstruction(TupleExpressionSyntax left, TupleExpressionSyntax right)
+    {
+        if (left.Arguments.Count != right.Arguments.Count)
+        {
+            return;
+        }
+
+        for (var i = 0; i < left.Arguments.Count; i++)
+        {
+            if (left.Arguments[i].Expression is TupleExpressionSyntax nestedLeft &&
+                right.Arguments[i].Expression is TupleExpressionSyntax nestedRight)
+            {
+                this.HandleDeconstruction(nestedLeft, nestedRight);
+            }
+            else
+            {
+                this.HandleAssignedValue(left.Arguments[i].Expression, right.Arguments[i].Expression);
+            }
         }
     }
 
