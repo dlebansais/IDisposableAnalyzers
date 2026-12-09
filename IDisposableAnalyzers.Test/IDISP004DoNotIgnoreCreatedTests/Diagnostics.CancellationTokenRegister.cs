@@ -12,6 +12,7 @@ internal static partial class Diagnostics
 
         [TestCase("_ = ↓token.Register(() => { });")]
         [TestCase("↓token.Register(() => { });")]
+        [TestCase("_ = ↓token.UnsafeRegister(_ => { }, null);")]
         public static void RegistrationOnParameter(string statement)
         {
             var code = """
@@ -173,6 +174,50 @@ internal static partial class Diagnostics
                         this.last = cts;
                         _ = ↓cts.Token.Register(() => { });
                         cts.Dispose();
+                    }
+                }
+                """;
+
+            RoslynAssert.Diagnostics(Analyzer, ExpectedDiagnostic, code);
+        }
+
+        [Test]
+        public static void RegistrationOnLocalCopyOfParameter()
+        {
+            var code = """
+                namespace N;
+
+                using System.Threading;
+
+                public static class C
+                {
+                    public static void M(CancellationToken parameter)
+                    {
+                        var token = parameter;
+                        _ = ↓token.Register(() => { });
+                    }
+                }
+                """;
+
+            RoslynAssert.Diagnostics(Analyzer, ExpectedDiagnostic, code);
+        }
+
+        [Test]
+        public static void RegistrationOnReassignedLocalCopy()
+        {
+            var code = """
+                namespace N;
+
+                using System.Threading;
+
+                public static class C
+                {
+                    public static void M(CancellationToken parameter)
+                    {
+                        using var cts = new CancellationTokenSource();
+                        var token = cts.Token;
+                        token = parameter;
+                        _ = ↓token.Register(() => { });
                     }
                 }
                 """;

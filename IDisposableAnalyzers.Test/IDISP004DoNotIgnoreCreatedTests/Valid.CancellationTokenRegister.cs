@@ -8,6 +8,8 @@ internal static partial class Valid
     [TestCase("_ = cts.Token.Register(() => { });")]
     [TestCase("cts.Token.Register(() => { });")]
     [TestCase("_ = cts.Token.Register(() => { }, useSynchronizationContext: false);")]
+    [TestCase("_ = cts.Token.UnsafeRegister(_ => { }, null);")]
+    [TestCase("cts.Token.UnsafeRegister(_ => { }, null);")]
     public static void RegistrationOnLocalSourceDisposedByUsingDeclaration(string statement)
     {
         var code = """
@@ -92,6 +94,32 @@ internal static partial class Valid
                 }
             }
             """.AssertReplace("CancellationToken.None", token);
+
+        RoslynAssert.Valid(Analyzer, code);
+    }
+
+    [TestCase("var token = cts.Token;", "_ = token.Register(() => { });")]
+    [TestCase("var token = cts.Token;", "_ = token.UnsafeRegister(_ => { }, null);")]
+    [TestCase("CancellationToken token = cts.Token;", "token.Register(() => { });")]
+    [TestCase("var token = CancellationToken.None;", "_ = token.Register(() => { });")]
+    public static void RegistrationOnTokenCopiedToLocal(string declaration, string statement)
+    {
+        var code = """
+            namespace N;
+
+            using System.Threading;
+
+            public static class C
+            {
+                public static void M()
+                {
+                    using var cts = new CancellationTokenSource();
+                    var token = cts.Token;
+                    _ = token.Register(() => { });
+                }
+            }
+            """.AssertReplace("var token = cts.Token;", declaration)
+               .AssertReplace("_ = token.Register(() => { });", statement);
 
         RoslynAssert.Valid(Analyzer, code);
     }

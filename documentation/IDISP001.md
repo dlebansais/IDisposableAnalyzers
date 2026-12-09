@@ -46,8 +46,8 @@ await connection.SendAsync(message);
 
 ## CancellationToken.Register
 
-The `CancellationTokenRegistration` returned by `CancellationToken.Register` keeps the callback alive as long as the token, so it is a created value that must be disposed.
-It is not reported when the token never cancels (`CancellationToken.None`, `default(CancellationToken)`) or is the `Token` of a local `CancellationTokenSource` that the method disposes and does not return or store: the registration is released with the source.
+The `CancellationTokenRegistration` returned by `CancellationToken.Register` or `CancellationToken.UnsafeRegister` keeps the callback alive as long as the token, so it is a created value that must be disposed.
+It is not reported when the token never cancels (`CancellationToken.None`, `default(CancellationToken)`) or is the `Token` of a local `CancellationTokenSource` that the method disposes and does not return or store, directly or through a local copy of the token that is not assigned again: the registration is released with the source.
 
 ```c#
 using var cts = new CancellationTokenSource();

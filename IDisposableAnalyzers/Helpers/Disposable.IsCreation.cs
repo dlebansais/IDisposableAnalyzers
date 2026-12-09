@@ -208,31 +208,73 @@ internal static partial class Disposable
     // is released with the source, so it does not have to be disposed.
     private static bool IsRegistrationOnScopedToken(ExpressionSyntax candidate, SemanticModel semanticModel, CancellationToken cancellationToken)
     {
-        if (candidate is not InvocationExpressionSyntax { Expression: MemberAccessExpressionSyntax { Expression: { } receiver } })
+        return candidate is InvocationExpressionSyntax { Expression: MemberAccessExpressionSyntax { Expression: { } receiver } } &&
+               IsScopedToken(receiver);
+
+        bool IsScopedToken(ExpressionSyntax token)
         {
+            if (token is DefaultExpressionSyntax)
+            {
+                return true;
+            }
+
+            if (!semanticModel.TryGetSymbol(token, cancellationToken, out var tokenSymbol))
+            {
+                return false;
+            }
+
+            return tokenSymbol switch
+            {
+                IPropertySymbol { IsStatic: true, MetadataName: "None", ContainingType.MetadataName: "CancellationToken" } => true,
+                IPropertySymbol { MetadataName: "Token", ContainingType.MetadataName: "CancellationTokenSource" }
+                    => token is MemberAccessExpressionSyntax { Expression: { } source } &&
+                       semanticModel.TryGetSymbol(source, cancellationToken, out var sourceSymbol) &&
+                       sourceSymbol is ILocalSymbol local &&
+                       IsDisposedLocalThatDoesNotEscape(local),
+                ILocalSymbol copy
+                    => TryGetUnchangedInitializer(copy, out var value) &&
+                       IsScopedToken(value),
+                _ => false,
+            };
+        }
+
+        // A local copy of a token, such as `var token = cts.Token;`, is followed to its initializer when nothing assigns it again.
+        bool TryGetUnchangedInitializer(ILocalSymbol local, [NotNullWhen(true)] out ExpressionSyntax? value)
+        {
+            if (local.TrySingleDeclaration(cancellationToken, out var declaration) &&
+                declaration is VariableDeclaratorSyntax { Initializer.Value: { } initializer } &&
+                declaration.FirstAncestor<BlockSyntax>() is { } scope &&
+                !IsAssignedAgain(local, scope))
+            {
+                value = initializer;
+                return true;
+            }
+
+            value = null;
             return false;
         }
 
-        if (receiver is DefaultExpressionSyntax)
+        bool IsAssignedAgain(ILocalSymbol local, BlockSyntax scope)
         {
-            return true;
-        }
+            foreach (var node in scope.DescendantNodes())
+            {
+                var target = node switch
+                {
+                    AssignmentExpressionSyntax assignment => assignment.Left,
+                    ArgumentSyntax { RefKindKeyword.ValueText: "ref" or "out" } argument => argument.Expression,
+                    _ => null,
+                };
 
-        if (!semanticModel.TryGetSymbol(receiver, cancellationToken, out var receiverSymbol))
-        {
+                if (target is IdentifierNameSyntax { Identifier.ValueText: var name } &&
+                    name == local.Name &&
+                    SymbolEqualityComparer.Default.Equals(semanticModel.GetSymbolSafe(target, cancellationToken), local))
+                {
+                    return true;
+                }
+            }
+
             return false;
         }
-
-        return receiverSymbol switch
-        {
-            IPropertySymbol { IsStatic: true, MetadataName: "None", ContainingType.MetadataName: "CancellationToken" } => true,
-            IPropertySymbol { MetadataName: "Token", ContainingType.MetadataName: "CancellationTokenSource" }
-                => receiver is MemberAccessExpressionSyntax { Expression: { } source } &&
-                   semanticModel.TryGetSymbol(source, cancellationToken, out var sourceSymbol) &&
-                   sourceSymbol is ILocalSymbol local &&
-                   IsDisposedLocalThatDoesNotEscape(local),
-            _ => false,
-        };
 
         bool IsDisposedLocalThatDoesNotEscape(ILocalSymbol local)
         {
@@ -298,7 +340,7 @@ internal static partial class Disposable
                 IMethodSymbol { ContainingType.MetadataName: "Process", MetadataName: "Start" } => true,
                 IMethodSymbol { MetadataName: "GetService" } => false,
                 IMethodSymbol { MetadataName: "GetRequiredService" } => false,
-                IMethodSymbol { ContainingType.MetadataName: "CancellationToken", MetadataName: "Register" } => !IsRegistrationOnScopedToken(candidate, semanticModel, cancellationToken),
+                IMethodSymbol { ContainingType.MetadataName: "CancellationToken", MetadataName: "Register" or "UnsafeRegister" } => !IsRegistrationOnScopedToken(candidate, semanticModel, cancellationToken),
                 IMethodSymbol { ContainingType.MetadataName: "ConstructorInfo", MetadataName: "Invoke" } => InferFromUse(),
                 IMethodSymbol { ContainingType.MetadataName: "Enumerable" } => false,
                 IMethodSymbol { ContainingType.MetadataName: "HttpResponseMessage", MetadataName: "EnsureSuccessStatusCode" } => false,

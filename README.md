@@ -35,7 +35,7 @@ Work done so far:
   * **Ref structs.** A type parameter that `allows ref struct` is disposable when one of its constraints is. The pattern `Dispose` of a ref struct, such as the `Lock.Scope` returned by `Lock.EnterScope()`, is a dispose call for IDISP001, IDISP016 and IDISP017. A `lock` statement on a `Lock` stays silent.
 * **Design changes.**
   * A type that implements only `IAsyncDisposable` is now disposable in every rule, disposed by `await using` or `DisposeAsync`. The using code fix writes `await using` in an async function and is not offered elsewhere. IDISP006 asks to implement `IAsyncDisposable` for such a member, and in a type that implements both interfaces, the member only needs to be disposed in `DisposeAsync`.
-  * The `CancellationTokenRegistration` returned by `CancellationToken.Register` is now a created value (IDISP001, IDISP002, IDISP004, IDISP006), except on `CancellationToken.None`, on `default`, or on the `Token` of a local `CancellationTokenSource` disposed in the same method, the common idiom that stays silent.
+  * The `CancellationTokenRegistration` returned by `CancellationToken.Register` or `UnsafeRegister` is now a created value (IDISP001, IDISP002, IDISP004, IDISP006), except on `CancellationToken.None`, on `default`, or on the `Token` of a local `CancellationTokenSource` disposed in the same method, directly or through a local copy of the token, the common idiom that stays silent.
 * **More bug fixes.** Testing the new features revealed older gaps, now fixed:
   * IDISP004 checks the arguments passed to a base constructor, through `base(...)`, `this(...)` or the base type of a primary constructor.
   * IDISP012 reports an expression-bodied indexer that returns a created value.
