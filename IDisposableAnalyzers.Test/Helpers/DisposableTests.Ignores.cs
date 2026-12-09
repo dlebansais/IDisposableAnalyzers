@@ -1158,6 +1158,40 @@ internal static partial class DisposableTests
             Assert.That(Disposable.Ignores(value, semanticModel, CancellationToken.None), Is.False);
         }
 
+        [TestCase("observable.Subscribe(x => Console.WriteLine(x))")]
+        [TestCase("observable.Subscribe(x => Console.WriteLine(x)).DisposeWith(this.disposable)")]
+        public static void DisposeWithFluent(string expressionText)
+        {
+            var syntaxTree = CSharpSyntaxTree.ParseText("""
+
+                namespace N
+                {
+                    using System;
+                    using System.Reactive.Disposables.Fluent;
+
+                    public sealed class C : IDisposable
+                    {
+                        private readonly System.Reactive.Disposables.CompositeDisposable disposable = new();
+
+                        public C(IObservable<object> observable)
+                        {
+                            observable.Subscribe(x => Console.WriteLine(x)).DisposeWith(this.disposable);
+                        }
+
+                        public void Dispose()
+                        {
+                            this.disposable.Dispose();
+                        }
+                    }
+                }
+                """);
+
+            var compilation = CSharpCompilation.Create("test", new[] { syntaxTree }, Settings.Default.MetadataReferences);
+            var semanticModel = compilation.GetSemanticModel(syntaxTree);
+            var value = syntaxTree.FindExpression(expressionText);
+            Assert.That(Disposable.Ignores(value, semanticModel, CancellationToken.None), Is.False);
+        }
+
         [TestCase(".Append(1)")]
         [TestCase(".Append(true)")]
         [TestCase(".Append((string?)null)")]

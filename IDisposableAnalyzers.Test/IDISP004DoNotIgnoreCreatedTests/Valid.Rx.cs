@@ -501,25 +501,8 @@ namespace N
     [Test]
     public static void DisposeWithFluentExtensions()
     {
-        // System.Reactive 6.1+ moved DisposeWith out of DisposableMixins into
-        // System.Reactive.Disposables.Fluent.DisposableExtensions. The analyzer recognises DisposeWith by method
-        // name, so the new namespace is handled like the old one. The inline extension deliberately does not store
-        // the item, proving recognition does not rely on tracing into the body (as for a referenced assembly).
-        var disposableExtensions = @"
-namespace System.Reactive.Disposables.Fluent
-{
-    using System;
-    using System.Reactive.Disposables;
-
-    public static class DisposableExtensions
-    {
-        public static T DisposeWith<T>(this T item, CompositeDisposable compositeDisposable)
-            where T : IDisposable
-        {
-            return item;
-        }
-    }
-}";
+        // System.Reactive 6.1 added its own DisposeWith in System.Reactive.Disposables.Fluent.DisposableExtensions.
+        // The sample does not import System.Reactive.Disposables, where ReactiveUI declares the older DisposeWith.
         var code = @"
 namespace N
 {
@@ -543,6 +526,6 @@ namespace N
     }
 }";
 
-        RoslynAssert.Valid(Analyzer, new[] { disposableExtensions, code }, settings: LibrarySettings.Reactive);
+        RoslynAssert.Valid(Analyzer, code, settings: LibrarySettings.Reactive);
     }
 }

@@ -978,5 +978,42 @@ namespace N
             Assert.That(LocalOrParameter.TryCreate(symbol, out var localOrParameter), Is.True);
             Assert.That(Disposable.Stores(localOrParameter, semanticModel, CancellationToken.None, out _), Is.True);
         }
+
+        [Test]
+        public static void DisposableExtensionsDisposeWith()
+        {
+            var code = @"
+namespace N
+{
+    using System;
+    using System.IO;
+    using System.Reactive.Disposables.Fluent;
+
+    sealed class C : IDisposable
+    {
+        private readonly System.Reactive.Disposables.CompositeDisposable compositeDisposable = new System.Reactive.Disposables.CompositeDisposable();
+        private readonly IDisposable disposable;
+
+        public C(Stream stream)
+        {
+            this.disposable = stream.DisposeWith(this.compositeDisposable);
+        }
+
+        public void Dispose()
+        {
+            this.compositeDisposable.Dispose();
+        }
+    }
+}";
+            var syntaxTree = CSharpSyntaxTree.ParseText(code);
+            var compilation = CSharpCompilation.Create("test", new[] { syntaxTree }, Settings.Default.MetadataReferences);
+            var semanticModel = compilation.GetSemanticModel(syntaxTree);
+            var value = syntaxTree.FindParameter("Stream stream");
+            using var scope = Assert.EnterMultipleScope();
+            Assert.That(semanticModel.TryGetSymbol(value, CancellationToken.None, out var symbol), Is.True);
+            Assert.That(LocalOrParameter.TryCreate(symbol, out var localOrParameter), Is.True);
+            Assert.That(Disposable.Stores(localOrParameter, semanticModel, CancellationToken.None, out var container), Is.True);
+            Assert.That(container?.Name, Is.EqualTo("compositeDisposable"));
+        }
     }
 }
