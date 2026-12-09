@@ -45,7 +45,10 @@ internal class DisposeCallAnalyzer : DiagnosticAnalyzer
                 context.ReportDiagnostic(Diagnostic.Create(Descriptors.IDISP007DoNotDisposeInjected, invocation.FirstAncestorOrSelf<StatementSyntax>()?.GetLocation() ?? invocation.GetLocation()));
             }
 
-            if (invocation.Expression is MemberAccessExpressionSyntax { Expression: IdentifierNameSyntax _ } &&
+            var isLocalMemberAccess = invocation.Expression is MemberAccessExpressionSyntax { Expression: IdentifierNameSyntax _ };
+            var isLocalConditionalAccess = invocation.Expression is MemberBindingExpressionSyntax &&
+                                           invocation.Parent is ConditionalAccessExpressionSyntax { Expression: IdentifierNameSyntax _ };
+            if ((isLocalMemberAccess || isLocalConditionalAccess) &&
                 context.SemanticModel.TryGetSymbol(disposed, context.CancellationToken, out ILocalSymbol? local))
             {
                 if (IsUsedAfter(local, invocation, context, out var locations))
@@ -53,7 +56,9 @@ internal class DisposeCallAnalyzer : DiagnosticAnalyzer
                     context.ReportDiagnostic(Diagnostic.Create(Descriptors.IDISP016DoNotUseDisposedInstance, invocation.FirstAncestorOrSelf<StatementSyntax>()?.GetLocation() ?? invocation.GetLocation(), additionalLocations: locations));
                 }
 
-                if (IsPreferUsing(local, invocation, context))
+                // local?.Dispose() is kept for a local that may be null, a using is not suggested for it.
+                if (isLocalMemberAccess &&
+                    IsPreferUsing(local, invocation, context))
                 {
                     context.ReportDiagnostic(Diagnostic.Create(Descriptors.IDISP017PreferUsing, invocation.GetLocation()));
                 }

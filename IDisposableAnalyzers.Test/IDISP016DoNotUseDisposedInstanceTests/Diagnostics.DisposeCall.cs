@@ -1,4 +1,4 @@
-namespace IDisposableAnalyzers.Test.IDISP016DoNotUseDisposedInstanceTests;
+﻿namespace IDisposableAnalyzers.Test.IDISP016DoNotUseDisposedInstanceTests;
 
 using Gu.Roslyn.Asserts;
 using NUnit.Framework;
@@ -236,6 +236,29 @@ namespace N
             }
 
             return Close();
+        }
+    }
+}";
+            RoslynAssert.Diagnostics(Analyzer, ExpectedDiagnostic, code);
+        }
+
+        [Test]
+        public static void CreateConditionalAccessDisposeTouch()
+        {
+            var code = @"
+namespace N
+{
+    using System.IO;
+
+    public static class C
+    {
+        public static int M(string fileName)
+        {
+            var stream = File.OpenRead(fileName);
+            ↓stream?.Dispose();
+#nullable disable
+            return stream.ReadByte();
+#nullable restore
         }
     }
 }";
