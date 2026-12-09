@@ -113,7 +113,7 @@ internal static class Program
         string FindCsFile()
         {
             return Directory.EnumerateFiles(
-                                AppDomain.CurrentDomain.BaseDirectory.Split(new[] { "\\bin\\" }, StringSplitOptions.RemoveEmptyEntries).First(),
+                                AppDomain.CurrentDomain.BaseDirectory.Split("\\bin\\", StringSplitOptions.RemoveEmptyEntries).First(),
                                 $"{name}.cs",
                                 SearchOption.AllDirectories)
                             .Single();

@@ -86,7 +86,7 @@ internal static class DocumentationTests
         var expected = descriptorInfo.Descriptor
                                      .Description
                                      .ToString(CultureInfo.InvariantCulture)
-                                     .Split(new[] { "\r\n" }, StringSplitOptions.RemoveEmptyEntries)
+                                     .Split("\r\n", StringSplitOptions.RemoveEmptyEntries)
                                      .First();
         var actual = descriptorInfo.DocumentationFile.AllLines
                                    .SkipWhile(l => !l.StartsWith("## Description", StringComparison.OrdinalIgnoreCase))
