@@ -171,7 +171,8 @@ internal class ReturnValueAnalyzer : DiagnosticAnalyzer
                         => switchExpression.Arms.Any(x => ShouldAwait(context, x.Expression)),
                     DefaultExpressionSyntax => false,
                     LiteralExpressionSyntax => false,
-                    BaseObjectCreationExpressionSyntax => false,
+                    BaseObjectCreationExpressionSyntax objectCreation
+                        => objectCreation.ArgumentList?.Arguments.Any(x => ShouldAwait(context, x.Expression)) == true,
                     _ => true,
                 };
             }

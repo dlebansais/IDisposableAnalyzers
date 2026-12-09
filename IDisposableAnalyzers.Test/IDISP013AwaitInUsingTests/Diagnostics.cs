@@ -273,4 +273,27 @@ public static class Diagnostics
             """;
         RoslynAssert.Diagnostics(Analyzer, ExpectedDiagnostic, code);
     }
+
+    [TestCase("new ValueTask<int>(stream.ReadAsync(new byte[1], 0, 1))")]
+    [TestCase("new(stream.ReadAsync(new byte[1], 0, 1))")]
+    public static void NewValueTaskWrappingPendingTask(string expression)
+    {
+        var code = """
+            namespace N
+            {
+                using System.IO;
+                using System.Threading.Tasks;
+
+                public class C
+                {
+                    public ValueTask<int> M()
+                    {
+                        using var stream = File.OpenRead(string.Empty);
+                        return ↓new ValueTask<int>(stream.ReadAsync(new byte[1], 0, 1));
+                    }
+                }
+            }
+            """.AssertReplace("new ValueTask<int>(stream.ReadAsync(new byte[1], 0, 1))", expression);
+        RoslynAssert.Diagnostics(Analyzer, ExpectedDiagnostic, code);
+    }
 }
