@@ -6,6 +6,7 @@ using System.Threading;
 using Gu.Roslyn.AnalyzerExtensions;
 
 using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 
 internal static partial class Disposable
@@ -39,6 +40,11 @@ internal static partial class Disposable
                 {
                     if (statement.Contains(usage))
                     {
+                        if (IsNotNullCheck(ifStatement.Condition, localOrParameter.Name))
+                        {
+                            return false;
+                        }
+
                         // check that other branch is handled.
                         foreach (var other in walker.Usages)
                         {
@@ -84,6 +90,22 @@ internal static partial class Disposable
                 ILocalSymbol { DeclaringSyntaxReferences: { Length: 1 } references }
                     => references[0].GetSyntax(cancellationToken).FirstAncestor<BlockSyntax>(),
                 _ => throw new InvalidOperationException("Should never get here."),
+            };
+        }
+
+        static bool IsNotNullCheck(ExpressionSyntax condition, string name)
+        {
+            return condition switch
+            {
+                BinaryExpressionSyntax { RawKind: (int)SyntaxKind.NotEqualsExpression, Left: IdentifierNameSyntax left, Right: LiteralExpressionSyntax { RawKind: (int)SyntaxKind.NullLiteralExpression } }
+                    => left.Identifier.ValueText == name,
+                BinaryExpressionSyntax { RawKind: (int)SyntaxKind.NotEqualsExpression, Left: LiteralExpressionSyntax { RawKind: (int)SyntaxKind.NullLiteralExpression }, Right: IdentifierNameSyntax right }
+                    => right.Identifier.ValueText == name,
+                IsPatternExpressionSyntax { Expression: IdentifierNameSyntax identifier, Pattern: UnaryPatternSyntax { Pattern: ConstantPatternSyntax { Expression: LiteralExpressionSyntax { RawKind: (int)SyntaxKind.NullLiteralExpression } } } }
+                    => identifier.Identifier.ValueText == name,
+                IsPatternExpressionSyntax { Expression: IdentifierNameSyntax identifier, Pattern: RecursivePatternSyntax { Designation: null, PositionalPatternClause: null, PropertyPatternClause.Subpatterns.Count: 0, Type: null } }
+                    => identifier.Identifier.ValueText == name,
+                _ => false,
             };
         }
 

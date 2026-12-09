@@ -31,6 +31,40 @@ namespace N
         RoslynAssert.Valid(Analyzer, Descriptor, code);
     }
 
+    [TestCase("stream != null")]
+    [TestCase("null != stream")]
+    [TestCase("stream is not null")]
+    [TestCase("stream is { }")]
+    public static void DisposedLocalInFinallyAfterNullCheck(string condition)
+    {
+        var code = @"
+namespace N
+{
+    using System.IO;
+
+    public class C
+    {
+        public int M()
+        {
+            var stream = File.OpenRead(string.Empty);
+            try
+            {
+                return stream.ReadByte();
+            }
+            finally
+            {
+                if (stream != null)
+                {
+                    stream.Dispose();
+                }
+            }
+        }
+    }
+}".AssertReplace("stream != null", condition);
+
+        RoslynAssert.Valid(Analyzer, Descriptor, code);
+    }
+
     [TestCase("using (var stream = File.OpenRead(string.Empty))")]
     [TestCase("using (File.OpenRead(string.Empty))")]
     public static void UsedLocal(string expression)
