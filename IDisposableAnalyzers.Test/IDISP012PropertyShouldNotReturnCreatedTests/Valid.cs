@@ -240,4 +240,50 @@ namespace N
 
         RoslynAssert.Valid(Analyzer, DisposableCode, code);
     }
+
+    [Test]
+    public static void IndexerReturningBackingFieldExpressionBody()
+    {
+        var code = """
+            namespace N
+            {
+                using System;
+
+                public sealed class C : IDisposable
+                {
+                    private readonly Disposable[] disposables = [new Disposable()];
+
+                    public IDisposable this[int index] => this.disposables[index];
+
+                    public void Dispose()
+                    {
+                        foreach (var disposable in this.disposables)
+                        {
+                            disposable.Dispose();
+                        }
+                    }
+                }
+            }
+            """;
+
+        RoslynAssert.Valid(Analyzer, DisposableCode, code);
+    }
+
+    [Test]
+    public static void IndexerReturningFactoryLambdaExpressionBody()
+    {
+        var code = """
+            namespace N
+            {
+                using System;
+
+                public sealed class C
+                {
+                    public Func<IDisposable> this[int index] => () => new Disposable();
+                }
+            }
+            """;
+
+        RoslynAssert.Valid(Analyzer, DisposableCode, code);
+    }
 }

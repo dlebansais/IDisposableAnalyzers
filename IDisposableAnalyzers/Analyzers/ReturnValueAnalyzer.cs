@@ -84,7 +84,7 @@ internal class ReturnValueAnalyzer : DiagnosticAnalyzer
                     return false;
                 case AccessorDeclarationSyntax accessor:
                     return accessor.IsKind(SyntaxKind.GetAccessorDeclaration);
-                case ArrowExpressionClauseSyntax { Parent: PropertyDeclarationSyntax _ }:
+                case ArrowExpressionClauseSyntax { Parent: BasePropertyDeclarationSyntax _ }:
                     return true;
             }
         }
