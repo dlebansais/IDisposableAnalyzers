@@ -116,7 +116,7 @@ internal class DisposeCallAnalyzer : DiagnosticAnalyzer
                     context.SemanticModel.TryGetSymbol(identifierName, context.CancellationToken, out ILocalSymbol? candidate) &&
                     LocalSymbolComparer.Equal(local, candidate) &&
                     !IsAssigned(identifierName) &&
-                    !IsReassigned(identifierName))
+                    !IsReassigned(identifierName, block))
                 {
                     temp ??= new List<Location>();
                     temp.Add(identifierName.GetLocation());
@@ -146,6 +146,11 @@ internal class DisposeCallAnalyzer : DiagnosticAnalyzer
 
         static bool IsAssigned(IdentifierNameSyntax identifier)
         {
+            if (DeconstructionAssignment(identifier) is not null)
+            {
+                return true;
+            }
+
             return identifier.Parent switch
             {
                 AssignmentExpressionSyntax { Left: { } left } => left == identifier,
@@ -154,20 +159,56 @@ internal class DisposeCallAnalyzer : DiagnosticAnalyzer
             };
         }
 
-        bool IsReassigned(ExpressionSyntax location)
+        // Returns the assignment when identifier is a target of a deconstruction like (x, y) = ...
+        static AssignmentExpressionSyntax? DeconstructionAssignment(IdentifierNameSyntax identifier)
+        {
+            ExpressionSyntax node = identifier;
+            while (node.Parent is ArgumentSyntax { RefOrOutKeyword.RawKind: 0, Parent: TupleExpressionSyntax tuple })
+            {
+                if (tuple.Parent is AssignmentExpressionSyntax assignment &&
+                    assignment.Left == tuple)
+                {
+                    return assignment;
+                }
+
+                node = tuple;
+            }
+
+            return null;
+        }
+
+        bool IsReassigned(ExpressionSyntax location, SyntaxNode scope)
         {
             using var walker = MutationWalker.For(local, context.SemanticModel, context.CancellationToken);
             foreach (var mutation in walker.All())
             {
                 if (mutation.TryFirstAncestorOrSelf(out ExpressionSyntax? expression) &&
-                    invocation.IsExecutedBefore(expression) != ExecutedBefore.No &&
-                    expression.IsExecutedBefore(location) != ExecutedBefore.No)
+                    IsBetween(expression))
+                {
+                    return true;
+                }
+            }
+
+            // MutationWalker only sees the assignment, not the local, when the local is a target of a deconstruction.
+            foreach (var identifierName in scope.DescendantNodes().OfType<IdentifierNameSyntax>())
+            {
+                if (identifierName.Identifier.ValueText == local.Name &&
+                    DeconstructionAssignment(identifierName) is { } assignment &&
+                    context.SemanticModel.TryGetSymbol(identifierName, context.CancellationToken, out ILocalSymbol? candidate) &&
+                    LocalSymbolComparer.Equal(local, candidate) &&
+                    IsBetween(assignment))
                 {
                     return true;
                 }
             }
 
             return false;
+
+            bool IsBetween(ExpressionSyntax expression)
+            {
+                return invocation.IsExecutedBefore(expression) != ExecutedBefore.No &&
+                       expression.IsExecutedBefore(location) != ExecutedBefore.No;
+            }
         }
     }
 

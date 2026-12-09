@@ -394,5 +394,56 @@ namespace N
 }";
             RoslynAssert.Valid(Analyzer, Descriptor, code);
         }
+
+        [Test]
+        public static void ReassignedByDeconstructionAfterDispose()
+        {
+            var code = @"
+namespace N
+{
+    using System.IO;
+
+    public static class C
+    {
+        public static int M(string fileName)
+        {
+            var stream = File.OpenRead(fileName);
+            stream.Dispose();
+            int n;
+            (stream, n) = (File.OpenRead(fileName), 1);
+            var b = stream.ReadByte();
+            stream.Dispose();
+            return b + n;
+        }
+    }
+}";
+            RoslynAssert.Valid(Analyzer, Descriptor, code);
+        }
+
+        [Test]
+        public static void ReassignedByNestedDeconstructionAfterDispose()
+        {
+            var code = @"
+namespace N
+{
+    using System.IO;
+
+    public static class C
+    {
+        public static int M(string fileName)
+        {
+            var stream = File.OpenRead(fileName);
+            stream.Dispose();
+            int n;
+            int m;
+            ((n, stream), m) = ((1, File.OpenRead(fileName)), 2);
+            var b = stream.ReadByte();
+            stream.Dispose();
+            return b + n + m;
+        }
+    }
+}";
+            RoslynAssert.Valid(Analyzer, Descriptor, code);
+        }
     }
 }
