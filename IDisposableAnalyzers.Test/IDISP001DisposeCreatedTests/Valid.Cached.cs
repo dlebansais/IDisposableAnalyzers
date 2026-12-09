@@ -10,7 +10,7 @@ public static partial class Valid<T>
     [TestCase("out var stream")]
     [TestCase("out var _")]
     [TestCase("out FileStream? stream")]
-    [TestCase("out FileStream _")]
+    [TestCase("out FileStream? _")]
     public static void DictionaryTryGetValue(string expression)
     {
         var code = @"
@@ -33,7 +33,7 @@ namespace N
     [TestCase("out var temp")]
     [TestCase("out var _")]
     [TestCase("out FileStream? temp")]
-    [TestCase("out FileStream _")]
+    [TestCase("out FileStream? _")]
     public static void DiscardCachedOutParameter(string expression)
     {
         var code = @"

@@ -21,5 +21,8 @@ internal static class ModuleInitializer
                 typeof(Gu.Inject.RebindExtensions),
                 typeof(Moq.Mock<>),
                 typeof(Ninject.StandardKernel)));
+
+        // Like the .NET SDK, ignore the version mismatch of framework assemblies referenced by libraries built for older frameworks.
+        Settings.Default = Settings.Default.WithCompilationOptions(x => x.WithSuppressedDiagnostics("CS1701", "CS1702"));
     }
 }

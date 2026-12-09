@@ -80,7 +80,7 @@ namespace N
         [TestCase("out var temp")]
         [TestCase("out var _")]
         [TestCase("out FileStream? temp")]
-        [TestCase("out FileStream _")]
+        [TestCase("out FileStream? _")]
         public static void DiscardedFileOpenReadStatementBody(string expression)
         {
             var code = @"
@@ -117,7 +117,7 @@ namespace N
         [TestCase("out var temp")]
         [TestCase("out var _")]
         [TestCase("out FileStream? temp")]
-        [TestCase("out FileStream _")]
+        [TestCase("out FileStream? _")]
         public static void DiscardedFileOpenReadExpressionBody(string expression)
         {
             var code = @"
@@ -151,7 +151,7 @@ namespace N
         [TestCase("out var temp")]
         [TestCase("out var _")]
         [TestCase("out FileStream temp")]
-        [TestCase("out FileStream _")]
+        [TestCase("out FileStream? _")]
         public static void DiscardedOutAssignedWithArgumentStatementBody(string expression)
         {
             var code = @"
@@ -181,7 +181,7 @@ namespace N
         [TestCase("out var temp")]
         [TestCase("out var _")]
         [TestCase("out FileStream temp")]
-        [TestCase("out FileStream _")]
+        [TestCase("out FileStream? _")]
         public static void DiscardedOutAssignedWithArgumentExpressionBody(string expression)
         {
             var code = @"
