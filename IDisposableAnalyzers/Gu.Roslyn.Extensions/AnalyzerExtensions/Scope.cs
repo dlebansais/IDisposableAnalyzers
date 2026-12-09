@@ -3,6 +3,7 @@
 namespace Gu.Roslyn.AnalyzerExtensions;
 
 using System;
+using System.Linq;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
@@ -268,6 +269,15 @@ public static class Scope
             if (statement.Parent is BlockSyntax { Statements: { } statements } &&
                 (statements.TryFirstOfType<StatementSyntax, ReturnStatementSyntax>(out _) ||
                  statements.TryFirstOfType<StatementSyntax, ThrowStatementSyntax>(out _)))
+            {
+                return ExecutedBefore.No;
+            }
+
+            // A continue skips the rest of the loop body, so other is not reached when it is in the same loop.
+            if (statement.Parent is BlockSyntax { Statements: { } blockStatements } &&
+                blockStatements.TryFirstOfType<StatementSyntax, ContinueStatementSyntax>(out _) &&
+                statement.Ancestors().FirstOrDefault(x => x is DoStatementSyntax or ForStatementSyntax or CommonForEachStatementSyntax or WhileStatementSyntax) is { } loop &&
+                loop.Contains(other))
             {
                 return ExecutedBefore.No;
             }

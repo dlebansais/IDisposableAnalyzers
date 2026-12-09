@@ -1264,4 +1264,35 @@ namespace N
 }";
         RoslynAssert.Valid(Analyzer, code);
     }
+
+    [Test]
+    public static void DisposedThenContinueInLoopBeforeReturn()
+    {
+        var code = @"
+namespace N
+{
+    using System.IO;
+
+    public class C
+    {
+        public Stream? M(string[] fileNames)
+        {
+            foreach (var fileName in fileNames)
+            {
+                var stream = File.OpenRead(fileName);
+                if (stream.Length == 0)
+                {
+                    stream.Dispose();
+                    continue;
+                }
+
+                return stream;
+            }
+
+            return null;
+        }
+    }
+}";
+        RoslynAssert.Valid(Analyzer, code);
+    }
 }
