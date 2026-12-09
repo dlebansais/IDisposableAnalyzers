@@ -209,6 +209,12 @@ internal sealed class RecursiveValues : IEnumerator<ExpressionSyntax>
                 case IPropertySymbol { DeclaringSyntaxReferences.Length: 0 }:
                     this.values.Add(assignedValue);
                     return true;
+                case IMethodSymbol _
+                    when assignedValue is InvocationExpressionSyntax { Expression: MemberAccessExpressionSyntax { Expression: { } receiver } } invocation &&
+                         !receiver.IsKind(SyntaxKind.IdentifierName) &&
+                         !receiver.IsKind(SyntaxKind.SimpleMemberAccessExpression) &&
+                         Disposable.ReturnsReceiver(invocation, this.semanticModel, this.cancellationToken):
+                    return this.AddRecursiveValues(receiver);
                 case IPropertySymbol _:
                 case IMethodSymbol _:
                     using (var walker = ReturnValueWalker.Borrow(assignedValue, ReturnValueSearch.RecursiveInside, this.semanticModel, this.cancellationToken))

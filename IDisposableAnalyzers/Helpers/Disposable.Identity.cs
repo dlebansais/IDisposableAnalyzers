@@ -1,5 +1,7 @@
 ﻿namespace IDisposableAnalyzers;
 
+using System.Threading;
+
 using Gu.Roslyn.AnalyzerExtensions;
 
 using Microsoft.CodeAnalysis;
@@ -25,6 +27,21 @@ internal static partial class Disposable
                    TypeSymbolComparer.Equal(method.ReturnType, method.ContainingType),
             _ => false,
         };
+    }
+
+    // A method declared in source that returns its receiver, such as a fluent extension method.
+    internal static bool ReturnsReceiver(InvocationExpressionSyntax invocation, SemanticModel semanticModel, CancellationToken cancellationToken)
+    {
+        if (Recursion.Borrow(invocation, semanticModel, cancellationToken) is { } recursion)
+        {
+            using (recursion)
+            {
+                return recursion.Method(invocation) is { Declaration: { } } target &&
+                       IsIdentity(target, recursion);
+            }
+        }
+
+        return false;
     }
 
     private static ExpressionSyntax? Identity(ExpressionSyntax candidate, Recursion recursion)

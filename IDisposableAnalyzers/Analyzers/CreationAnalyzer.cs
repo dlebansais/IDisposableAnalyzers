@@ -33,6 +33,7 @@ internal class CreationAnalyzer : DiagnosticAnalyzer
             ShouldCheck(context) is { } expression)
         {
             if (Disposable.IsCreation(expression, context.SemanticModel, context.CancellationToken) &&
+                !ReturnsReceiver(expression, context.SemanticModel, context.CancellationToken) &&
                 Disposable.Ignores(expression, context.SemanticModel, context.CancellationToken))
             {
                 context.ReportDiagnostic(Diagnostic.Create(Descriptors.IDISP004DoNotIgnoreCreated, context.Node.GetLocation()));
@@ -72,6 +73,13 @@ internal class CreationAnalyzer : DiagnosticAnalyzer
                 => expression,
             _ => null,
         };
+    }
+
+    // A method that returns its receiver passes on the created receiver, which is checked itself.
+    private static bool ReturnsReceiver(ExpressionSyntax expression, SemanticModel semanticModel, CancellationToken cancellationToken)
+    {
+        return expression is InvocationExpressionSyntax { Expression: MemberAccessExpressionSyntax _ } invocation &&
+               Disposable.ReturnsReceiver(invocation, semanticModel, cancellationToken);
     }
 
     private static bool IsStaticInitializer(ExpressionSyntax objectCreation) => IsStaticFieldInitializer(objectCreation) || IsStaticPropertyInitializer(objectCreation);
