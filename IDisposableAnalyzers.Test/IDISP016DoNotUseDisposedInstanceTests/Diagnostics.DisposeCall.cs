@@ -264,5 +264,29 @@ namespace N
 }";
             RoslynAssert.Diagnostics(Analyzer, ExpectedDiagnostic, code);
         }
+
+        [Test]
+        public static void LockScopeDisposingTwice()
+        {
+            var code = """
+                namespace N;
+
+                using System.Threading;
+
+                public sealed class C
+                {
+                    private readonly Lock gate = new();
+
+                    public void M()
+                    {
+                        var scope = this.gate.EnterScope();
+                        ↓scope.Dispose();
+                        scope.Dispose();
+                    }
+                }
+                """;
+
+            RoslynAssert.Diagnostics(Analyzer, ExpectedDiagnostic, code);
+        }
     }
 }

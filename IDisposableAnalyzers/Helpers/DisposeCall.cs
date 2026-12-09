@@ -25,7 +25,8 @@ internal readonly struct DisposeCall
     internal static DisposeCall? MatchDispose(InvocationExpressionSyntax candidate, SemanticModel semanticModel, CancellationToken cancellationToken)
     {
         return candidate.ArgumentList is { Arguments.Count: 0 } &&
-               candidate.IsSymbol(KnownSymbols.IDisposable.Dispose, semanticModel, cancellationToken)
+               (candidate.IsSymbol(KnownSymbols.IDisposable.Dispose, semanticModel, cancellationToken) ||
+                IsRefStructPatternDispose(candidate, semanticModel, cancellationToken))
                    ? new DisposeCall(candidate)
                    : (DisposeCall?)null;
     }
@@ -145,5 +146,14 @@ internal readonly struct DisposeCall
         }
 
         return false;
+    }
+
+    private static bool IsRefStructPatternDispose(InvocationExpressionSyntax candidate, SemanticModel semanticModel, CancellationToken cancellationToken)
+    {
+        // A ref struct with an instance Dispose method can be used in a using statement without implementing IDisposable, for example System.Threading.Lock.Scope.
+        return candidate.TryGetMethodName(out var name) &&
+               name == "Dispose" &&
+               semanticModel.TryGetSymbol(candidate, cancellationToken, out var method) &&
+               method is { IsStatic: false, IsExtensionMethod: false, ReturnsVoid: true, Parameters.Length: 0, ContainingType.IsRefLikeType: true };
     }
 }

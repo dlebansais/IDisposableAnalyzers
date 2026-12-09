@@ -3,7 +3,7 @@
 using Gu.Roslyn.Asserts;
 using NUnit.Framework;
 
-internal static class Valid
+internal static partial class Valid
 {
     private static readonly DisposeCallAnalyzer Analyzer = new();
 
