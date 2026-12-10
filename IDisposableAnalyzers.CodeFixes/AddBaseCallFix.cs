@@ -26,7 +26,7 @@ internal class AddBaseCallFix : DocumentEditorCodeFixProvider
         foreach (var diagnostic in context.Diagnostics)
         {
             if (syntaxRoot?.FindNode(diagnostic.Location.SourceSpan) is MethodDeclarationSyntax disposeMethod &&
-                disposeMethod is { Body: { } } or { ExpressionBody: { } })
+                disposeMethod is { Body: { } } or { ExpressionBody.Expression: not ThrowExpressionSyntax })
             {
                 if (disposeMethod is { ParameterList.Parameters: { Count: 1 } parameters } &&
                     parameters.TrySingle(out var parameter))
