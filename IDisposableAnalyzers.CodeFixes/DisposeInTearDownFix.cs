@@ -47,6 +47,12 @@ internal class DisposeInTearDownFix : DocumentEditorCodeFixProvider
                 var isAsyncOnly = Disposable.IsAsyncOnly(fieldOrProperty, semanticModel, context.CancellationToken);
                 if (InitializeAndCleanup.FindCleanup(initialize, semanticModel, context.CancellationToken) is { } cleanup)
                 {
+                    // A cleanup in another part of a partial type can be in another document, which this fix does not edit.
+                    if (cleanup.SyntaxTree != member.SyntaxTree)
+                    {
+                        continue;
+                    }
+
                     if (isAsyncOnly)
                     {
                         if (await AsyncCleanup.CanAwaitInAsync(cleanup, context.Document, semanticModel, context.CancellationToken).ConfigureAwait(false))

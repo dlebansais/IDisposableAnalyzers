@@ -156,6 +156,43 @@ namespace N
     }
 
     [Test]
+    public static void IHostedServiceWhenStopAsyncIsInOtherPart()
+    {
+        var part1 = @"
+namespace N
+{
+    using System.Threading;
+
+    public partial class C
+    {
+        private readonly SemaphoreSlim semaphore = new SemaphoreSlim(1);
+    }
+}";
+        var part2 = @"
+namespace N
+{
+    using System.Threading;
+    using System.Threading.Tasks;
+    using Microsoft.Extensions.Hosting;
+
+    public partial class C : IHostedService
+    {
+        public Task StartAsync(CancellationToken cancellationToken)
+        {
+            return Task.CompletedTask;
+        }
+
+        public Task StopAsync(CancellationToken cancellationToken)
+        {
+            this.semaphore.Dispose();
+            return Task.CompletedTask;
+        }
+    }
+}";
+        RoslynAssert.Valid(Analyzer, part1, part2);
+    }
+
+    [Test]
     public static void WhenImplementingIAsyncDisposable()
     {
         var code = @"

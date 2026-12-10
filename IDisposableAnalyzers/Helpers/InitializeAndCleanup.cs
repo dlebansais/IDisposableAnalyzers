@@ -1,5 +1,6 @@
 ﻿namespace IDisposableAnalyzers;
 
+using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
 using System.Linq;
 using System.Threading;
@@ -53,8 +54,24 @@ internal static class InitializeAndCleanup
     {
         assignment = null;
         initialize = null;
-        return fieldOrProperty.Declaration.Parent is { } &&
-               IsAssignedInInitialize(fieldOrProperty.FieldOrProperty, (TypeDeclarationSyntax)fieldOrProperty.Declaration.Parent, semanticModel, cancellationToken, out assignment, out initialize);
+        TypeDeclarationSyntax? scope = null;
+
+        // The parts of a partial type are searched, the member must be assigned in only one of them.
+        foreach (var typeDeclaration in TypeDeclarations(fieldOrProperty.FieldOrProperty.ContainingType, cancellationToken))
+        {
+            if (AssignmentExecutionWalker.FirstFor(fieldOrProperty.FieldOrProperty.Symbol, typeDeclaration, SearchScope.Member, semanticModel, cancellationToken, out _))
+            {
+                if (scope is { })
+                {
+                    return false;
+                }
+
+                scope = typeDeclaration;
+            }
+        }
+
+        return scope is { } &&
+               IsAssignedInInitialize(fieldOrProperty.FieldOrProperty, scope, semanticModel, cancellationToken, out assignment, out initialize);
     }
 
     internal static bool IsAssignedInInitialize(FieldOrProperty fieldOrProperty, TypeDeclarationSyntax scope, SemanticModel semanticModel, CancellationToken cancellationToken, [NotNullWhen(true)] out AssignmentExpressionSyntax? assignment, [NotNullWhen(true)] out MethodDeclarationSyntax? initialize)
@@ -84,7 +101,8 @@ internal static class InitializeAndCleanup
 
     internal static MethodDeclarationSyntax? FindCleanup(MethodDeclarationSyntax initialize, SemanticModel semanticModel, CancellationToken cancellationToken)
     {
-        if (initialize.FirstAncestor<TypeDeclarationSyntax>() is { } typeDeclarationSyntax)
+        if (initialize.FirstAncestor<TypeDeclarationSyntax>() is { } typeDeclarationSyntax &&
+            semanticModel.GetDeclaredSymbolSafe(typeDeclarationSyntax, cancellationToken) is INamedTypeSymbol type)
         {
             foreach (var attributeList in initialize.AttributeLists)
             {
@@ -92,14 +110,11 @@ internal static class InitializeAndCleanup
                 {
                     if (TearDownAttribute(semanticModel.GetTypeInfoSafe(attribute, cancellationToken).Type) is { } tearDownAttributeType)
                     {
-                        foreach (var member in typeDeclarationSyntax.Members)
+                        foreach (var methodDeclaration in MethodDeclarations(type, cancellationToken))
                         {
-                            if (member is MethodDeclarationSyntax methodDeclaration)
+                            if (Attribute.TryFind(methodDeclaration, tearDownAttributeType, semanticModel, cancellationToken, out _))
                             {
-                                if (Attribute.TryFind(methodDeclaration, tearDownAttributeType, semanticModel, cancellationToken, out _))
-                                {
-                                    return methodDeclaration;
-                                }
+                                return methodDeclaration;
                             }
                         }
                     }
@@ -108,14 +123,7 @@ internal static class InitializeAndCleanup
 
             if (IsStartAsync(initialize, semanticModel, cancellationToken))
             {
-                foreach (var member in typeDeclarationSyntax.Members)
-                {
-                    if (member is MethodDeclarationSyntax methodDeclaration &&
-                        IsStopAsync(methodDeclaration, semanticModel, cancellationToken))
-                    {
-                        return methodDeclaration;
-                    }
-                }
+                return FindStopAsync(type, semanticModel, cancellationToken);
             }
         }
 
@@ -152,12 +160,51 @@ internal static class InitializeAndCleanup
         }
     }
 
+    internal static MethodDeclarationSyntax? FindStopAsync(INamedTypeSymbol type, SemanticModel semanticModel, CancellationToken cancellationToken)
+    {
+        foreach (var methodDeclaration in MethodDeclarations(type, cancellationToken))
+        {
+            if (IsStopAsync(methodDeclaration, semanticModel, cancellationToken))
+            {
+                return methodDeclaration;
+            }
+        }
+
+        return null;
+    }
+
     internal static bool IsStopAsync(MethodDeclarationSyntax methodDeclaration, SemanticModel semanticModel, CancellationToken cancellationToken)
     {
         return methodDeclaration is { Identifier.ValueText: "StopAsync", ParameterList.Parameters: { Count: 1 } parameters } &&
                parameters[0].Type == KnownSymbols.CancellationToken &&
                semanticModel.TryGetSymbol(methodDeclaration, cancellationToken, out var method) &&
                method == KnownSymbols.IHostedService.StopAsync;
+    }
+
+    private static IEnumerable<TypeDeclarationSyntax> TypeDeclarations(INamedTypeSymbol type, CancellationToken cancellationToken)
+    {
+        foreach (var reference in type.DeclaringSyntaxReferences)
+        {
+            if (reference.GetSyntax(cancellationToken) is TypeDeclarationSyntax typeDeclaration)
+            {
+                yield return typeDeclaration;
+            }
+        }
+    }
+
+    // The methods of all the parts of a partial type.
+    private static IEnumerable<MethodDeclarationSyntax> MethodDeclarations(INamedTypeSymbol type, CancellationToken cancellationToken)
+    {
+        foreach (var typeDeclaration in TypeDeclarations(type, cancellationToken))
+        {
+            foreach (var member in typeDeclaration.Members)
+            {
+                if (member is MethodDeclarationSyntax methodDeclaration)
+                {
+                    yield return methodDeclaration;
+                }
+            }
+        }
     }
 
     private static bool IsStartAsync(MethodDeclarationSyntax methodDeclaration, SemanticModel semanticModel, CancellationToken cancellationToken)

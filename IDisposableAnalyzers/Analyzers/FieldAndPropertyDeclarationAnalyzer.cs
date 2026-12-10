@@ -137,11 +137,8 @@ internal class FieldAndPropertyDeclarationAnalyzer : DiagnosticAnalyzer
 
                 bool IsDisposedInCleanup()
                 {
-                    return member.Declaration.Parent is TypeDeclarationSyntax containingType &&
-                           containingType.TryFindMethod("StopAsync", x => IsStopAsync(x), out var stopAsync) &&
+                    return InitializeAndCleanup.FindStopAsync(member.FieldOrProperty.ContainingType, context.SemanticModel, context.CancellationToken) is { } stopAsync &&
                            DisposableMember.IsDisposed(member.FieldOrProperty, stopAsync, context.SemanticModel, context.CancellationToken);
-
-                    bool IsStopAsync(MethodDeclarationSyntax candidate) => InitializeAndCleanup.IsStopAsync(candidate, context.SemanticModel, context.CancellationToken);
                 }
             }
         }
