@@ -84,6 +84,7 @@ internal class AddUsingFix : DocumentEditorCodeFixProvider
                 }
                 else if (syntaxRoot is { } &&
                          syntaxRoot.TryFindNodeOrAncestor(diagnostic, out StatementSyntax? statement) &&
+                         !DeclaresTuple(statement, semanticModel, context.CancellationToken) &&
                          TryGetAwaitKeyword(statement, DisposedExpression(statement), semanticModel, context.CancellationToken, out var awaitKeyword))
                 {
                     switch (statement)
@@ -195,6 +196,16 @@ internal class AddUsingFix : DocumentEditorCodeFixProvider
             ExpressionStatementSyntax { Expression: { } expression } => expression,
             _ => null,
         };
+    }
+
+    // A tuple is not disposable: the diagnostic is about its created elements, and using on the tuple does not compile.
+    private static bool DeclaresTuple(StatementSyntax statement, SemanticModel? semanticModel, CancellationToken cancellationToken)
+    {
+        return statement is LocalDeclarationStatementSyntax { Declaration.Type: { } type } &&
+               semanticModel?.GetTypeInfo(type, cancellationToken).Type is INamedTypeSymbol namedType &&
+               (namedType.IsTupleType ||
+                (namedType.ContainingNamespace is { MetadataName: "System", ContainingNamespace.IsGlobalNamespace: true } &&
+                 namedType.MetadataName.StartsWith("Tuple`", StringComparison.Ordinal)));
     }
 
     // A value of a type that implements only IAsyncDisposable needs await using, which is only possible in an async function.

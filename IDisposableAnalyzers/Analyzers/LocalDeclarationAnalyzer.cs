@@ -39,6 +39,10 @@ internal class LocalDeclarationAnalyzer : DiagnosticAnalyzer
                     {
                         context.ReportDiagnostic(Diagnostic.Create(Descriptors.IDISP001DisposeCreated, localDeclaration.GetLocation()));
                     }
+                    else if (Disposable.ShouldDisposeTupleElements(declarator, context.SemanticModel, context.CancellationToken))
+                    {
+                        context.ReportDiagnostic(Diagnostic.Create(Descriptors.IDISP001DisposeCreated, localDeclaration.GetLocation()));
+                    }
                 }
             }
             else

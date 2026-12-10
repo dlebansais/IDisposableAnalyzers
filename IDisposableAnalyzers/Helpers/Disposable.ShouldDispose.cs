@@ -1,6 +1,7 @@
 ﻿namespace IDisposableAnalyzers;
 
 using System;
+using System.Collections.Generic;
 using System.Threading;
 
 using Gu.Roslyn.AnalyzerExtensions;
@@ -30,11 +31,29 @@ internal static partial class Disposable
 
         using var recursion = Recursion.Borrow(localOrParameter.Symbol.ContainingType, semanticModel, cancellationToken);
         using var walker = UsagesWalker.Borrow(localOrParameter, semanticModel, cancellationToken);
-        foreach (var usage in walker.Usages)
+        return ShouldDispose(walker.Usages, Scope, localOrParameter.Name, ShouldNotDispose, recursion);
+
+        SyntaxNode? Scope()
         {
-            if (ShouldNotDispose(usage, recursion))
+            return localOrParameter.Symbol switch
             {
-                if (Scope() is { } scope &&
+                IParameterSymbol { ContainingSymbol.DeclaringSyntaxReferences: { Length: 1 } references }
+                    => references[0].GetSyntax(cancellationToken),
+                ILocalSymbol { DeclaringSyntaxReferences: { Length: 1 } references }
+                    => LocalScope(references[0].GetSyntax(cancellationToken)),
+                _ => throw new InvalidOperationException("Should never get here."),
+            };
+        }
+    }
+
+    // True when no usage disposes or hands off the instance. A usage in one branch of an if statement only counts when the other branch handles the instance too.
+    private static bool ShouldDispose(IReadOnlyList<ExpressionSyntax> usages, Func<SyntaxNode?> scopeOf, string name, Func<ExpressionSyntax, Recursion, bool> shouldNotDispose, Recursion recursion)
+    {
+        foreach (var usage in usages)
+        {
+            if (shouldNotDispose(usage, recursion))
+            {
+                if (scopeOf() is { } scope &&
                     usage.FirstAncestor<IfStatementSyntax>() is { Statement: { } statement } ifStatement &&
                     scope.Contains(ifStatement))
                 {
@@ -46,17 +65,17 @@ internal static partial class Disposable
 
                     if (statement.Contains(usage))
                     {
-                        if (IsNotNullCheck(ifStatement.Condition, localOrParameter.Name))
+                        if (IsNotNullCheck(ifStatement.Condition, name))
                         {
                             return false;
                         }
 
                         // check that other branch is handled.
-                        foreach (var other in walker.Usages)
+                        foreach (var other in usages)
                         {
                             if (scope.Contains(other) &&
                                 other.SpanStart > statement.Span.End &&
-                                ShouldNotDispose(other, recursion))
+                                shouldNotDispose(other, recursion))
                             {
                                 return false;
                             }
@@ -68,10 +87,10 @@ internal static partial class Disposable
                     if (!statement.Contains(usage))
                     {
                         // check that other branch is handled.
-                        foreach (var other in walker.Usages)
+                        foreach (var other in usages)
                         {
                             if (statement.Contains(other) &&
-                                ShouldNotDispose(other, recursion))
+                                shouldNotDispose(other, recursion))
                             {
                                 return false;
                             }
@@ -86,19 +105,6 @@ internal static partial class Disposable
         }
 
         return true;
-
-        SyntaxNode? Scope()
-        {
-            return localOrParameter.Symbol switch
-            {
-                IParameterSymbol { ContainingSymbol.DeclaringSyntaxReferences: { Length: 1 } references }
-                    => references[0].GetSyntax(cancellationToken),
-                ILocalSymbol { DeclaringSyntaxReferences: { Length: 1 } references }
-                    => (SyntaxNode?)references[0].GetSyntax(cancellationToken).FirstAncestor<BlockSyntax>() ??
-                       references[0].GetSyntax(cancellationToken).FirstAncestor<CompilationUnitSyntax>(),
-                _ => throw new InvalidOperationException("Should never get here."),
-            };
-        }
 
         static bool IsNotNullCheck(ExpressionSyntax condition, string name)
         {
@@ -115,41 +121,48 @@ internal static partial class Disposable
                 _ => false,
             };
         }
+    }
 
-        static bool ShouldNotDispose(IdentifierNameSyntax usage, Recursion recursion)
+    // The scope where a local declared by this syntax is visible: its block, or the compilation unit for top-level statements.
+    private static SyntaxNode? LocalScope(SyntaxNode declaration)
+    {
+        return (SyntaxNode?)declaration.FirstAncestor<BlockSyntax>() ??
+               declaration.FirstAncestor<CompilationUnitSyntax>();
+    }
+
+    private static bool ShouldNotDispose(ExpressionSyntax usage, Recursion recursion)
+    {
+        if (Returns(usage, Restart(recursion)))
         {
-            if (Returns(usage, Restart(recursion)))
-            {
-                return true;
-            }
-
-            if (Assigns(usage, Restart(recursion), out _))
-            {
-                return true;
-            }
-
-            if (AssignsOutOrRefParameter(usage, Restart(recursion)))
-            {
-                return true;
-            }
-
-            if (Stores(usage, Restart(recursion), out _))
-            {
-                return true;
-            }
-
-            if (Disposes(usage, Restart(recursion)))
-            {
-                return true;
-            }
-
-            if (DisposedByReturnValue(usage, Restart(recursion), out _))
-            {
-                return true;
-            }
-
-            return false;
+            return true;
         }
+
+        if (Assigns(usage, Restart(recursion), out _))
+        {
+            return true;
+        }
+
+        if (AssignsOutOrRefParameter(usage, Restart(recursion)))
+        {
+            return true;
+        }
+
+        if (Stores(usage, Restart(recursion), out _))
+        {
+            return true;
+        }
+
+        if (Disposes(usage, Restart(recursion)))
+        {
+            return true;
+        }
+
+        if (DisposedByReturnValue(usage, Restart(recursion), out _))
+        {
+            return true;
+        }
+
+        return false;
 
         // Assigning to an out or ref parameter hands the instance to the caller, like returning it.
         static bool AssignsOutOrRefParameter(ExpressionSyntax candidate, Recursion recursion)
