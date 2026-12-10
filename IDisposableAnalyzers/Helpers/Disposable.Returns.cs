@@ -51,7 +51,7 @@ internal static partial class Disposable
         {
             { Parent: ArgumentSyntax { Parent: TupleExpressionSyntax parent } }
                 => Returns(parent, recursion),
-            { Parent: CollectionElementSyntax { Parent: CollectionExpressionSyntax collectionExpression } }
+            { Parent: ExpressionElementSyntax { Parent: CollectionExpressionSyntax collectionExpression } }
                 => Returns(collectionExpression, recursion),
             { Parent: InitializerExpressionSyntax { Parent: ImplicitArrayCreationExpressionSyntax arrayCreation } }
                 => Returns(arrayCreation, recursion),

@@ -62,14 +62,14 @@ internal static partial class Disposable
                      type == KnownSymbols.CompositeDisposable:
                 creation = objectCreation;
                 return true;
-            case { Parent: CollectionElementSyntax { Parent: CollectionExpressionSyntax collectionExpression } }
+            case { Parent: ExpressionElementSyntax { Parent: CollectionExpressionSyntax collectionExpression } }
                 when recursion.SemanticModel.GetTypeInfoSafe(collectionExpression, recursion.CancellationToken).ConvertedType == KnownSymbols.CompositeDisposable:
                 creation = collectionExpression;
                 return true;
             case { Parent: InitializerExpressionSyntax { Parent: ExpressionSyntax arrayCreation and (ArrayCreationExpressionSyntax or ImplicitArrayCreationExpressionSyntax) } }
                 when DisposedByReturnValue(arrayCreation, recursion, out creation):
                 return true;
-            case { Parent: CollectionElementSyntax { Parent: CollectionExpressionSyntax collectionExpression } }
+            case { Parent: ExpressionElementSyntax { Parent: CollectionExpressionSyntax collectionExpression } }
                 when DisposedByReturnValue(collectionExpression, recursion, out creation):
                 return true;
             case { Parent: ConditionalAccessExpressionSyntax conditional }

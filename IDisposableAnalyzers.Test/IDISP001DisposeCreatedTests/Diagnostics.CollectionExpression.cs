@@ -151,5 +151,30 @@ internal static partial class Diagnostics
 
             RoslynAssert.Diagnostics(Analyzer, ExpectedDiagnostic, Disposable, code);
         }
+
+        [TestCase("return [.. queue];")]
+        [TestCase("List<int> xs = [.. queue]; return xs;")]
+        public static void SpreadOfDisposableCollectionIsNotReturningIt(string statement)
+        {
+            var code = """
+                namespace N
+                {
+                    using System.Collections.Concurrent;
+                    using System.Collections.Generic;
+
+                    public static class C
+                    {
+                        public static List<int> M()
+                        {
+                            ↓var queue = new BlockingCollection<int>();
+                            queue.Add(1);
+                            return [.. queue];
+                        }
+                    }
+                }
+                """.AssertReplace("return [.. queue];", statement);
+
+            RoslynAssert.Diagnostics(Analyzer, ExpectedDiagnostic, code);
+        }
     }
 }

@@ -57,7 +57,7 @@ internal static partial class Disposable
                 return StoresOrAssigns(arrayCreation, out container);
             case { Parent: InitializerExpressionSyntax { Parent: BaseObjectCreationExpressionSyntax objectInitializer } }:
                 return StoresOrAssigns(objectInitializer, out container);
-            case { Parent: CollectionElementSyntax { Parent: CollectionExpressionSyntax collectionExpression } }:
+            case { Parent: ExpressionElementSyntax { Parent: CollectionExpressionSyntax collectionExpression } }:
                 return StoresOrAssigns(collectionExpression, out container);
             case { Parent: AssignmentExpressionSyntax { Right: { } right, Left: ElementAccessExpressionSyntax { Expression: { } element } } }
                 when right.Contains(candidate):
