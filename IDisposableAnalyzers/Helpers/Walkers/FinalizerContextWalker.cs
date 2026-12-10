@@ -171,6 +171,7 @@ internal sealed class FinalizerContextWalker : RecursiveWalker<FinalizerContextW
         public override void VisitIdentifierName(IdentifierNameSyntax node)
         {
             if (!IsAssignedNull(node) &&
+                this.SemanticModel.GetSymbolSafe(node, this.CancellationToken) is not ITypeSymbol &&
                 this.SemanticModel.TryGetType(node, this.CancellationToken, out var type) &&
                 type.IsReferenceType &&
                 type.TypeKind != TypeKind.Error)
