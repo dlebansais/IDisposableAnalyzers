@@ -77,7 +77,8 @@ internal sealed class FinalizerContextWalker : RecursiveWalker<FinalizerContextW
 
         static bool IsDisposeBool(InvocationExpressionSyntax candidate)
         {
-            return candidate.TryGetMethodName(out var name) &&
+            return candidate.Expression is IdentifierNameSyntax or MemberAccessExpressionSyntax { Expression: ThisExpressionSyntax or BaseExpressionSyntax } &&
+                    candidate.TryGetMethodName(out var name) &&
                     name == "Dispose" &&
                     candidate.ArgumentList is { } argumentList &&
                     argumentList.Arguments.TrySingle(out _);
