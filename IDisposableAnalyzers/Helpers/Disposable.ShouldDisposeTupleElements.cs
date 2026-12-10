@@ -119,9 +119,16 @@ internal static partial class Disposable
         return positions;
     }
 
-    // The element read by pair.ItemN or by a named element such as pair.Reader, and its position.
+    // The element read by pair.ItemN or by a named element such as pair.Reader, and its position. A nullable tuple is read through pair.Value.ItemN.
     internal static bool TryGetElement(ExpressionSyntax usage, SemanticModel semanticModel, CancellationToken cancellationToken, [NotNullWhen(true)] out MemberAccessExpressionSyntax? element, out int position)
     {
+        if (usage.Parent is MemberAccessExpressionSyntax { RawKind: (int)SyntaxKind.SimpleMemberAccessExpression, Name.Identifier.ValueText: "Value" } valueAccess &&
+            valueAccess.Expression == usage &&
+            semanticModel.GetSymbolSafe(valueAccess.Name, cancellationToken) is IPropertySymbol { ContainingType.OriginalDefinition.SpecialType: SpecialType.System_Nullable_T })
+        {
+            usage = valueAccess;
+        }
+
         if (usage.Parent is MemberAccessExpressionSyntax { RawKind: (int)SyntaxKind.SimpleMemberAccessExpression } memberAccess &&
             memberAccess.Expression == usage &&
             semanticModel.GetSymbolSafe(memberAccess.Name, cancellationToken) is { } member)
