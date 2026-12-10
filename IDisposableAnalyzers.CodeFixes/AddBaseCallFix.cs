@@ -25,7 +25,8 @@ internal class AddBaseCallFix : DocumentEditorCodeFixProvider
 
         foreach (var diagnostic in context.Diagnostics)
         {
-            if (syntaxRoot?.FindNode(diagnostic.Location.SourceSpan) is MethodDeclarationSyntax { Body: { } body } disposeMethod)
+            if (syntaxRoot?.FindNode(diagnostic.Location.SourceSpan) is MethodDeclarationSyntax disposeMethod &&
+                disposeMethod is { Body: { } } or { ExpressionBody: { } })
             {
                 if (disposeMethod is { ParameterList.Parameters: { Count: 1 } parameters } &&
                     parameters.TrySingle(out var parameter))
@@ -33,8 +34,9 @@ internal class AddBaseCallFix : DocumentEditorCodeFixProvider
                     context.RegisterCodeFix(
                         $"base.Dispose({parameter.Identifier.ValueText})",
                         (e, _) => e.ReplaceNode(
-                            body,
-                            x => x.AddStatements(
+                            disposeMethod,
+                            x => WithStatement(
+                                x,
                                 SyntaxFactory.ExpressionStatement(
                                     SyntaxFactory.InvocationExpression(
                                         SyntaxFactory.MemberAccessExpression(
@@ -52,8 +54,9 @@ internal class AddBaseCallFix : DocumentEditorCodeFixProvider
                     context.RegisterCodeFix(
                         "base.Dispose()",
                         (e, _) => e.ReplaceNode(
-                            body,
-                            x => x.AddStatements(
+                            disposeMethod,
+                            x => WithStatement(
+                                x,
                                 SyntaxFactory.ExpressionStatement(
                                     SyntaxFactory.InvocationExpression(
                                         SyntaxFactory.MemberAccessExpression(
@@ -65,5 +68,15 @@ internal class AddBaseCallFix : DocumentEditorCodeFixProvider
                 }
             }
         }
+    }
+
+    private static MethodDeclarationSyntax WithStatement(MethodDeclarationSyntax method, StatementSyntax statement)
+    {
+        return method switch
+        {
+            { Body: { } body } => method.WithBody(body.AddStatements(statement)),
+            { ExpressionBody.Expression: { } expression } => method.AsBlockBody(SyntaxFactory.ExpressionStatement(expression), statement),
+            _ => method,
+        };
     }
 }

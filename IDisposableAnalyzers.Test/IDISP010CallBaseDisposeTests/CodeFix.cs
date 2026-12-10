@@ -3,7 +3,7 @@
 using Gu.Roslyn.Asserts;
 using NUnit.Framework;
 
-internal static class CodeFix
+internal static partial class CodeFix
 {
     private static readonly DisposeMethodAnalyzer Analyzer = new();
     private static readonly AddBaseCallFix Fix = new();
