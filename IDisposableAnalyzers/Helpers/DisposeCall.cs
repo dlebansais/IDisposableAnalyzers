@@ -160,9 +160,35 @@ internal readonly struct DisposeCall
                        semanticModel.TryGetSymbol(expression, cancellationToken, out ISymbol? nested) &&
                        SymbolComparer.Equal(nested, symbol);
             }
+
+            if (PatternMatched(disposedSymbol, cancellationToken) is { } matched &&
+                semanticModel.TryGetSymbol(matched, cancellationToken, out var matchedSymbol) &&
+                BackingField.MemberOf(matchedSymbol).IsEquivalentTo(BackingField.MemberOf(symbol)))
+            {
+                return true;
+            }
         }
 
         return false;
+    }
+
+    // The expression matched by `expression is { } local` or `expression is T local`, of which the local is an alias.
+    private static ExpressionSyntax? PatternMatched(ISymbol symbol, CancellationToken cancellationToken)
+    {
+        if (symbol is not ILocalSymbol { DeclaringSyntaxReferences.Length: 1 } local ||
+            local.DeclaringSyntaxReferences[0].GetSyntax(cancellationToken) is not SingleVariableDesignationSyntax { Parent: PatternSyntax pattern })
+        {
+            return null;
+        }
+
+        while (pattern.Parent is PatternSyntax parent and (ParenthesizedPatternSyntax or BinaryPatternSyntax { OperatorToken.ValueText: "and" }))
+        {
+            pattern = parent;
+        }
+
+        return pattern.Parent is IsPatternExpressionSyntax { Expression: { } expression }
+            ? expression
+            : null;
     }
 
     private static bool IsRefStructPatternDispose(InvocationExpressionSyntax candidate, SemanticModel semanticModel, CancellationToken cancellationToken)
