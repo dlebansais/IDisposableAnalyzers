@@ -201,6 +201,12 @@ internal class AddUsingFix : DocumentEditorCodeFixProvider
     // A tuple is not disposable: the diagnostic is about its created elements, and using on the tuple does not compile.
     private static bool DeclaresTuple(StatementSyntax statement, SemanticModel? semanticModel, CancellationToken cancellationToken)
     {
+        // A deconstruction such as var (a, b) = ... cannot be the resource of a using statement.
+        if (statement is ExpressionStatementSyntax { Expression: AssignmentExpressionSyntax { Left: TupleExpressionSyntax or DeclarationExpressionSyntax } })
+        {
+            return true;
+        }
+
         return statement is LocalDeclarationStatementSyntax { Declaration.Type: { } type } &&
                semanticModel?.GetTypeInfo(type, cancellationToken).Type is INamedTypeSymbol namedType &&
                (namedType.IsTupleType ||
