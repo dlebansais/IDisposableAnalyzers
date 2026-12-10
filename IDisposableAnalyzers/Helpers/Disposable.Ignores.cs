@@ -75,6 +75,9 @@ internal static partial class Disposable
                 => Ignores(expression, recursion),
             { Parent: AwaitExpressionSyntax { Parent: ExpressionStatementSyntax _ } }
                 => true,
+            { Parent: AwaitExpressionSyntax { Parent: AnonymousFunctionExpressionSyntax lambda } }
+                when DiscardsAwaitedValue(lambda, recursion)
+                => true,
             { Parent: AnonymousFunctionExpressionSyntax lambda }
                 => DiscardsValue(lambda, recursion),
             { Parent: StatementSyntax _ }
@@ -301,16 +304,26 @@ internal static partial class Disposable
 
     private static bool DiscardsValue(AnonymousFunctionExpressionSyntax lambda, Recursion recursion)
     {
-        // A lambda passed to a method without source, such as Disposable.Create(), is assumed to be handled by that method, as other arguments are.
-        if (lambda.Parent is ArgumentSyntax argument &&
-            (recursion.Target(argument) is not { Declaration: { } } target ||
-             target.Symbol.Type.MetadataName is "TestDelegate" or "AsyncTestDelegate" ||
-             IsNUnitAssertDelegate(target.Symbol)))
-        {
-            return false;
-        }
+        return !IsHandledByCallee(lambda, recursion) &&
+               recursion.SemanticModel.GetTypeInfo(lambda, recursion.CancellationToken).ConvertedType is INamedTypeSymbol { DelegateInvokeMethod.ReturnsVoid: true };
+    }
 
-        return recursion.SemanticModel.GetTypeInfo(lambda, recursion.CancellationToken).ConvertedType is INamedTypeSymbol { DelegateInvokeMethod.ReturnsVoid: true };
+    // The awaited value of an async lambda is discarded when the delegate returns nothing, or a Task or ValueTask without a result.
+    private static bool DiscardsAwaitedValue(AnonymousFunctionExpressionSyntax lambda, Recursion recursion)
+    {
+        return lambda.AsyncKeyword.IsKind(SyntaxKind.AsyncKeyword) &&
+               !IsHandledByCallee(lambda, recursion) &&
+               recursion.SemanticModel.GetTypeInfo(lambda, recursion.CancellationToken).ConvertedType is INamedTypeSymbol { DelegateInvokeMethod: { } invoke } &&
+               (invoke.ReturnsVoid || invoke.ReturnType == KnownSymbols.Task || invoke.ReturnType == KnownSymbols.ValueTask);
+    }
+
+    // A lambda passed to a method without source, such as Disposable.Create(), is assumed to be handled by that method, as other arguments are.
+    private static bool IsHandledByCallee(AnonymousFunctionExpressionSyntax lambda, Recursion recursion)
+    {
+        return lambda.Parent is ArgumentSyntax argument &&
+               (recursion.Target(argument) is not { Declaration: { } } target ||
+                target.Symbol.Type.MetadataName is "TestDelegate" or "AsyncTestDelegate" ||
+                IsNUnitAssertDelegate(target.Symbol));
     }
 
     // NUnit 4.6 added overloads of Assert.Throws and Assert.ThrowsAsync that take System.Action and System.Func<Task> instead of TestDelegate and AsyncTestDelegate.
