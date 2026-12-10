@@ -133,7 +133,8 @@ internal sealed class ReturnValueWalker : PooledWalker<ReturnValueWalker>
 
     private void HandlePropertyGet(Target<ExpressionSyntax, IMethodSymbol, SyntaxNode> target)
     {
-        if (target is { Declaration: { } })
+        // The getter of an auto-property has no body to walk: the property itself is the value.
+        if (target is { Declaration: { } and not AccessorDeclarationSyntax { Body: null, ExpressionBody: null } })
         {
             using var recursive = this.Recursive(target);
             foreach (var value in recursive.values)

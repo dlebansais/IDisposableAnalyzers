@@ -27,8 +27,8 @@ internal class MethodReturnValuesAnalyzer : DiagnosticAnalyzer
             Disposable.IsAssignableFrom(returnType, context.Compilation))
         {
             using var walker = ReturnValueWalker.Borrow(context.Node, ReturnValueSearch.RecursiveInside, context.SemanticModel, context.CancellationToken);
-            if (walker.Values.TryFirst<ExpressionSyntax>(x => IsCreated(x), out _) &&
-                walker.Values.TryFirst<ExpressionSyntax>(x => IsCachedOrInjected(x) && !IsNop(x), out _))
+            if (walker.Values.TryFirst<ExpressionSyntax>(x => IsCreated(x) && !IsCachedWhenCreated(x), out _) &&
+                walker.Values.TryFirst<ExpressionSyntax>(x => (IsCachedOrInjected(x) || IsCachedInMember(x)) && !IsNop(x), out _))
             {
                 context.ReportDiagnostic(Diagnostic.Create(Descriptors.IDISP015DoNotReturnCachedAndCreated, location));
             }
@@ -42,6 +42,26 @@ internal class MethodReturnValuesAnalyzer : DiagnosticAnalyzer
         bool IsCachedOrInjected(ExpressionSyntax expression)
         {
             return Disposable.IsCachedOrInjected(expression, expression, context.SemanticModel, context.CancellationToken);
+        }
+
+        // A field or an auto-property holds an instance that outlives the call, whether injected or created by the class.
+        bool IsCachedInMember(ExpressionSyntax expression)
+        {
+            return context.SemanticModel.TryGetSymbol(expression, context.CancellationToken, out var symbol) &&
+                   symbol switch
+                   {
+                       IFieldSymbol => true,
+                       IPropertySymbol property => property.IsAutoProperty(),
+                       _ => false,
+                   };
+        }
+
+        // A value created and assigned to a member, as in this.x ?? (this.x = new X()), is returned cached.
+        bool IsCachedWhenCreated(ExpressionSyntax expression)
+        {
+            return expression.Parent is AssignmentExpressionSyntax { Left: { } left } assignment &&
+                   assignment.Right == expression &&
+                   IsCachedInMember(left);
         }
 
         bool IsNop(ExpressionSyntax expression)

@@ -192,4 +192,39 @@ namespace N
 }";
         RoslynAssert.Diagnostics(Analyzer, ExpectedDiagnostic, DisposableCode, code);
     }
+
+    [TestCase("public Stream ↓M(bool b) => b ? this.stream : File.OpenRead(string.Empty);")]
+    [TestCase("public Stream ↓M(bool b) => b ? File.OpenRead(string.Empty) : this.stream;")]
+    [TestCase("public Stream ↓M(bool b) { if (b) { return this.stream; } return File.OpenRead(string.Empty); }")]
+    [TestCase("public Stream ↓M(bool b) => b ? this.P : File.OpenRead(string.Empty);")]
+    public static void CachedOwnedMemberAndCreated(string method)
+    {
+        var code = @"
+namespace N
+{
+    using System;
+    using System.IO;
+
+    public sealed class C : IDisposable
+    {
+        private readonly Stream stream = File.OpenRead(string.Empty);
+
+        public C()
+        {
+            this.P = File.OpenRead(string.Empty);
+        }
+
+        public Stream P { get; }
+
+        public Stream ↓M(bool b) => b ? this.stream : File.OpenRead(string.Empty);
+
+        public void Dispose()
+        {
+            this.stream.Dispose();
+            this.P.Dispose();
+        }
+    }
+}".AssertReplace("public Stream ↓M(bool b) => b ? this.stream : File.OpenRead(string.Empty);", method);
+        RoslynAssert.Diagnostics(Analyzer, ExpectedDiagnostic, code);
+    }
 }

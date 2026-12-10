@@ -144,4 +144,27 @@ namespace N
 }";
         RoslynAssert.Valid(Analyzer, DisposableCode, code);
     }
+
+    [TestCase("public Stream M() => this.stream ?? (this.stream = File.OpenRead(string.Empty));")]
+    [TestCase("public Stream M() => this.stream ??= File.OpenRead(string.Empty);")]
+    [TestCase("public Stream M() { if (this.stream is null) { this.stream = File.OpenRead(string.Empty); } return this.stream; }")]
+    public static void LazyOwnedMember(string method)
+    {
+        var code = @"
+namespace N
+{
+    using System;
+    using System.IO;
+
+    public sealed class C : IDisposable
+    {
+        private Stream? stream;
+
+        public Stream M() => this.stream ?? (this.stream = File.OpenRead(string.Empty));
+
+        public void Dispose() => this.stream?.Dispose();
+    }
+}".AssertReplace("public Stream M() => this.stream ?? (this.stream = File.OpenRead(string.Empty));", method);
+        RoslynAssert.Valid(Analyzer, Descriptor, code);
+    }
 }
