@@ -1,4 +1,4 @@
-namespace IDisposableAnalyzers.Test.IDISP017PreferUsingTests;
+﻿namespace IDisposableAnalyzers.Test.IDISP017PreferUsingTests;
 
 using Gu.Roslyn.Asserts;
 using NUnit.Framework;
