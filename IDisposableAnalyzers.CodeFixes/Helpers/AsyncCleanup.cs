@@ -20,7 +20,9 @@ internal static class AsyncCleanup
     // An async Task method can await. A void method becomes async Task only when nothing depends on its signature.
     internal static async Task<bool> CanAwaitInAsync(MethodDeclarationSyntax method, Document document, SemanticModel semanticModel, CancellationToken cancellationToken)
     {
-        if (semanticModel.GetDeclaredSymbol(method, cancellationToken) is not { } symbol)
+        // A throw expression body, such as a generated stub, cannot become a statement.
+        if (method.ExpressionBody?.Expression is ThrowExpressionSyntax ||
+            semanticModel.GetDeclaredSymbol(method, cancellationToken) is not { } symbol)
         {
             return false;
         }

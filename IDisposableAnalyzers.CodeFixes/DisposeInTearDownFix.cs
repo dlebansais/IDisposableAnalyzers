@@ -82,6 +82,10 @@ internal class DisposeInTearDownFix : DocumentEditorCodeFixProvider
                                 $"Dispose member in {cleanup.Identifier.ValueText}.",
                                 diagnostic);
                             break;
+
+                        // A throw expression body, such as a generated stub, cannot become a statement.
+                        case { ExpressionBody.Expression: ThrowExpressionSyntax }:
+                            break;
                         case { ExpressionBody.Expression: { } expression }:
                             context.RegisterCodeFix(
                                 $"Dispose member in {cleanup.Identifier.ValueText}.",
