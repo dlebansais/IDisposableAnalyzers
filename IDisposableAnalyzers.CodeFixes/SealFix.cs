@@ -3,12 +3,14 @@
 using System.Collections.Immutable;
 using System.Composition;
 using System.Linq;
+using System.Threading;
 using System.Threading.Tasks;
 using Gu.Roslyn.CodeFixExtensions;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CodeFixes;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
+using Microsoft.CodeAnalysis.FindSymbols;
 
 [ExportCodeFixProvider(LanguageNames.CSharp, Name = nameof(SealFix))]
 [Shared]
@@ -26,6 +28,12 @@ internal class SealFix : DocumentEditorCodeFixProvider
 
         foreach (var diagnostic in context.Diagnostics)
         {
+            if (await HasDerivedTypesAsync(context.Document, syntaxRoot?.FindNode(diagnostic.Location.SourceSpan), context.CancellationToken).ConfigureAwait(false))
+            {
+                // Sealing a type that other types derive from breaks the build.
+                continue;
+            }
+
             if (syntaxRoot?.FindNode(diagnostic.Location.SourceSpan) is ClassDeclarationSyntax classDeclaration)
             {
                 context.RegisterCodeFix(
@@ -44,6 +52,23 @@ internal class SealFix : DocumentEditorCodeFixProvider
                     diagnostic);
             }
         }
+    }
+
+    private static async Task<bool> HasDerivedTypesAsync(Document document, SyntaxNode? node, CancellationToken cancellationToken)
+    {
+        if (node is not TypeDeclarationSyntax typeDeclaration)
+        {
+            return false;
+        }
+
+        var semanticModel = await document.GetSemanticModelAsync(cancellationToken).ConfigureAwait(false);
+        if (semanticModel?.GetDeclaredSymbol(typeDeclaration, cancellationToken) is not INamedTypeSymbol type)
+        {
+            return false;
+        }
+
+        var derived = await SymbolFinder.FindDerivedClassesAsync(type, document.Project.Solution, transitive: false, cancellationToken: cancellationToken).ConfigureAwait(false);
+        return derived.Any();
     }
 
     private static RecordDeclarationSyntax Seal(RecordDeclarationSyntax recordDeclaration)

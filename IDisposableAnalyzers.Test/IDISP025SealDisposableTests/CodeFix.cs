@@ -109,4 +109,27 @@ internal static class CodeFix
             """;
         RoslynAssert.CodeFix(Analyzer, Fix, ExpectedDiagnostic, before, after);
     }
+
+    [TestCase("class")]
+    [TestCase("record")]
+    public static void NoFixWhenDerivedTypeExists(string kind)
+    {
+        var code = $$"""
+            namespace N;
+
+            using System;
+
+            public {{kind}} ↓C : IDisposable
+            {
+                public void Dispose()
+                {
+                }
+            }
+
+            public {{kind}} D : C
+            {
+            }
+            """;
+        RoslynAssert.NoFix(Analyzer, Fix, ExpectedDiagnostic, code);
+    }
 }
