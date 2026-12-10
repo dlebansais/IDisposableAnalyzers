@@ -168,7 +168,8 @@ internal class FieldAndPropertyDeclarationAnalyzer : DiagnosticAnalyzer
             return;
         }
 
-        if (InitializeAndCleanup.IsAssignedInInitialize(member, context.SemanticModel, context.CancellationToken, out _, out var initialize))
+        if (InitializeAndCleanup.IsAssignedInInitialize(member, context.SemanticModel, context.CancellationToken, out _, out var initialize) ||
+            Disposable.IsTupleElementAssignedInInitialize(fieldOrProperty, context.SemanticModel, context.CancellationToken, out initialize))
         {
             if (IsDisposedInFixtureDispose(initialize))
             {

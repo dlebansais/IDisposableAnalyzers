@@ -1,11 +1,14 @@
 ﻿namespace IDisposableAnalyzers;
 
 using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
+using System.Linq;
 using System.Threading;
 
 using Gu.Roslyn.AnalyzerExtensions;
 
 using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 
 internal static partial class Disposable
@@ -56,7 +59,7 @@ internal static partial class Disposable
         using var recursion = Recursion.Borrow(member.ContainingType, semanticModel, cancellationToken);
         for (var position = 0; position < count; position++)
         {
-            using var recursive = RecursiveValues.Borrow(MemberElementValues(walker, count, position, semanticModel, cancellationToken, out var isCreatedBySignature), semanticModel, cancellationToken);
+            using var recursive = RecursiveValues.Borrow(MemberElementValues(member, walker, count, position, semanticModel, cancellationToken, out var isCreatedBySignature), semanticModel, cancellationToken);
             if ((isCreatedBySignature || IsAnyCreation(recursive, semanticModel, cancellationToken)) &&
                 !IsStoredElsewhere(recursive))
             {
@@ -84,7 +87,7 @@ internal static partial class Disposable
         }
     }
 
-    // True when the element at this position of a tuple member is assigned an injected or cached value, through the whole tuple.
+    // True when the element at this position of a tuple member is assigned an injected or cached value, through the whole tuple or through the element.
     internal static bool IsTupleElementAssignedWithInjected(FieldOrProperty member, int position, SemanticModel semanticModel, CancellationToken cancellationToken)
     {
         if (member.Type is not INamedTypeSymbol tupleType ||
@@ -94,8 +97,57 @@ internal static partial class Disposable
         }
 
         using var walker = AssignedValueWalker.Borrow(member.Symbol, semanticModel, cancellationToken);
-        using var recursive = RecursiveValues.Borrow(MemberElementValues(walker, TupleElementCount(tupleType), position, semanticModel, cancellationToken, out _), semanticModel, cancellationToken);
+        using var recursive = RecursiveValues.Borrow(MemberElementValues(member, walker, TupleElementCount(tupleType), position, semanticModel, cancellationToken, out _), semanticModel, cancellationToken);
         return IsAnyCachedOrInjected(recursive, semanticModel, cancellationToken);
+    }
+
+    // A tuple member that is not assigned as a whole, and whose elements are all assigned in the same SetUp, OneTimeSetUp, TestInitialize, ClassInitialize
+    // or StartAsync method, as this.pair.Item1 = value, is handled like an ordinary member assigned in this method.
+    internal static bool IsTupleElementAssignedInInitialize(FieldOrProperty member, SemanticModel semanticModel, CancellationToken cancellationToken, [NotNullWhen(true)] out MethodDeclarationSyntax? initialize)
+    {
+        initialize = null;
+        using var walker = AssignedValueWalker.Borrow(member.Symbol, semanticModel, cancellationToken);
+        if (walker.Values.Count > 0)
+        {
+            return false;
+        }
+
+        foreach (var assignment in ElementAssignments(member, -1, semanticModel, cancellationToken))
+        {
+            if (assignment.FirstAncestor<MethodDeclarationSyntax>() is not { } method ||
+                (initialize is { } && initialize != method))
+            {
+                initialize = null;
+                return false;
+            }
+
+            initialize = method;
+        }
+
+        if (initialize is { } &&
+            InitializeAndCleanup.IsInitialize(initialize, semanticModel, cancellationToken))
+        {
+            return true;
+        }
+
+        initialize = null;
+        return false;
+    }
+
+    // True when the element is assigned in a SetUp method, or another initialize method, and disposed in the matching TearDown method.
+    internal static bool IsTupleElementAssignedInInitializeAndDisposed(ExpressionSyntax tuple, int position, AssignmentExpressionSyntax assignment, SemanticModel semanticModel, CancellationToken cancellationToken)
+    {
+        if (semanticModel.GetSymbolSafe(tuple, cancellationToken) is not { } symbol ||
+            !FieldOrProperty.TryCreate(symbol, out var member) ||
+            !IsTupleElementAssignedInInitialize(member, semanticModel, cancellationToken, out var initialize) ||
+            !initialize.Contains(assignment) ||
+            InitializeAndCleanup.FindCleanup(initialize, semanticModel, cancellationToken) is not { } cleanup)
+        {
+            return false;
+        }
+
+        using var walker = DisposeWalker.Borrow(cleanup, semanticModel, cancellationToken);
+        return UndisposedTupleElements(member, new[] { position }, walker, semanticModel, cancellationToken).Count == 0;
     }
 
     // True when every created element implements IAsyncDisposable but not IDisposable.
@@ -163,8 +215,8 @@ internal static partial class Disposable
     }
 
     // The values of the element at this position, and the values of the whole tuple that are not a tuple literal, Tuple.Create(...) or new Tuple<...>(...),
-    // with the values they return at this position when they are the result of a method or a property.
-    private static List<ExpressionSyntax> MemberElementValues(AssignedValueWalker walker, int count, int position, SemanticModel semanticModel, CancellationToken cancellationToken, out bool isCreatedBySignature)
+    // with the values they return at this position when they are the result of a method or a property, and the values assigned to the element itself.
+    private static List<ExpressionSyntax> MemberElementValues(FieldOrProperty member, AssignedValueWalker walker, int count, int position, SemanticModel semanticModel, CancellationToken cancellationToken, out bool isCreatedBySignature)
     {
         var values = new List<ExpressionSyntax>();
         isCreatedBySignature = false;
@@ -183,6 +235,66 @@ internal static partial class Disposable
             }
         }
 
+        values.AddRange(AssignedElementValues(member, position, semanticModel, cancellationToken));
         return values;
+    }
+
+    // The values assigned to the element at this position by this.pair.Item1 = value, pair.Reader = value or this.pair.Item1 ??= value, in all the parts of the containing type.
+    private static List<ExpressionSyntax> AssignedElementValues(FieldOrProperty member, int position, SemanticModel semanticModel, CancellationToken cancellationToken)
+    {
+        var values = new List<ExpressionSyntax>();
+        foreach (var assignment in ElementAssignments(member, position, semanticModel, cancellationToken))
+        {
+            values.Add(AssignedElementValue(assignment, position, semanticModel, cancellationToken));
+        }
+
+        return values;
+    }
+
+    // this.pair.Item1 = this.pair.Item1 ?? value keeps the value the element already holds, which is not an injected value: only the other operand is assigned.
+    private static ExpressionSyntax AssignedElementValue(AssignmentExpressionSyntax assignment, int position, SemanticModel semanticModel, CancellationToken cancellationToken)
+    {
+        var value = assignment.Right;
+        while (value is ParenthesizedExpressionSyntax { Expression: { } inner })
+        {
+            value = inner;
+        }
+
+        if (value is BinaryExpressionSyntax { RawKind: (int)SyntaxKind.CoalesceExpression, Left: MemberAccessExpressionSyntax coalesced, Right: { } other } &&
+            assignment.Left is MemberAccessExpressionSyntax { Expression: { } tuple } &&
+            IsSameElement(coalesced, tuple, position, semanticModel, cancellationToken))
+        {
+            return other;
+        }
+
+        return assignment.Right;
+    }
+
+    // The assignments to the element at this position, or to any element when position is -1, in all the parts of the containing type.
+    // Only the elements of a value tuple are fields that can be assigned.
+    private static List<AssignmentExpressionSyntax> ElementAssignments(FieldOrProperty member, int position, SemanticModel semanticModel, CancellationToken cancellationToken)
+    {
+        var assignments = new List<AssignmentExpressionSyntax>();
+        if (member.Type is not INamedTypeSymbol { IsTupleType: true })
+        {
+            return assignments;
+        }
+
+        foreach (var reference in member.ContainingType.DeclaringSyntaxReferences)
+        {
+            foreach (var assignment in reference.GetSyntax(cancellationToken).DescendantNodes().OfType<AssignmentExpressionSyntax>())
+            {
+                if ((assignment.IsKind(SyntaxKind.SimpleAssignmentExpression) || assignment.IsKind(SyntaxKind.CoalesceAssignmentExpression)) &&
+                    TryGetAssignedTupleElement(assignment.Left, semanticModel, cancellationToken, out var tuple, out var assignedPosition) &&
+                    (position == -1 || assignedPosition == position) &&
+                    semanticModel.GetSymbolSafe(tuple, cancellationToken) is { } symbol &&
+                    SymbolComparer.Equal(symbol.OriginalDefinition, member.Symbol))
+                {
+                    assignments.Add(assignment);
+                }
+            }
+        }
+
+        return assignments;
     }
 }

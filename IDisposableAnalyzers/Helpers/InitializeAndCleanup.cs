@@ -80,15 +80,21 @@ internal static class InitializeAndCleanup
             assignment.FirstAncestor<MethodDeclarationSyntax>() is { } methodDeclaration)
         {
             initialize = methodDeclaration;
-            return Attribute.TryFind(methodDeclaration, KnownSymbols.NUnit.SetUpAttribute, semanticModel, cancellationToken, out _) ||
-                   Attribute.TryFind(methodDeclaration, KnownSymbols.NUnit.OneTimeSetUpAttribute, semanticModel, cancellationToken, out _) ||
-                   Attribute.TryFind(methodDeclaration, KnownSymbols.TestInitializeAttribute, semanticModel, cancellationToken, out _) ||
-                   Attribute.TryFind(methodDeclaration, KnownSymbols.ClassInitializeAttribute, semanticModel, cancellationToken, out _) ||
-                   IsStartAsync(methodDeclaration, semanticModel, cancellationToken);
+            return IsInitialize(methodDeclaration, semanticModel, cancellationToken);
         }
 
         initialize = null;
         return false;
+    }
+
+    // A SetUp, OneTimeSetUp, TestInitialize or ClassInitialize method, or StartAsync of a hosted service.
+    internal static bool IsInitialize(MethodDeclarationSyntax methodDeclaration, SemanticModel semanticModel, CancellationToken cancellationToken)
+    {
+        return Attribute.TryFind(methodDeclaration, KnownSymbols.NUnit.SetUpAttribute, semanticModel, cancellationToken, out _) ||
+               Attribute.TryFind(methodDeclaration, KnownSymbols.NUnit.OneTimeSetUpAttribute, semanticModel, cancellationToken, out _) ||
+               Attribute.TryFind(methodDeclaration, KnownSymbols.TestInitializeAttribute, semanticModel, cancellationToken, out _) ||
+               Attribute.TryFind(methodDeclaration, KnownSymbols.ClassInitializeAttribute, semanticModel, cancellationToken, out _) ||
+               IsStartAsync(methodDeclaration, semanticModel, cancellationToken);
     }
 
     // NUnit disposes a fixture that implements IDisposable or IAsyncDisposable once, after OneTimeTearDown, so it is a valid cleanup for OneTimeSetUp.

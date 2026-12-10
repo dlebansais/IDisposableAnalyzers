@@ -260,7 +260,8 @@ internal class AssignmentAnalyzer : DiagnosticAnalyzer
                Disposable.IsCreation(assignment.Right, context.SemanticModel, context.CancellationToken) &&
                !IsLazyCoalesce(assignment, assignment.Left, context) &&
                Disposable.IsTupleElementAssignedWithCreated(tuple, position, assignment, context.SemanticModel, context.CancellationToken) &&
-               !Disposable.IsTupleElementDisposedBefore(tuple, position, assignment, context.SemanticModel, context.CancellationToken);
+               !Disposable.IsTupleElementDisposedBefore(tuple, position, assignment, context.SemanticModel, context.CancellationToken) &&
+               !Disposable.IsTupleElementAssignedInInitializeAndDisposed(tuple, position, assignment, context.SemanticModel, context.CancellationToken);
     }
 
     private static bool IsLazyCoalesce(AssignmentExpressionSyntax assignment, ExpressionSyntax left, SyntaxNodeAnalysisContext context)
