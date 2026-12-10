@@ -209,11 +209,12 @@ internal sealed class RecursiveValues : IEnumerator<ExpressionSyntax>
                     return this.AddRecursiveValues(expression);
                 case IMethodSymbol method
                     when method is { ContainingType.MetadataName: "Interlocked", MetadataName: "Exchange" } &&
-                         assignedValue is InvocationExpressionSyntax { ArgumentList.Arguments: { Count: 2 } arguments }:
-                    using (var walker = AssignedValueWalker.Borrow(arguments[0].Expression, this.semanticModel, this.cancellationToken))
+                         assignedValue is InvocationExpressionSyntax invocation &&
+                         InterlockedExchange.TryGetArguments(method, invocation, out var location, out var value):
+                    using (var walker = AssignedValueWalker.Borrow(location.Expression, this.semanticModel, this.cancellationToken))
                     {
                         return this.AddManyRecursively(walker.Values) &&
-                               this.AddRecursiveValues(arguments[1].Expression);
+                               this.AddRecursiveValues(value.Expression);
                     }
 
                 case IMethodSymbol { DeclaringSyntaxReferences.Length: 0 } method:

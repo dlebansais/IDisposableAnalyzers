@@ -61,13 +61,12 @@ internal class ArgumentAnalyzer : DiagnosticAnalyzer
     private static bool IsDiscardedExchangeOfCreated(ArgumentSyntax location, InvocationExpressionSyntax invocation, SemanticModel semanticModel, CancellationToken cancellationToken)
     {
         return location.RefOrOutKeyword.IsKind(SyntaxKind.RefKeyword) &&
-               invocation is { ArgumentList.Arguments: { Count: 2 } arguments } &&
-               arguments[0] == location &&
                IsDiscarded(invocation) &&
                semanticModel.TryGetSymbol(invocation, cancellationToken, out var method) &&
                method is { MetadataName: "Exchange" } &&
-               method.ContainingType == KnownSymbols.Interlocked &&
-               Disposable.IsCreation(arguments[1].Expression, semanticModel, cancellationToken);
+               InterlockedExchange.TryGetArguments(method, invocation, out var exchanged, out var value) &&
+               exchanged == location &&
+               Disposable.IsCreation(value.Expression, semanticModel, cancellationToken);
 
         bool IsDiscarded(InvocationExpressionSyntax candidate)
         {

@@ -436,12 +436,7 @@ internal sealed class AssignedValueWalker : PooledWalker<AssignedValueWalker>
     // Interlocked.Exchange(ref location, value) and Interlocked.CompareExchange(ref location, value, comparand) assign value to location.
     private static (ExpressionSyntax Location, ExpressionSyntax Value)? InterlockedExchanged(IMethodSymbol method, InvocationExpressionSyntax invocation)
     {
-        if (method is { MetadataName: "Exchange" or "CompareExchange", Parameters.Length: > 1 } &&
-            method.ContainingType == KnownSymbols.Interlocked &&
-            method.Parameters[0] is { RefKind: RefKind.Ref } locationParameter &&
-            invocation.TryFindArgument(locationParameter, out var location) &&
-            method.TryFindParameter("value", out var valueParameter) &&
-            invocation.TryFindArgument(valueParameter, out var value))
+        if (InterlockedExchange.TryGetArguments(method, invocation, out var location, out var value))
         {
             return (location.Expression, value.Expression);
         }

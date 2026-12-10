@@ -230,12 +230,10 @@ internal static class InitializeAndCleanup
 
         bool IsInterlockedExchangeOf(InvocationExpressionSyntax invocation)
         {
-            return invocation.ArgumentList is { Arguments: { Count: >= 2 } arguments } &&
-                   arguments[0] is { RefKindKeyword.ValueText: "ref", Expression: { } location } &&
+            return invocation.ArgumentList is { Arguments.Count: >= 2 } &&
                    semanticModel.TryGetSymbol(invocation, cancellationToken, out var method) &&
-                   method is { MetadataName: "Exchange" or "CompareExchange" } &&
-                   method.ContainingType == KnownSymbols.Interlocked &&
-                   semanticModel.TryGetSymbol(location, cancellationToken, out var locationSymbol) &&
+                   InterlockedExchange.TryGetArguments(method, invocation, out var location, out _) &&
+                   semanticModel.TryGetSymbol(location.Expression, cancellationToken, out var locationSymbol) &&
                    SymbolComparer.Equal(locationSymbol, symbol);
         }
     }

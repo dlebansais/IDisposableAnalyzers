@@ -99,13 +99,11 @@ internal static partial class Disposable
     // The location of Interlocked.Exchange(ref location, candidate) or Interlocked.CompareExchange(ref location, candidate, comparand), to which candidate is assigned.
     private static ExpressionSyntax? InterlockedExchangeLocation(ExpressionSyntax candidate, Recursion recursion)
     {
-        return candidate is { Parent: ArgumentSyntax { Parent: ArgumentListSyntax { Parent: InvocationExpressionSyntax invocation, Arguments: { Count: >= 2 } arguments } } argument } &&
-               arguments[1] == argument &&
-               arguments[0] is { RefKindKeyword.ValueText: "ref", Expression: { } location } &&
+        return candidate is { Parent: ArgumentSyntax { Parent: ArgumentListSyntax { Parent: InvocationExpressionSyntax invocation, Arguments.Count: >= 2 } } argument } &&
                recursion.SemanticModel.TryGetSymbol(invocation, recursion.CancellationToken, out var method) &&
-               method is { MetadataName: "Exchange" or "CompareExchange" } &&
-               method.ContainingType == KnownSymbols.Interlocked
-                   ? location
+               InterlockedExchange.TryGetArguments(method, invocation, out var location, out var value) &&
+               value == argument
+                   ? location.Expression
                    : null;
     }
 
