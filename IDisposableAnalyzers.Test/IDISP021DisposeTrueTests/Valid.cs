@@ -79,4 +79,28 @@ namespace N
 }";
         RoslynAssert.Valid(Analyzer, code);
     }
+
+    [Test]
+    public static void TimerDisposeWaitHandle()
+    {
+        var code = @"
+namespace N
+{
+    using System;
+    using System.Threading;
+
+    public sealed class C : IDisposable
+    {
+        private readonly Timer timer = new Timer(_ => { });
+
+        public void Dispose()
+        {
+            using var done = new ManualResetEvent(false);
+            this.timer.Dispose(done);
+            done.WaitOne();
+        }
+    }
+}";
+        RoslynAssert.Valid(Analyzer, code);
+    }
 }

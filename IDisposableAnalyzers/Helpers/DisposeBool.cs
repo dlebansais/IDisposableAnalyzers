@@ -18,6 +18,7 @@ internal readonly struct DisposeBool
     {
         if (candidate.ArgumentList is { Arguments: { Count: 1 } arguments } &&
             arguments[0] is { Expression: { } } &&
+            candidate.Expression is IdentifierNameSyntax or MemberAccessExpressionSyntax { Expression: ThisExpressionSyntax } &&
             candidate.TryGetMethodName(out var name) &&
             name == "Dispose")
         {

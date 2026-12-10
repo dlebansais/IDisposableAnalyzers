@@ -41,4 +41,28 @@ namespace N
 }";
         RoslynAssert.Valid(Analyzer, code);
     }
+
+    [Test]
+    public static void OneArgumentDisposeOnOtherReceiver()
+    {
+        var code = @"
+namespace N
+{
+    public sealed class C
+    {
+        ~C()
+        {
+            Helper.Dispose(1);
+        }
+    }
+
+    public static class Helper
+    {
+        public static void Dispose(int value)
+        {
+        }
+    }
+}";
+        RoslynAssert.Valid(Analyzer, code);
+    }
 }
