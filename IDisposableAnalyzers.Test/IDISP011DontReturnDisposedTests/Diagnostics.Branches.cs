@@ -14,6 +14,8 @@ internal static partial class Diagnostics
         [TestCase("return flag ? null : ↓stream;")]
         [TestCase("return (flag ? ↓stream : null);")]
         [TestCase("return flag switch { true => ↓stream, _ => null };")]
+        [TestCase("return flag ? (flag ? ↓stream : null) : null;")]
+        [TestCase("return flag ? null : (flag switch { true => ↓stream, _ => null });")]
         public static void DisposedLocalReturnedInBranch(string statement)
         {
             var code = @"

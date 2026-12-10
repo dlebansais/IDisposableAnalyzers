@@ -31,5 +31,28 @@ namespace N
 }".AssertReplace("BODY", body);
             RoslynAssert.Diagnostics(Analyzer, ExpectedDiagnostic, code);
         }
+
+        [TestCase("return ↓flag ? (flag ? File.OpenRead(string.Empty) : null) : null;")]
+        [TestCase("return ↓flag ? (flag ? File.OpenRead(string.Empty) : null) : string.Empty;")]
+        [TestCase("return ↓flag ? null : (flag ? File.OpenRead(string.Empty) : null);")]
+        [TestCase("return ↓flag ? (flag switch { true => File.OpenRead(string.Empty), _ => null }) : null;")]
+        [TestCase("return ↓flag switch { true => (flag ? File.OpenRead(string.Empty) : null), _ => null };")]
+        public static void CreatedInParenthesizedNestedBranch(string statement)
+        {
+            var code = @"
+namespace N
+{
+    using System.IO;
+
+    public sealed class C
+    {
+        public static object? M(bool flag)
+        {
+            STATEMENT
+        }
+    }
+}".AssertReplace("STATEMENT", statement);
+            RoslynAssert.Diagnostics(Analyzer, ExpectedDiagnostic, code);
+        }
     }
 }
