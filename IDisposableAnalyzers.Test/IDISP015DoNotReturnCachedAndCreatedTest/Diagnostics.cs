@@ -227,4 +227,35 @@ namespace N
 }".AssertReplace("public Stream ↓M(bool b) => b ? this.stream : File.OpenRead(string.Empty);", method);
         RoslynAssert.Diagnostics(Analyzer, ExpectedDiagnostic, code);
     }
+
+    [TestCase("var stream = File.OpenRead(string.Empty); this.cache = stream; stream = File.OpenRead(string.Empty); return stream;")]
+    [TestCase("Stream stream; stream = File.OpenRead(string.Empty); this.cache = stream; stream = File.OpenRead(string.Empty); return stream;")]
+    [TestCase("var stream = File.OpenRead(string.Empty); Action a = () => this.cache = stream; return stream;")]
+    public static void CreatedLocalNotCachedWhenReturned(string statements)
+    {
+        var code = @"
+namespace N
+{
+    using System;
+    using System.IO;
+
+    public sealed class C : IDisposable
+    {
+        private Stream? cache;
+
+        public Stream ↓Get(bool b)
+        {
+            if (b && this.cache is not null)
+            {
+                return this.cache;
+            }
+
+            var stream = File.OpenRead(string.Empty); this.cache = stream; stream = File.OpenRead(string.Empty); return stream;
+        }
+
+        public void Dispose() => this.cache?.Dispose();
+    }
+}".AssertReplace("var stream = File.OpenRead(string.Empty); this.cache = stream; stream = File.OpenRead(string.Empty); return stream;", statements);
+        RoslynAssert.Diagnostics(Analyzer, ExpectedDiagnostic, code);
+    }
 }

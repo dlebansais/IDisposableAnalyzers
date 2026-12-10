@@ -66,15 +66,17 @@ internal class MethodReturnValuesAnalyzer : DiagnosticAnalyzer
                 AssignmentExpressionSyntax { Left: { } left } assignment
                     when assignment.Right == expression
                     => IsCachedInMember(left) ||
-                       (context.SemanticModel.TryGetSymbol(left, context.CancellationToken, out var symbol) && IsLocalCachedInMember(symbol)),
+                       (context.SemanticModel.TryGetSymbol(left, context.CancellationToken, out var symbol) && IsLocalCachedInMember(symbol, assignment)),
                 EqualsValueClauseSyntax { Parent: VariableDeclaratorSyntax declarator }
                     => context.SemanticModel.GetDeclaredSymbol(declarator, context.CancellationToken) is ILocalSymbol local &&
-                       IsLocalCachedInMember(local),
+                       IsLocalCachedInMember(local, declarator),
                 _ => false,
             };
         }
 
-        bool IsLocalCachedInMember(ISymbol symbol)
+        // The member assignment must follow the creation in the same function, with no other assignment to the local in between,
+        // so that the member holds this creation and not an earlier or a later one.
+        bool IsLocalCachedInMember(ISymbol symbol, SyntaxNode creationSite)
         {
             if (symbol is not ILocalSymbol local)
             {
@@ -84,16 +86,38 @@ internal class MethodReturnValuesAnalyzer : DiagnosticAnalyzer
             foreach (var assignment in context.Node.DescendantNodes().OfType<AssignmentExpressionSyntax>())
             {
                 if (assignment.IsKind(SyntaxKind.SimpleAssignmentExpression) &&
-                    assignment.Right is IdentifierNameSyntax identifierName &&
-                    identifierName.Identifier.ValueText == local.Name &&
-                    SymbolEqualityComparer.Default.Equals(context.SemanticModel.GetSymbolInfo(identifierName, context.CancellationToken).Symbol, local) &&
-                    IsCachedInMember(assignment.Left))
+                    assignment.SpanStart >= creationSite.Span.End &&
+                    IsLocal(assignment.Right, local) &&
+                    IsCachedInMember(assignment.Left) &&
+                    EnclosingFunction(assignment) == EnclosingFunction(creationSite) &&
+                    !IsAssignedBetween(local, creationSite, assignment))
                 {
                     return true;
                 }
             }
 
             return false;
+        }
+
+        bool IsLocal(ExpressionSyntax expression, ILocalSymbol local)
+        {
+            return expression is IdentifierNameSyntax identifierName &&
+                   identifierName.Identifier.ValueText == local.Name &&
+                   SymbolEqualityComparer.Default.Equals(context.SemanticModel.GetSymbolInfo(identifierName, context.CancellationToken).Symbol, local);
+        }
+
+        bool IsAssignedBetween(ILocalSymbol local, SyntaxNode creationSite, SyntaxNode memberAssignment)
+        {
+            return context.Node.DescendantNodes()
+                               .OfType<AssignmentExpressionSyntax>()
+                               .Any(x => x.SpanStart >= creationSite.Span.End &&
+                                         x.SpanStart < memberAssignment.SpanStart &&
+                                         IsLocal(x.Left, local));
+        }
+
+        SyntaxNode EnclosingFunction(SyntaxNode node)
+        {
+            return node.Ancestors().FirstOrDefault(x => x == context.Node || x is AnonymousFunctionExpressionSyntax or LocalFunctionStatementSyntax) ?? context.Node;
         }
 
         bool IsNop(ExpressionSyntax expression)
