@@ -102,10 +102,12 @@ internal class DisposeBeforeAssignFix : DocumentEditorCodeFixProvider
             case StatementSyntax { Parent: LabeledStatementSyntax } statement
                 when OutermostLabel(statement) is { Parent: BlockSyntax or SwitchSectionSyntax } labeled:
                 // The dispose call goes between the label and the statement so that a goto to the label runs it too.
+                // It takes only the indentation and the line break of the statement, which keeps its comments.
                 editor.ReplaceNode(
                     statement,
                     IDisposableFactory.DisposeStatement(disposable, editor.SemanticModel, cancellationToken)
-                                      .WithTriviaFrom(statement));
+                                      .WithLeadingTrivia(statement.GetLeadingTrivia().Reverse().TakeWhile(x => x.IsKind(SyntaxKind.WhitespaceTrivia)).Reverse())
+                                      .WithTrailingTrivia(statement.GetTrailingTrivia().Where(x => x.IsKind(SyntaxKind.EndOfLineTrivia))));
                 editor.InsertAfter(labeled, statement);
                 break;
             case StatementSyntax { Parent: IfStatementSyntax or ElseClauseSyntax or CommonForEachStatementSyntax or ForStatementSyntax or WhileStatementSyntax or DoStatementSyntax or UsingStatementSyntax or LockStatementSyntax or FixedStatementSyntax } statement:
