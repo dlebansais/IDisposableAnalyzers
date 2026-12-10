@@ -39,4 +39,30 @@ namespace N
 }".AssertReplace("this.stream = this.stream ?? File.OpenRead(string.Empty);", assignment);
         RoslynAssert.Valid(Analyzer, code);
     }
+
+    [TestCase("public Stream Get() => this.stream ??= File.OpenRead(string.Empty);")]
+    [TestCase("public Stream Get() => this.stream ?? (this.stream = File.OpenRead(string.Empty));")]
+    [TestCase("public Stream Get() => this.stream = this.stream ?? File.OpenRead(string.Empty);")]
+    [TestCase("public Stream Get() { if (this.stream == null) { this.stream = File.OpenRead(string.Empty); } return this.stream; }")]
+    public static void LazyCoalesceWithOtherLazyAssignment(string member)
+    {
+        var code = @"
+namespace N
+{
+    using System;
+    using System.IO;
+
+    public sealed class C : IDisposable
+    {
+        private Stream? stream;
+
+        public Stream Stream => this.stream ?? (this.stream = File.OpenRead(string.Empty));
+
+        public Stream Get() => this.stream ??= File.OpenRead(string.Empty);
+
+        public void Dispose() => this.stream?.Dispose();
+    }
+}".AssertReplace("public Stream Get() => this.stream ??= File.OpenRead(string.Empty);", member);
+        RoslynAssert.Valid(Analyzer, code);
+    }
 }

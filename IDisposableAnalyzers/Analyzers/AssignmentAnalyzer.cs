@@ -264,15 +264,43 @@ internal class AssignmentAnalyzer : DiagnosticAnalyzer
                !Disposable.IsTupleElementAssignedInInitializeAndDisposed(tuple, position, assignment, context.SemanticModel, context.CancellationToken);
     }
 
+    // x = x ?? Create() or x ?? (x = Create()): the assignment runs only when the member is null.
     private static bool IsLazyCoalesce(AssignmentExpressionSyntax assignment, ExpressionSyntax left, SyntaxNodeAnalysisContext context)
     {
-        return Unparenthesized(assignment.Right) is BinaryExpressionSyntax { Left: { } coalesced } binary &&
-               binary.IsKind(SyntaxKind.CoalesceExpression) &&
-               Unparenthesized(coalesced) is { } member &&
-               MemberPath.Equals(left, member) &&
-               context.SemanticModel.TryGetSymbol(left, context.CancellationToken, out var assignedSymbol) &&
-               context.SemanticModel.TryGetSymbol(member, context.CancellationToken, out var memberSymbol) &&
-               SymbolComparer.Equal(assignedSymbol, memberSymbol);
+        return IsMember(CoalescedInRight()) ||
+               IsMember(CoalescedBefore());
+
+        ExpressionSyntax? CoalescedInRight()
+        {
+            return Unparenthesized(assignment.Right) is BinaryExpressionSyntax { RawKind: (int)SyntaxKind.CoalesceExpression, Left: { } coalesced }
+                ? Unparenthesized(coalesced)
+                : null;
+        }
+
+        ExpressionSyntax? CoalescedBefore()
+        {
+            var outer = OutermostParenthesized(assignment);
+            return outer.Parent is BinaryExpressionSyntax { RawKind: (int)SyntaxKind.CoalesceExpression, Left: { } coalesced, Right: { } right } && right == outer ? Unparenthesized(coalesced) : null;
+        }
+
+        bool IsMember(ExpressionSyntax? member)
+        {
+            return member is not null &&
+                   MemberPath.Equals(left, member) &&
+                   context.SemanticModel.TryGetSymbol(left, context.CancellationToken, out var assignedSymbol) &&
+                   context.SemanticModel.TryGetSymbol(member, context.CancellationToken, out var memberSymbol) &&
+                   SymbolComparer.Equal(assignedSymbol, memberSymbol);
+        }
+
+        static SyntaxNode OutermostParenthesized(SyntaxNode node)
+        {
+            while (node.Parent is ParenthesizedExpressionSyntax parenthesized)
+            {
+                node = parenthesized;
+            }
+
+            return node;
+        }
 
         static ExpressionSyntax Unparenthesized(ExpressionSyntax expression)
         {
