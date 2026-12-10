@@ -215,6 +215,13 @@ internal static partial class Disposable
             case IMethodSymbol { IsExtensionMethod: true, ReducedFrom: { } reducedFrom }
                  when reducedFrom.Parameters.TryFirst(out var parameter):
                 return DisposedByReturnValue(Target.Create(target.Source, parameter, target.Declaration), recursion);
+
+            // The receiver of a member of an extension block is the parameter of the block, used in the body of the member.
+            case IMethodSymbol { IsStatic: false, ContainingType.IsExtension: true } method
+                when method.TryGetThisParameter(out var parameter):
+                return DisposedByReturnValue(Target.Create(target.Source, parameter, target.Declaration), recursion);
+            case IPropertySymbol { IsStatic: false, OriginalDefinition.ContainingType: { IsExtension: true, ExtensionParameter: { } parameter } }:
+                return DisposedByReturnValue(Target.Create(target.Source, parameter, target.Declaration), recursion);
             case IFieldSymbol _:
             case IPropertySymbol _:
                 return false;
