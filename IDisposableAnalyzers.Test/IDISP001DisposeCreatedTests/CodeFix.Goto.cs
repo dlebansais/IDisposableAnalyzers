@@ -150,5 +150,97 @@ internal static partial class CodeFix
 
             RoslynAssert.CodeFix(Analyzer, Fix, ExpectedDiagnostic, before, after, fixTitle: "Add using to end of block.");
         }
+
+        [Test]
+        public static void OnlyAddUsingToEndOfBlockWhenGotoAfterDeclarationTargetsLabelBeforeIt()
+        {
+            var before = """
+                namespace N
+                {
+                    using System;
+                    using System.IO;
+
+                    public static class C
+                    {
+                        public static void M(int i)
+                        {
+                        start:
+                            Console.WriteLine(i);
+                            ↓var stream = File.OpenRead(string.Empty);
+                            Console.WriteLine(stream.Length);
+                            if (i-- > 0)
+                            {
+                                goto start;
+                            }
+                        }
+                    }
+                }
+                """;
+
+            var after = """
+                namespace N
+                {
+                    using System;
+                    using System.IO;
+
+                    public static class C
+                    {
+                        public static void M(int i)
+                        {
+                        start:
+                            Console.WriteLine(i);
+                            using (var stream = File.OpenRead(string.Empty))
+                            {
+                                Console.WriteLine(stream.Length);
+                                if (i-- > 0)
+                                {
+                                    goto start;
+                                }
+                            }
+                        }
+                    }
+                }
+                """;
+
+            RoslynAssert.CodeFix(Analyzer, Fix, ExpectedDiagnostic, before, after);
+        }
+
+        [Test]
+        public static void OnlyAddUsingToEndOfBlockWhenTopLevelGotoAfterDeclarationTargetsLabelBeforeIt()
+        {
+            var before = """
+                using System.IO;
+
+                var i = args.Length;
+                start:
+                System.Console.WriteLine(i);
+
+                ↓var stream = File.OpenRead("a.txt");
+                System.Console.WriteLine(stream.Length);
+                if (i-- > 0)
+                {
+                    goto start;
+                }
+                """;
+
+            var after = """
+                using System.IO;
+
+                var i = args.Length;
+                start:
+                System.Console.WriteLine(i);
+
+                using (var stream = File.OpenRead("a.txt"))
+                {
+                    System.Console.WriteLine(stream.Length);
+                    if (i-- > 0)
+                    {
+                        goto start;
+                    }
+                }
+                """;
+
+            RoslynAssert.CodeFix(Analyzer, Fix, ExpectedDiagnostic, before, after, settings: ConsoleApplication);
+        }
     }
 }

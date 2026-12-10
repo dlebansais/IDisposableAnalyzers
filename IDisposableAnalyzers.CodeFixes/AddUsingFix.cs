@@ -270,7 +270,7 @@ internal class AddUsingFix : DocumentEditorCodeFixProvider
                TryGetStatementsAfter(statement, semanticModel, cancellationToken, out _);
     }
 
-    // A goto cannot jump over a using declaration to a label after it.
+    // A goto cannot jump over a using declaration, forward to a label after it (CS8648) or backward to a label before it (CS8649).
     private static bool IsJumpedOver(StatementSyntax statement, SemanticModel? semanticModel, CancellationToken cancellationToken)
     {
         if (semanticModel is null)
@@ -279,22 +279,30 @@ internal class AddUsingFix : DocumentEditorCodeFixProvider
         }
 
         var (scope, candidates) = StatementsAfter(statement);
-        var labels = new HashSet<ISymbol>(SymbolEqualityComparer.Default);
+        var labelsAfter = new HashSet<ISymbol>(SymbolEqualityComparer.Default);
         foreach (var labeledStatement in candidates.SelectMany(x => x.DescendantNodesAndSelf().OfType<LabeledStatementSyntax>()))
         {
             if (semanticModel.GetDeclaredSymbol(labeledStatement, cancellationToken) is { } label)
             {
-                labels.Add(label);
+                labelsAfter.Add(label);
             }
         }
 
-        return labels.Count > 0 &&
+        var labelsBefore = new HashSet<ISymbol>(SymbolEqualityComparer.Default);
+        foreach (var labeledStatement in scope.DescendantNodes().OfType<LabeledStatementSyntax>().Where(x => x.SpanStart < statement.SpanStart))
+        {
+            if (semanticModel.GetDeclaredSymbol(labeledStatement, cancellationToken) is { } label)
+            {
+                labelsBefore.Add(label);
+            }
+        }
+
+        return (labelsAfter.Count > 0 || labelsBefore.Count > 0) &&
                scope.DescendantNodes()
                     .OfType<GotoStatementSyntax>()
-                    .Any(x => x.SpanStart < statement.SpanStart &&
-                              x.Expression is { } expression &&
+                    .Any(x => x.Expression is { } expression &&
                               semanticModel.GetSymbolInfo(expression, cancellationToken).Symbol is { } target &&
-                              labels.Contains(target));
+                              (x.SpanStart < statement.SpanStart ? labelsAfter : labelsBefore).Contains(target));
     }
 
     private static (SyntaxNode Scope, StatementSyntax[] Candidates) StatementsAfter(StatementSyntax statement)
