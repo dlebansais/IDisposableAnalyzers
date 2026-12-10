@@ -46,6 +46,15 @@ internal static class TupleFactory
                 }
             }
 
+            public interface IFactory<T>
+            {
+                T Create();
+
+                T Open();
+
+                T Get();
+            }
+
             public static class DisposableExtensions
             {
                 public static (Disposable, Disposable) Twice(this Disposable disposable) => (disposable, disposable);

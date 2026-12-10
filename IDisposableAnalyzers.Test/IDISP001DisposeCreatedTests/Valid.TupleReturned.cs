@@ -206,4 +206,25 @@ internal static partial class Valid<T>
             """.AssertReplace("var pair = Factory.Find();", statement);
         RoslynAssert.Valid(Analyzer, code, settings: Settings.Default.WithMetadataReferences(x => x.Append(TupleFactory.Reference)));
     }
+
+    [Test]
+    public static void ReturnedTupleFromGenericFactoryWithoutSource()
+    {
+        var code = """
+            namespace N
+            {
+                using BinaryReference;
+
+                public static class C
+                {
+                    public static void M(IFactory<(Disposable, int)> factory)
+                    {
+                        var pair = factory.Get();
+                        pair.ToString();
+                    }
+                }
+            }
+            """;
+        RoslynAssert.Valid(Analyzer, code, settings: Settings.Default.WithMetadataReferences(x => x.Append(TupleFactory.Reference)));
+    }
 }

@@ -228,6 +228,28 @@ internal static partial class Diagnostics
             RoslynAssert.Diagnostics(Analyzer, ExpectedDiagnostic, code, settings: Settings.Default.WithMetadataReferences(x => x.Append(TupleFactory.Reference)));
         }
 
+        [TestCase("factory.Create()")]
+        [TestCase("factory.Open()")]
+        public static void GenericFactoryMethodWithoutSource(string expression)
+        {
+            var code = """
+                namespace N
+                {
+                    using BinaryReference;
+
+                    public static class C
+                    {
+                        public static void M(IFactory<(Disposable, int)> factory)
+                        {
+                            ↓var pair = factory.Create();
+                            pair.Item2.ToString();
+                        }
+                    }
+                }
+                """.AssertReplace("factory.Create()", expression);
+            RoslynAssert.Diagnostics(Analyzer, ExpectedDiagnostic, code, settings: Settings.Default.WithMetadataReferences(x => x.Append(TupleFactory.Reference)));
+        }
+
         [TestCase("await Factory.CreateAsync()")]
         [TestCase("await Factory.CreateAsync().ConfigureAwait(false)")]
         [TestCase("await Factory.GetValueAsync()")]

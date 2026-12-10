@@ -413,9 +413,10 @@ internal static partial class Disposable
                    IsAssignableFrom(awaitedElementType, compilation);
         }
 
-        // A method that returns a tuple given as a type argument, such as Enumerable.First on a collection of tuples, returns a tuple that exists already.
+        // A method that returns a tuple given as a type argument, such as Enumerable.First on a collection of tuples, returns a tuple that exists already,
+        // unless its name says that it creates it, as for a single value.
         return TupleElementTypeOrNull(method.ReturnType, count, position) is { } elementType &&
-               !IsTypeArgument(method, method.ReturnType) &&
+               (IsNamedAsCreating(method) || !IsTypeArgument(method, method.ReturnType)) &&
                IsMethodCreating(method, elementType, compilation);
     }
 
@@ -457,8 +458,7 @@ internal static partial class Disposable
             return false;
         }
 
-        if (method.Name.StartsWith("Open", StringComparison.Ordinal) ||
-            method.Name.StartsWith("Create", StringComparison.Ordinal))
+        if (IsNamedAsCreating(method))
         {
             return true;
         }
@@ -485,6 +485,12 @@ internal static partial class Disposable
         }
 
         return true;
+    }
+
+    private static bool IsNamedAsCreating(IMethodSymbol method)
+    {
+        return method.Name.StartsWith("Open", StringComparison.Ordinal) ||
+               method.Name.StartsWith("Create", StringComparison.Ordinal);
     }
 
     private static bool AnyMatch(ITypeSymbol type, ImmutableArray<ITypeSymbol> typeArguments)
