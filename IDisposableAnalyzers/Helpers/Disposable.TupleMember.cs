@@ -64,7 +64,7 @@ internal static partial class Disposable
                 !IsStoredElsewhere(recursive))
             {
                 created.Add(position);
-                isMixed |= IsAnyCachedOrInjected(recursive, semanticModel, cancellationToken);
+                isMixed |= IsAnyCachedOrInjectedExceptOwnElements(member, recursive, semanticModel, cancellationToken);
             }
         }
 
@@ -98,7 +98,7 @@ internal static partial class Disposable
 
         using var walker = AssignedValueWalker.Borrow(member.Symbol, semanticModel, cancellationToken);
         using var recursive = RecursiveValues.Borrow(MemberElementValues(member, walker, TupleElementCount(tupleType), position, semanticModel, cancellationToken, out _), semanticModel, cancellationToken);
-        return IsAnyCachedOrInjected(recursive, semanticModel, cancellationToken);
+        return IsAnyCachedOrInjectedExceptOwnElements(member, recursive, semanticModel, cancellationToken);
     }
 
     // A tuple member that is not assigned as a whole, and whose elements are all assigned in the same SetUp, OneTimeSetUp, TestInitialize, ClassInitialize
@@ -211,6 +211,33 @@ internal static partial class Disposable
             }
 
             return identifier;
+        }
+    }
+
+    // An element of the member itself, as in this.pair = (this.pair.Item1, count) or this.pair.Item1 = this.pair.Item2, keeps or moves a value the member already holds,
+    // which is not an injected value.
+    private static bool IsAnyCachedOrInjectedExceptOwnElements(FieldOrProperty member, RecursiveValues values, SemanticModel semanticModel, CancellationToken cancellationToken)
+    {
+        var others = new List<ExpressionSyntax>();
+        values.Reset();
+        while (values.MoveNext())
+        {
+            if (!IsOwnElement(values.Current))
+            {
+                others.Add(values.Current);
+            }
+        }
+
+        using var recursive = RecursiveValues.Borrow(others, semanticModel, cancellationToken);
+        return IsAnyCachedOrInjected(recursive, semanticModel, cancellationToken);
+
+        bool IsOwnElement(ExpressionSyntax value)
+        {
+            return value is MemberAccessExpressionSyntax { Expression: IdentifierNameSyntax or MemberAccessExpressionSyntax { Expression: ThisExpressionSyntax } } memberAccess &&
+                   TryGetElement(memberAccess.Expression, semanticModel, cancellationToken, out var element, out _) &&
+                   element == memberAccess &&
+                   semanticModel.GetSymbolSafe(memberAccess.Expression, cancellationToken) is { } symbol &&
+                   SymbolComparer.Equal(symbol.OriginalDefinition, member.Symbol);
         }
     }
 
