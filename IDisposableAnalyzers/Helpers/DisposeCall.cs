@@ -143,7 +143,7 @@ internal readonly struct DisposeCall
 
     internal bool IsDisposing(ISymbol symbol, SemanticModel semanticModel, CancellationToken cancellationToken)
     {
-        if (this.FindDisposed(semanticModel, cancellationToken) is { } disposed &&
+        if ((this.FindDisposed(semanticModel, cancellationToken) ?? this.FindExchanged(semanticModel, cancellationToken)) is { } disposed &&
             semanticModel.TryGetSymbol(disposed, cancellationToken, out var disposedSymbol))
         {
             if (BackingField.MemberOf(disposedSymbol).IsEquivalentTo(BackingField.MemberOf(symbol)))
@@ -172,5 +172,34 @@ internal readonly struct DisposeCall
                name == "Dispose" &&
                semanticModel.TryGetSymbol(candidate, cancellationToken, out var method) &&
                method is { IsStatic: false, IsExtensionMethod: false, ReturnsVoid: true, Parameters.Length: 0, ContainingType.IsRefLikeType: true };
+    }
+
+    // Interlocked.Exchange(ref x, value)?.Dispose() disposes the previous value of x.
+    private ExpressionSyntax? FindExchanged(SemanticModel semanticModel, CancellationToken cancellationToken)
+    {
+        return this.Invocation switch
+        {
+            { Expression: MemberAccessExpressionSyntax { Expression: { } expression } } => FindLocation(expression),
+            { Expression: MemberBindingExpressionSyntax _, Parent: ConditionalAccessExpressionSyntax { Expression: { } expression } } => FindLocation(expression),
+            _ => null,
+        };
+
+        ExpressionSyntax? FindLocation(ExpressionSyntax candidate)
+        {
+            return candidate switch
+            {
+                ParenthesizedExpressionSyntax { Expression: { } expression } => FindLocation(expression),
+                CastExpressionSyntax { Expression: { } expression } => FindLocation(expression),
+                PostfixUnaryExpressionSyntax { Operand: { } expression, OperatorToken.ValueText: "!" } => FindLocation(expression),
+                BinaryExpressionSyntax { Left: { } expression, OperatorToken.ValueText: "as" } => FindLocation(expression),
+                InvocationExpressionSyntax { ArgumentList.Arguments: { Count: 2 } arguments } exchange
+                    when arguments[0] is { RefKindKeyword.ValueText: "ref", Expression: { } location } &&
+                         semanticModel.TryGetSymbol(exchange, cancellationToken, out var method) &&
+                         method is { MetadataName: "Exchange" } &&
+                         method.ContainingType == KnownSymbols.Interlocked
+                    => location,
+                _ => null,
+            };
+        }
     }
 }
