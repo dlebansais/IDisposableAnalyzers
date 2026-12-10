@@ -79,7 +79,8 @@ internal class CreateAndAssignFieldFix : DocumentEditorCodeFixProvider
                 }
             }
             else if (diagnostic.Id == Descriptors.IDISP004DoNotIgnoreCreated.Id &&
-                     syntaxRoot?.FindNode(diagnostic.Location.SourceSpan).FirstAncestorOrSelf<ExpressionStatementSyntax>() is { } statement &&
+                     syntaxRoot is { } &&
+                     IgnoredCreation.TryFindStatement(syntaxRoot, diagnostic, out var statement) &&
                      IgnoredCreation.IsDisposableStatement(statement, semanticModel, context.CancellationToken) &&
                      statement.Ancestors().FirstOrDefault(x => x is ConstructorDeclarationSyntax or AnonymousFunctionExpressionSyntax or LocalFunctionStatementSyntax) is ConstructorDeclarationSyntax { Parent: TypeDeclarationSyntax parent } ctor)
             {

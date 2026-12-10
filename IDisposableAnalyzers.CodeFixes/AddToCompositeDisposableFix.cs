@@ -49,7 +49,7 @@ internal class AddToCompositeDisposableFix : DocumentEditorCodeFixProvider
             foreach (var diagnostic in context.Diagnostics)
             {
                 if (syntaxRoot is { } &&
-                    syntaxRoot.TryFindNodeOrAncestor(diagnostic, out ExpressionStatementSyntax? statement) &&
+                    IgnoredCreation.TryFindStatement(syntaxRoot, diagnostic, out var statement) &&
                     statement is { Expression: { } expression } &&
                     IgnoredCreation.IsDisposableStatement(statement, semanticModel, context.CancellationToken) &&
                     !IsAsyncOnly(expression))

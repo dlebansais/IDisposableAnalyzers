@@ -148,7 +148,7 @@ internal class AddUsingFix : DocumentEditorCodeFixProvider
             }
             else if (diagnostic.Id == Descriptors.IDISP004DoNotIgnoreCreated.Id &&
                      syntaxRoot is { } &&
-                     syntaxRoot.TryFindNodeOrAncestor(diagnostic, out ExpressionStatementSyntax? statement) &&
+                     IgnoredCreation.TryFindStatement(syntaxRoot, diagnostic, out var statement) &&
                      statement.Parent is BlockSyntax or GlobalStatementSyntax &&
                      IgnoredCreation.IsDisposableStatement(statement, semanticModel, context.CancellationToken) &&
                      CanAddUsingToEndOfBlock(statement, semanticModel, context.CancellationToken) &&

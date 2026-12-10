@@ -63,4 +63,49 @@ namespace N
         RoslynAssert.NoFix(Analyzer, CreateAndAssignFieldFix, ExpectedDiagnostic, code);
         RoslynAssert.NoFix(Analyzer, AddToCompositeDisposableFix, ExpectedDiagnostic, code);
     }
+
+    [TestCase("this.OnEvent(() => ↓File.OpenRead(path));")]
+    [TestCase("this.Subscribe(() => ↓File.OpenRead(path));")]
+    [TestCase("this.Subscribe(x => ↓File.OpenRead(x));")]
+    public static void WhenCreationIsTheBodyOfAVoidLambdaPassedToADisposableCall(string statement)
+    {
+        var code = @"
+namespace N
+{
+    using System;
+    using System.IO;
+    using System.Reactive.Disposables;
+
+    public sealed class C : IDisposable
+    {
+        private readonly CompositeDisposable disposables = new();
+
+        public C(string path)
+        {
+            STATEMENT
+        }
+
+        public void M(string path)
+        {
+            STATEMENT
+        }
+
+        public void Dispose() => this.disposables.Dispose();
+
+        private C OnEvent(Action action)
+        {
+            action();
+            return this;
+        }
+
+        private IDisposable Subscribe(Action action) => this.disposables;
+
+        private IDisposable Subscribe(Action<string> action) => this.disposables;
+    }
+}".AssertReplace("STATEMENT", statement);
+
+        RoslynAssert.NoFix(Analyzer, AddUsingFix, ExpectedDiagnostic, code);
+        RoslynAssert.NoFix(Analyzer, CreateAndAssignFieldFix, ExpectedDiagnostic, code);
+        RoslynAssert.NoFix(Analyzer, AddToCompositeDisposableFix, ExpectedDiagnostic, code);
+    }
 }
