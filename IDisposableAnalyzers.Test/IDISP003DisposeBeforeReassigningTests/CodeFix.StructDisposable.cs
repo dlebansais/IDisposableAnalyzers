@@ -65,5 +65,56 @@ internal static partial class CodeFix
 
             RoslynAssert.CodeFix(Analyzer, Fix, ExpectedDiagnostic, before, after);
         }
+
+        [Test]
+        public static void RefStructWithPatternDisposeReassigned()
+        {
+            var before = """
+                namespace N
+                {
+                    public ref struct R
+                    {
+                        public void Dispose()
+                        {
+                        }
+                    }
+
+                    public static class C
+                    {
+                        public static void M()
+                        {
+                            var r = new R();
+                            ↓r = new R();
+                            r.Dispose();
+                        }
+                    }
+                }
+                """;
+
+            var after = """
+                namespace N
+                {
+                    public ref struct R
+                    {
+                        public void Dispose()
+                        {
+                        }
+                    }
+
+                    public static class C
+                    {
+                        public static void M()
+                        {
+                            var r = new R();
+                            r.Dispose();
+                            r = new R();
+                            r.Dispose();
+                        }
+                    }
+                }
+                """;
+
+            RoslynAssert.CodeFix(Analyzer, Fix, ExpectedDiagnostic, before, after);
+        }
     }
 }

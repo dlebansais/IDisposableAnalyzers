@@ -61,11 +61,20 @@ internal static class IDisposableFactory
         var normalized = Normalize(accessed);
 
         // A value of a non-nullable value type is never null, and ?. does not compile on it.
-        if (normalized is not ParenthesizedExpressionSyntax &&
-            semanticModel.TryGetType(accessed, cancellationToken, out var accessedType) &&
+        if (semanticModel.TryGetType(accessed, cancellationToken, out var accessedType) &&
             accessedType is { IsValueType: true, OriginalDefinition.SpecialType: not SpecialType.System_Nullable_T })
         {
-            return DisposeStatement(normalized);
+            if (normalized is not ParenthesizedExpressionSyntax)
+            {
+                return DisposeStatement(normalized);
+            }
+
+            // A value type that does not convert to IDisposable, such as a ref struct with a Dispose method, cannot be used with as.
+            if (normalized is ParenthesizedExpressionSyntax { Expression: { } inner } &&
+                inner.IsKind(SyntaxKind.AsExpression))
+            {
+                return DisposeStatement(accessed.WithoutTrivia().WithLeadingElasticLineFeed());
+            }
         }
 
         return SyntaxFactory.ExpressionStatement(
