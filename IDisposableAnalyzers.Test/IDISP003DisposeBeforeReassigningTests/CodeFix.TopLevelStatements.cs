@@ -34,5 +34,39 @@ internal static partial class CodeFix
 
             RoslynAssert.CodeFix(Analyzer, Fix, ExpectedDiagnostic, before, after, settings: ConsoleApplication);
         }
+
+        [Test]
+        public static void LocalAssignedInExpressionBodiedLocalFunction()
+        {
+            var before = """
+                using System;
+                using System.IO;
+
+                var stream = File.OpenRead("a");
+                Console.WriteLine(stream.Length);
+                Reset();
+                stream.Dispose();
+
+                void Reset() => ↓stream = File.OpenRead("b");
+                """;
+
+            var after = """
+                using System;
+                using System.IO;
+
+                var stream = File.OpenRead("a");
+                Console.WriteLine(stream.Length);
+                Reset();
+                stream.Dispose();
+
+                void Reset()
+                {
+                    stream?.Dispose();
+                    stream = File.OpenRead("b");
+                }
+                """;
+
+            RoslynAssert.CodeFix(Analyzer, Fix, ExpectedDiagnostic, before, after, settings: ConsoleApplication);
+        }
     }
 }

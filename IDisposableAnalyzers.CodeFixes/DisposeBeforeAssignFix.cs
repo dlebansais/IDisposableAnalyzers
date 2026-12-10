@@ -136,6 +136,26 @@ internal class DisposeBeforeAssignFix : DocumentEditorCodeFixProvider
                                   IDisposableFactory.DisposeStatement(disposable, editor.SemanticModel, cancellationToken),
                                   SyntaxFactory.ReturnStatement(x.ExpressionBody!.Expression))));
                 break;
+            case ArrowExpressionClauseSyntax { Parent: LocalFunctionStatementSyntax { ReturnType: PredefinedTypeSyntax { Keyword.ValueText: "void" } } localFunction }:
+                editor.ReplaceNode(
+                    localFunction,
+                    x => x.WithExpressionBody(null)
+                          .WithSemicolonToken(SyntaxFactory.Token(SyntaxKind.None))
+                          .WithBody(
+                              SyntaxFactory.Block(
+                                  IDisposableFactory.DisposeStatement(disposable, editor.SemanticModel, cancellationToken),
+                                  SyntaxFactory.ExpressionStatement(x.ExpressionBody!.Expression))));
+                break;
+            case ArrowExpressionClauseSyntax { Parent: LocalFunctionStatementSyntax localFunction }:
+                editor.ReplaceNode(
+                    localFunction,
+                    x => x.WithExpressionBody(null)
+                          .WithSemicolonToken(SyntaxFactory.Token(SyntaxKind.None))
+                          .WithBody(
+                              SyntaxFactory.Block(
+                                  IDisposableFactory.DisposeStatement(disposable, editor.SemanticModel, cancellationToken),
+                                  SyntaxFactory.ReturnStatement(x.ExpressionBody!.Expression))));
+                break;
             case ArrowExpressionClauseSyntax { Parent: AccessorDeclarationSyntax accessor }
                 when accessor.IsKind(SyntaxKind.GetAccessorDeclaration):
                 editor.ReplaceNode(
