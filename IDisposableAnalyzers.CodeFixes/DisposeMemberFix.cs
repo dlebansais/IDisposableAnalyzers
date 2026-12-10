@@ -205,6 +205,10 @@ internal class DisposeMemberFix : DocumentEditorCodeFixProvider
                         case { Identifier.ValueText: "Dispose" }:
                         case { Identifier.ValueText: "DisposeAsync" }:
                             break;
+
+                        // An abstract or incomplete cleanup method has no statements to add to.
+                        case { Body: null, ExpressionBody: null }:
+                            break;
                         default:
                             context.RegisterCodeFix(
                                 $"{symbol.Name}.Dispose() in {method}",

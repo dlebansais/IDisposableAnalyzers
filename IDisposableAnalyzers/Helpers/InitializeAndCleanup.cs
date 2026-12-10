@@ -126,7 +126,7 @@ internal static class InitializeAndCleanup
                         {
                             if (Attribute.TryFind(methodDeclaration, tearDownAttributeType, semanticModel, cancellationToken, out _))
                             {
-                                return methodDeclaration;
+                                return Implementation(methodDeclaration, type, cancellationToken);
                             }
                         }
                     }
@@ -140,6 +140,26 @@ internal static class InitializeAndCleanup
         }
 
         return null;
+
+        // The attributes of a partial method can be on its definition, while its statements are in its implementation.
+        static MethodDeclarationSyntax Implementation(MethodDeclarationSyntax declaration, INamedTypeSymbol type, CancellationToken cancellationToken)
+        {
+            if (declaration is { Body: null, ExpressionBody: null })
+            {
+                foreach (var member in type.GetMembers(declaration.Identifier.ValueText))
+                {
+                    if (member is IMethodSymbol { PartialImplementationPart: { } implementation } method &&
+                        method.DeclaringSyntaxReferences.Any(x => x.GetSyntax(cancellationToken) == declaration) &&
+                        implementation.DeclaringSyntaxReferences.TrySingle(out var reference) &&
+                        reference.GetSyntax(cancellationToken) is MethodDeclarationSyntax implementationDeclaration)
+                    {
+                        return implementationDeclaration;
+                    }
+                }
+            }
+
+            return declaration;
+        }
 
         static QualifiedType? TearDownAttribute(ITypeSymbol? initializeAttribute)
         {
