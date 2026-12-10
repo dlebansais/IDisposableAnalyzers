@@ -1,4 +1,4 @@
-namespace IDisposableAnalyzers.Test.IDISP016DoNotUseDisposedInstanceTests;
+﻿namespace IDisposableAnalyzers.Test.IDISP016DoNotUseDisposedInstanceTests;
 
 using Gu.Roslyn.Asserts;
 using NUnit.Framework;

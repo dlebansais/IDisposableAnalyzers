@@ -1,4 +1,4 @@
-namespace IDisposableAnalyzers.Test.IDISP010CallBaseDisposeTests;
+﻿namespace IDisposableAnalyzers.Test.IDISP010CallBaseDisposeTests;
 
 using Gu.Roslyn.Asserts;
 using NUnit.Framework;
