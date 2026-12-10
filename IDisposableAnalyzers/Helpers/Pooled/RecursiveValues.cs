@@ -96,6 +96,19 @@ internal sealed class RecursiveValues : IEnumerator<ExpressionSyntax>
             return false;
         }
 
+        if (ImplicitUserDefinedConversion(assignedValue, this.semanticModel, this.cancellationToken) is { } conversion)
+        {
+            // The operand is converted, not replaced: a disposable it creates is still created, even if the conversion returns something else.
+            var converted = this.AddOperatorReturnValues(assignedValue, conversion);
+            var operand = this.AddOperandValues(assignedValue);
+            return converted || operand;
+        }
+
+        return this.AddOperandValues(assignedValue);
+    }
+
+    private bool AddOperandValues(ExpressionSyntax assignedValue)
+    {
         if (assignedValue.Parent is ArgumentSyntax argument &&
             argument.RefOrOutKeyword.IsKind(SyntaxKind.OutKeyword))
         {
@@ -116,11 +129,6 @@ internal sealed class RecursiveValues : IEnumerator<ExpressionSyntax>
 
             this.values.Add(assignedValue);
             return true;
-        }
-
-        if (ImplicitUserDefinedConversion(assignedValue, this.semanticModel, this.cancellationToken) is { } conversion)
-        {
-            return this.AddOperatorReturnValues(assignedValue, conversion);
         }
 
         switch (assignedValue)

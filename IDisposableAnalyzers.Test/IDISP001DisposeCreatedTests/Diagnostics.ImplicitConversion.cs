@@ -40,5 +40,80 @@ internal static partial class Diagnostics
 
             RoslynAssert.Diagnostics(Analyzer, ExpectedDiagnostic, code);
         }
+
+        [Test]
+        public static void CreationConvertedToNonDisposable()
+        {
+            var code = """
+                namespace N;
+
+                using System;
+
+                public sealed class Foo : IDisposable
+                {
+                    public string Name { get; } = string.Empty;
+
+                    public static implicit operator Bar(Foo foo) => new Bar(foo.Name);
+
+                    public void Dispose()
+                    {
+                    }
+                }
+
+                public sealed class Bar
+                {
+                    public Bar(string name)
+                    {
+                        this.Name = name;
+                    }
+
+                    public string Name { get; }
+                }
+
+                public static class C
+                {
+                    public static string M()
+                    {
+                        ↓Bar b = new Foo();
+                        return b.Name;
+                    }
+                }
+                """;
+
+            RoslynAssert.Diagnostics(Analyzer, ExpectedDiagnostic, code);
+        }
+
+        [Test]
+        public static void CreationConvertedToNonDisposableWrapper()
+        {
+            var code = """
+                namespace N;
+
+                using System.IO;
+
+                public readonly struct Result<T>
+                {
+                    public Result(T value)
+                    {
+                        this.Value = value;
+                    }
+
+                    public T Value { get; }
+
+                    public static implicit operator Result<T>(T value) => new(value);
+                }
+
+                public static class C
+                {
+                    public static long M(string path)
+                    {
+                        ↓Result<Stream> r = File.OpenRead(path);
+                        return r.Value.Length;
+                    }
+                }
+                """;
+
+            RoslynAssert.Diagnostics(Analyzer, ExpectedDiagnostic, code);
+        }
     }
 }
