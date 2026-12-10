@@ -57,9 +57,20 @@ internal static class IDisposableFactory
 
     internal static ExpressionStatementSyntax DisposeStatement(ExpressionSyntax disposable, SemanticModel semanticModel, CancellationToken cancellationToken)
     {
+        var accessed = MemberAccess(disposable);
+        var normalized = Normalize(accessed);
+
+        // A value of a non-nullable value type is never null, and ?. does not compile on it.
+        if (normalized is not ParenthesizedExpressionSyntax &&
+            semanticModel.TryGetType(accessed, cancellationToken, out var accessedType) &&
+            accessedType is { IsValueType: true, OriginalDefinition.SpecialType: not SpecialType.System_Nullable_T })
+        {
+            return DisposeStatement(normalized);
+        }
+
         return SyntaxFactory.ExpressionStatement(
             SyntaxFactory.ConditionalAccessExpression(
-                Normalize(MemberAccess(disposable)),
+                normalized,
                 SyntaxFactory.InvocationExpression(
                     SyntaxFactory.MemberBindingExpression(SyntaxFactory.Token(SyntaxKind.DotToken), Dispose))));
 
