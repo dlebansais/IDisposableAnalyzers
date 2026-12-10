@@ -84,7 +84,7 @@ internal class AddUsingFix : DocumentEditorCodeFixProvider
                 }
                 else if (syntaxRoot is { } &&
                          syntaxRoot.TryFindNodeOrAncestor(diagnostic, out StatementSyntax? statement) &&
-                         !DeclaresTuple(statement, semanticModel, context.CancellationToken) &&
+                         !DeclaresNotDisposable(statement, semanticModel, context.CancellationToken) &&
                          TryGetAwaitKeyword(statement, DisposedExpression(statement), semanticModel, context.CancellationToken, out var awaitKeyword))
                 {
                     switch (statement)
@@ -198,8 +198,8 @@ internal class AddUsingFix : DocumentEditorCodeFixProvider
         };
     }
 
-    // A tuple is not disposable: the diagnostic is about its created elements, and using on the tuple does not compile.
-    private static bool DeclaresTuple(StatementSyntax statement, SemanticModel? semanticModel, CancellationToken cancellationToken)
+    // A tuple, a nullable tuple or object is not disposable: the diagnostic is about the created elements of a tuple, and using on such a local does not compile.
+    private static bool DeclaresNotDisposable(StatementSyntax statement, SemanticModel? semanticModel, CancellationToken cancellationToken)
     {
         // A deconstruction such as var (a, b) = ... cannot be the resource of a using statement.
         if (statement is ExpressionStatementSyntax { Expression: AssignmentExpressionSyntax { Left: TupleExpressionSyntax or DeclarationExpressionSyntax } })
@@ -208,10 +208,8 @@ internal class AddUsingFix : DocumentEditorCodeFixProvider
         }
 
         return statement is LocalDeclarationStatementSyntax { Declaration.Type: { } type } &&
-               semanticModel?.GetTypeInfo(type, cancellationToken).Type is INamedTypeSymbol namedType &&
-               (namedType.IsTupleType ||
-                (namedType.ContainingNamespace is { MetadataName: "System", ContainingNamespace.IsGlobalNamespace: true } &&
-                 namedType.MetadataName.StartsWith("Tuple`", StringComparison.Ordinal)));
+               semanticModel?.GetTypeInfo(type, cancellationToken).Type is { } localType and not (IErrorTypeSymbol or IDynamicTypeSymbol or ITypeParameterSymbol) &&
+               !Disposable.IsAssignableFrom(localType, semanticModel.Compilation);
     }
 
     // A value of a type that implements only IAsyncDisposable needs await using, which is only possible in an async function.
