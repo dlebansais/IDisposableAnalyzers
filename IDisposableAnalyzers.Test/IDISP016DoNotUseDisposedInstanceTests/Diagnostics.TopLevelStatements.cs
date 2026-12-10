@@ -61,5 +61,22 @@ internal static partial class Diagnostics
 
             RoslynAssert.Diagnostics(Analyzer, ExpectedDiagnostic, code, settings: ConsoleApplication);
         }
+
+        [TestCase("System.Action a = Print; a();")]
+        [TestCase("System.Threading.Tasks.Task.Run(Print).Wait();")]
+        public static void LocalFunctionAsMethodGroupAfterDispose(string use)
+        {
+            var code = """
+                using System.IO;
+
+                var stream = File.OpenRead("a.txt");
+                ↓stream.Dispose();
+                System.Action a = Print; a();
+
+                void Print() => System.Console.WriteLine(stream.Length);
+                """.AssertReplace("System.Action a = Print; a();", use);
+
+            RoslynAssert.Diagnostics(Analyzer, ExpectedDiagnostic, code, settings: ConsoleApplication);
+        }
     }
 }

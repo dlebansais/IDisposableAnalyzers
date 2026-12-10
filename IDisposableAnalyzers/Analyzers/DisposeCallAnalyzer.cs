@@ -164,12 +164,13 @@ internal class DisposeCallAnalyzer : DiagnosticAnalyzer
                     return false;
                 }
 
-                foreach (var call in scope.DescendantNodes().OfType<InvocationExpressionSyntax>())
+                // A call runs the local function there, and a method group converted to a delegate there can run it from then on.
+                foreach (var reference in scope.DescendantNodes().OfType<IdentifierNameSyntax>())
                 {
-                    if (call.Expression is IdentifierNameSyntax { Identifier.ValueText: { } name } &&
-                        name == localFunctionSymbol.Name &&
-                        SymbolEqualityComparer.Default.Equals(context.SemanticModel.GetSymbolInfo(call, context.CancellationToken).Symbol, localFunctionSymbol) &&
-                        IsExecutedAfterInvocation(call, scope, visited))
+                    if (reference.Identifier.ValueText == localFunctionSymbol.Name &&
+                        !IsInNameof(reference) &&
+                        SymbolEqualityComparer.Default.Equals(context.SemanticModel.GetSymbolInfo(reference, context.CancellationToken).Symbol, localFunctionSymbol) &&
+                        IsExecutedAfterInvocation(reference, scope, visited))
                     {
                         return true;
                     }

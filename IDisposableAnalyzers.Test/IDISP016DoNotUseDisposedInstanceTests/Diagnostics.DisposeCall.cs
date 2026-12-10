@@ -288,5 +288,36 @@ namespace N
 
             RoslynAssert.Diagnostics(Analyzer, ExpectedDiagnostic, code);
         }
+
+        [TestCase("Action a = Print; a();")]
+        [TestCase("Run(Print);")]
+        [TestCase("Run(new Action(Print));")]
+        [TestCase("System.Threading.Tasks.Task.Run(Print).Wait();")]
+        public static void LocalFunctionAsMethodGroupAfterDispose(string use)
+        {
+            var code = """
+                namespace N
+                {
+                    using System;
+                    using System.IO;
+
+                    public static class C
+                    {
+                        public static void M(string fileName)
+                        {
+                            var stream = File.OpenRead(fileName);
+                            ↓stream.Dispose();
+                            Run(Print);
+
+                            void Print() => Console.WriteLine(stream.Length);
+                        }
+
+                        private static void Run(Action action) => action();
+                    }
+                }
+                """.AssertReplace("Run(Print);", use);
+
+            RoslynAssert.Diagnostics(Analyzer, ExpectedDiagnostic, code);
+        }
     }
 }

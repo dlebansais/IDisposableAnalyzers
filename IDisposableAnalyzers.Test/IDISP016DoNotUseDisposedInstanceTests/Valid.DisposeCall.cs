@@ -513,5 +513,33 @@ namespace N
 
             RoslynAssert.Valid(Analyzer, Descriptor, code);
         }
+
+        [Test]
+        public static void LocalFunctionAsMethodGroupBeforeDispose()
+        {
+            var code = """
+                namespace N
+                {
+                    using System;
+                    using System.IO;
+
+                    public static class C
+                    {
+                        public static void M(string fileName)
+                        {
+                            var stream = File.OpenRead(fileName);
+                            Run(Print);
+                            stream.Dispose();
+
+                            void Print() => Console.WriteLine(stream.Length);
+                        }
+
+                        private static void Run(Action action) => action();
+                    }
+                }
+                """;
+
+            RoslynAssert.Valid(Analyzer, Descriptor, code);
+        }
     }
 }
