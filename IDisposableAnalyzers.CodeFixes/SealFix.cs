@@ -95,8 +95,7 @@ internal class SealFix : DocumentEditorCodeFixProvider
 
         static bool NeedsRewrite(ISymbol member)
         {
-            return member is not INamedTypeSymbol &&
-                   !member.IsImplicitlyDeclared &&
+            return !member.IsImplicitlyDeclared &&
                    !member.IsOverride &&
                    (member.IsVirtual ||
                     member.DeclaredAccessibility is Accessibility.Protected or Accessibility.ProtectedOrInternal or Accessibility.ProtectedAndInternal);
@@ -112,7 +111,7 @@ internal class SealFix : DocumentEditorCodeFixProvider
     {
         // Same rewrite as SealRewriter does for classes: protected -> private and remove virtual, top level members only.
         var rewriter = new SealRewriter();
-        var members = recordDeclaration.Members.Select(x => x is BaseTypeDeclarationSyntax ? x : (MemberDeclarationSyntax)rewriter.Visit(x));
+        var members = recordDeclaration.Members.Select(x => (MemberDeclarationSyntax)rewriter.Visit(x));
         var modifiers = recordDeclaration.Modifiers.IndexOf(SyntaxKind.PartialKeyword) is var index && index >= 0
             ? recordDeclaration.Modifiers.Insert(index, SyntaxFactory.Token(SyntaxKind.SealedKeyword))
             : recordDeclaration.Modifiers.Add(SyntaxFactory.Token(SyntaxKind.SealedKeyword));

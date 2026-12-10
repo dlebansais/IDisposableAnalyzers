@@ -138,6 +138,7 @@ internal static class CodeFix
     [TestCase("public virtual void M() { }")]
     [TestCase("public int P { get; protected set; }")]
     [TestCase("protected virtual event System.EventHandler? E { add { } remove { } }")]
+    [TestCase("protected class Nested { }")]
     public static void NoFixWhenOtherPartHasMemberToRewrite(string member)
     {
         var part1 = """
@@ -206,5 +207,131 @@ internal static class CodeFix
             }
             """;
         RoslynAssert.CodeFix(Analyzer, Fix, ExpectedDiagnostic, new[] { part1, part2 }, new[] { after1, part2 });
+    }
+
+    [TestCase("class", "class")]
+    [TestCase("class", "struct")]
+    [TestCase("class", "interface")]
+    [TestCase("class", "record")]
+    [TestCase("class", "enum")]
+    [TestCase("record", "class")]
+    [TestCase("record", "struct")]
+    public static void ProtectedNestedType(string kind, string nestedKind)
+    {
+        var before = $$"""
+            namespace N;
+
+            using System;
+
+            public {{kind}} ↓C : IDisposable
+            {
+                public void Dispose()
+                {
+                }
+
+                protected {{nestedKind}} Nested
+                {
+                }
+            }
+            """;
+
+        var after = $$"""
+            namespace N;
+
+            using System;
+
+            public sealed {{kind}} C : IDisposable
+            {
+                public void Dispose()
+                {
+                }
+
+                private {{nestedKind}} Nested
+                {
+                }
+            }
+            """;
+        RoslynAssert.CodeFix(Analyzer, Fix, ExpectedDiagnostic, before, after);
+    }
+
+    [TestCase("class")]
+    [TestCase("record")]
+    public static void ProtectedNestedDelegate(string kind)
+    {
+        var before = $$"""
+            namespace N;
+
+            using System;
+
+            public {{kind}} ↓C : IDisposable
+            {
+                public void Dispose()
+                {
+                }
+
+                protected delegate void D();
+            }
+            """;
+
+        var after = $$"""
+            namespace N;
+
+            using System;
+
+            public sealed {{kind}} C : IDisposable
+            {
+                public void Dispose()
+                {
+                }
+
+                private delegate void D();
+            }
+            """;
+        RoslynAssert.CodeFix(Analyzer, Fix, ExpectedDiagnostic, before, after);
+    }
+
+    [Test]
+    public static void ProtectedNestedTypeKeepsItsMembers()
+    {
+        var before = """
+            namespace N;
+
+            using System;
+
+            public class ↓C : IDisposable
+            {
+                public void Dispose()
+                {
+                }
+
+                protected class Nested
+                {
+                    protected virtual void M()
+                    {
+                    }
+                }
+            }
+            """;
+
+        var after = """
+            namespace N;
+
+            using System;
+
+            public sealed class C : IDisposable
+            {
+                public void Dispose()
+                {
+                }
+
+                private class Nested
+                {
+                    protected virtual void M()
+                    {
+                    }
+                }
+            }
+            """;
+        RoslynAssert.CodeFix(Analyzer, Fix, ExpectedDiagnostic, before, after);
     }
 }

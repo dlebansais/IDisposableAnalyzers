@@ -34,11 +34,22 @@ public sealed class SealRewriter : CSharpSyntaxRewriter
     }
 
     /// <inheritdoc />
-    public override SyntaxNode VisitClassDeclaration(ClassDeclarationSyntax node)
-    {
-        // We only want to make the top level class sealed.
-        return node;
-    }
+    public override SyntaxNode VisitClassDeclaration(ClassDeclarationSyntax node) => UpdateNestedType(node);
+
+    /// <inheritdoc />
+    public override SyntaxNode VisitStructDeclaration(StructDeclarationSyntax node) => UpdateNestedType(node);
+
+    /// <inheritdoc />
+    public override SyntaxNode VisitInterfaceDeclaration(InterfaceDeclarationSyntax node) => UpdateNestedType(node);
+
+    /// <inheritdoc />
+    public override SyntaxNode VisitRecordDeclaration(RecordDeclarationSyntax node) => UpdateNestedType(node);
+
+    /// <inheritdoc />
+    public override SyntaxNode VisitEnumDeclaration(EnumDeclarationSyntax node) => UpdateNestedType(node);
+
+    /// <inheritdoc />
+    public override SyntaxNode VisitDelegateDeclaration(DelegateDeclarationSyntax node) => UpdateNestedType(node);
 
     /// <inheritdoc />
     public override SyntaxNode VisitFieldDeclaration(FieldDeclarationSyntax node)
@@ -152,6 +163,19 @@ public sealed class SealRewriter : CSharpSyntaxRewriter
         }
 
         return result != modifiers;
+    }
+
+    private static MemberDeclarationSyntax UpdateNestedType(MemberDeclarationSyntax node)
+    {
+        if (node is null)
+        {
+            throw new System.ArgumentNullException(nameof(node));
+        }
+
+        // A protected nested type is a new protected member of the sealed type (CS0628), but its own members are left unchanged.
+        return TryUpdate(node.Modifiers, out var modifiers)
+            ? node.WithModifiers(modifiers)
+            : node;
     }
 
     private ClassDeclarationSyntax SealCore(ClassDeclarationSyntax classDeclaration)
