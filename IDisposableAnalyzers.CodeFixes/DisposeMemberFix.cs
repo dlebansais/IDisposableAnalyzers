@@ -80,6 +80,10 @@ internal class DisposeMemberFix : DocumentEditorCodeFixProvider
 
                     switch (method)
                     {
+                        // A statement added after a final throw, such as in a generated stub, is unreachable.
+                        case { Body: { } }
+                            when AddsAfterFinalThrow(method, semanticModel, context.CancellationToken):
+                            break;
                         case { Identifier.ValueText: "DisposeAsync" }
                             when IDisposableFactory.MemberAccessContext.Create(disposable, method, semanticModel, context.CancellationToken) is { NotNull: { } } &&
                                  CanBecomeAsync(method):
@@ -318,6 +322,26 @@ internal class DisposeMemberFix : DocumentEditorCodeFixProvider
                 _ => false,
             },
             _ => false,
+        };
+    }
+
+    // The dispose statements go after the last statement, except in a Dispose method that checks disposing or calls the base Dispose.
+    private static bool AddsAfterFinalThrow(MethodDeclarationSyntax method, SemanticModel semanticModel, CancellationToken cancellationToken)
+    {
+        if (method.Body?.Statements.LastOrDefault() is not ThrowStatementSyntax)
+        {
+            return false;
+        }
+
+        return method switch
+        {
+            { Identifier.ValueText: "Dispose", ParameterList.Parameters.Count: 1 }
+            => !(TryFindIfNotDisposingReturn(method, out var ifNotDisposingReturn) && ifNotDisposingReturn.Parent is BlockSyntax) &&
+               !TryFindIfDisposing(method, out _) &&
+               DisposeMethod.FindBaseCall(method, semanticModel, cancellationToken) is not { Parent: { } },
+            { Identifier.ValueText: "Dispose", ParameterList.Parameters.Count: 0 }
+            => DisposeMethod.FindBaseCall(method, semanticModel, cancellationToken) is not { Parent: { } },
+            _ => true,
         };
     }
 

@@ -26,7 +26,7 @@ internal class AddBaseCallFix : DocumentEditorCodeFixProvider
         foreach (var diagnostic in context.Diagnostics)
         {
             if (syntaxRoot?.FindNode(diagnostic.Location.SourceSpan) is MethodDeclarationSyntax disposeMethod &&
-                disposeMethod is { Body: { } } or { ExpressionBody.Expression: not ThrowExpressionSyntax })
+                CanAddStatement(disposeMethod))
             {
                 if (disposeMethod is { ParameterList.Parameters: { Count: 1 } parameters } &&
                     parameters.TrySingle(out var parameter))
@@ -68,6 +68,17 @@ internal class AddBaseCallFix : DocumentEditorCodeFixProvider
                 }
             }
         }
+    }
+
+    // A throw expression body cannot become a statement, and a statement added after a final throw is unreachable.
+    private static bool CanAddStatement(MethodDeclarationSyntax method)
+    {
+        return method switch
+        {
+            { Body: { } body } => body.Statements.LastOrDefault() is not ThrowStatementSyntax,
+            { ExpressionBody.Expression: { } expression } => expression is not ThrowExpressionSyntax,
+            _ => false,
+        };
     }
 
     private static MethodDeclarationSyntax WithStatement(MethodDeclarationSyntax method, StatementSyntax statement)
