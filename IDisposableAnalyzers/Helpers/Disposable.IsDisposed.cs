@@ -19,6 +19,8 @@ internal static partial class Disposable
             {
                 if (invocation.IsExecutedBefore(expression) == ExecutedBefore.No ||
                     IsInNestedAnonymousFunction(invocation, block) ||
+                    IsInTypeDeclarationNextToTopLevelStatements(invocation, block) ||
+                    IsOutsideLocalFunctionOfExpression(invocation) ||
                     IsLocalRedeclaredInLoopBefore(invocation, block))
                 {
                     continue;
@@ -57,7 +59,7 @@ internal static partial class Disposable
 
         return false;
 
-        static BlockSyntax? Scope(SyntaxNode node)
+        static SyntaxNode? Scope(SyntaxNode node)
         {
             if (node.FirstAncestor<AnonymousFunctionExpressionSyntax>() is { Body: BlockSyntax lambdaBody })
             {
@@ -74,7 +76,8 @@ internal static partial class Disposable
                 return methodBody;
             }
 
-            return null;
+            // Top-level statements have no enclosing block, they run in order in the compilation unit.
+            return node.FirstAncestor<GlobalStatementSyntax>()?.Parent;
         }
 
         bool IsDisposedByInstanceMethod(InvocationExpressionSyntax invocation)
@@ -98,14 +101,28 @@ internal static partial class Disposable
             return !assignmentWalker.Assignments.Any(x => IsCreation(x.Right, semanticModel, cancellationToken));
         }
 
-        static bool IsInNestedAnonymousFunction(SyntaxNode node, BlockSyntax scope)
+        static bool IsInNestedAnonymousFunction(SyntaxNode node, SyntaxNode scope)
         {
             // A lambda inside the scope is not known to run before the expression.
             return node.FirstAncestor<AnonymousFunctionExpressionSyntax>() is { } lambda &&
                    scope.Contains(lambda);
         }
 
-        bool IsLocalRedeclaredInLoopBefore(InvocationExpressionSyntax invocation, BlockSyntax scope)
+        static bool IsInTypeDeclarationNextToTopLevelStatements(SyntaxNode node, SyntaxNode scope)
+        {
+            // The compilation unit is the scope of top-level statements, the types declared next to them do not run with them.
+            return scope is CompilationUnitSyntax &&
+                   node.FirstAncestor<GlobalStatementSyntax>() is null;
+        }
+
+        bool IsOutsideLocalFunctionOfExpression(SyntaxNode node)
+        {
+            // A local function can be called from anywhere in its scope, a statement before its declaration is not known to run before its body.
+            return expression.FirstAncestor<LocalFunctionStatementSyntax>() is { } localFunction &&
+                   !localFunction.Contains(node);
+        }
+
+        bool IsLocalRedeclaredInLoopBefore(InvocationExpressionSyntax invocation, SyntaxNode scope)
         {
             // A dispose after the expression only runs before it through the back edge of a loop.
             // When the local is declared inside the body of that loop, the back edge declares a new instance.

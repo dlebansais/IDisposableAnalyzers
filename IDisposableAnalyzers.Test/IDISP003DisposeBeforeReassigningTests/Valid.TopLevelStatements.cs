@@ -34,4 +34,22 @@ internal static partial class Valid<T>
 
         RoslynAssert.Valid(Analyzer, code, settings: ConsoleApplication);
     }
+
+    [TestCase("stream.Dispose(); stream = File.OpenRead(\"b.txt\");")]
+    [TestCase("if (stream.Length > 0) { stream.Dispose(); stream = File.OpenRead(\"b.txt\"); }")]
+    [TestCase("for (var i = 0; i < 2; i++) { stream.Dispose(); stream = File.OpenRead(\"b.txt\"); }")]
+    public static void LocalDisposedThenReassigned(string statement)
+    {
+        var code = """
+            using System.IO;
+
+            var stream = File.OpenRead("a.txt");
+            System.Console.WriteLine(stream.Length);
+            STATEMENT
+            System.Console.WriteLine(stream.Length);
+            stream.Dispose();
+            """.AssertReplace("STATEMENT", statement);
+
+        RoslynAssert.Valid(Analyzer, code, settings: ConsoleApplication);
+    }
 }
