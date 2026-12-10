@@ -106,6 +106,7 @@ internal static partial class Disposable
                 break;
             case { Symbol.ContainingSymbol: IMethodSymbol method, Source.Parent: ArgumentListSyntax { Parent: InvocationExpressionSyntax invocation } }:
                 if (method == KnownSymbols.Task.FromResult ||
+                    method == KnownSymbols.ValueTask.FromResult ||
                     (target.Symbol.Ordinal == 0 && WrapsReceiver(method)))
                 {
                     creation = invocation;
