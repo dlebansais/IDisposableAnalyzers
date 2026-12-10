@@ -600,12 +600,14 @@ internal class AddUsingFix : DocumentEditorCodeFixProvider
     {
         if (statement.Declaration.Type.IsVar &&
             statement.Declaration.Variables.TrySingle(out var declarator) &&
-            semanticModel.GetDeclaredSymbol(declarator, cancellationToken) is ILocalSymbol { Type: { } type })
+            semanticModel.GetDeclaredSymbol(declarator, cancellationToken) is ILocalSymbol { Type: { } type } local)
         {
-            // A var local is always nullable-annotated, the explicit type follows the null state of the initializer as the IDE does.
+            // A var local is always nullable-annotated, the explicit type follows the null state of the initializer and of the other writes as the IDE does.
             if (type is { IsReferenceType: true, NullableAnnotation: NullableAnnotation.Annotated } &&
                 declarator.Initializer is { Value: { } value } &&
-                semanticModel.GetTypeInfo(value, cancellationToken).Nullability.FlowState == NullableFlowState.NotNull)
+                IsNotNull(value) &&
+                statement.Parent is { } scope &&
+                scope.DescendantNodes().All(x => IsNotNullWrite(x, local)))
             {
                 type = type.WithNullableAnnotation(NullableAnnotation.NotAnnotated);
             }
@@ -614,6 +616,24 @@ internal class AddUsingFix : DocumentEditorCodeFixProvider
         }
 
         return statement.Declaration.Type.WithoutTrivia();
+
+        bool IsNotNull(ExpressionSyntax expression) => semanticModel.GetTypeInfo(expression, cancellationToken).Nullability.FlowState == NullableFlowState.NotNull;
+
+        bool IsLocal(ExpressionSyntax expression, ILocalSymbol candidate) => expression is IdentifierNameSyntax identifier &&
+                                                                             identifier.Identifier.ValueText == candidate.Name &&
+                                                                             SymbolEqualityComparer.Default.Equals(semanticModel.GetSymbolInfo(identifier, cancellationToken).Symbol, candidate);
+
+        bool IsNotNullWrite(SyntaxNode node, ILocalSymbol candidate)
+        {
+            return node switch
+            {
+                AssignmentExpressionSyntax { Left: { } left, Right: { } right } assignment when IsLocal(left, candidate)
+                    => !assignment.IsKind(SyntaxKind.SimpleAssignmentExpression) || IsNotNull(right),
+                ArgumentSyntax { Expression: { } expression } argument when !argument.RefKindKeyword.IsKind(SyntaxKind.None)
+                    => !IsLocal(expression, candidate),
+                _ => true,
+            };
+        }
     }
 
     private static void ReplaceWithUsing(DocumentEditor editor, InvocationExpressionSyntax invocation, CancellationToken cancellationToken)

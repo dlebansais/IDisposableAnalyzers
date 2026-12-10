@@ -93,4 +93,60 @@ namespace N
 }".AssertReplace("string text", $"{type} text").AssertReplace("ReadToEnd()", call);
         RoslynAssert.CodeFix(Analyzer, Fix, ExpectedDiagnostic, before, after);
     }
+
+    [TestCase("null", "string?")]
+    [TestCase("Console.ReadLine()", "string?")]
+    [TestCase("string.Empty", "string")]
+    public static void ReferenceTypeLocalDeclaredBeforeDisposeAssignedAfter(string value, string type)
+    {
+        var before = @"
+namespace N
+{
+    using System;
+    using System.IO;
+
+    public sealed class C
+    {
+        public string? M()
+        {
+            var stream = File.OpenRead(string.Empty);
+            var text = stream.ReadByte().ToString();
+            ↓stream.Dispose();
+            if (text.Length > 1)
+            {
+                text = null;
+            }
+
+            return text;
+        }
+    }
+}".AssertReplace("text = null", $"text = {value}");
+
+        var after = @"
+namespace N
+{
+    using System;
+    using System.IO;
+
+    public sealed class C
+    {
+        public string? M()
+        {
+            string? text;
+            using (var stream = File.OpenRead(string.Empty))
+            {
+                text = stream.ReadByte().ToString();
+            }
+
+            if (text.Length > 1)
+            {
+                text = null;
+            }
+
+            return text;
+        }
+    }
+}".AssertReplace("string? text", $"{type} text").AssertReplace("text = null", $"text = {value}");
+        RoslynAssert.CodeFix(Analyzer, Fix, ExpectedDiagnostic, before, after);
+    }
 }
