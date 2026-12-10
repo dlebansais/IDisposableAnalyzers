@@ -187,9 +187,54 @@ internal class ReturnValueAnalyzer : DiagnosticAnalyzer
             context.ReportDiagnostic(Diagnostic.Create(Descriptors.IDISP012PropertyShouldNotReturnCreated, returnValue.GetLocation()));
         }
 
-        if (!IsDisposableReturnTypeOrIgnored(ReturnType(context), context.Compilation))
+        if (!IsDisposableReturnTypeOrIgnored(ReturnType(context), context.Compilation) &&
+            !IsReturnTypeImposed(context))
         {
             context.ReportDiagnostic(Diagnostic.Create(Descriptors.IDISP005ReturnTypeShouldBeIDisposable, returnValue.GetLocation()));
+        }
+    }
+
+    private static bool IsReturnTypeImposed(SyntaxNodeAnalysisContext context)
+    {
+        // An override or an interface implementation cannot change the return type it inherits.
+        if (context.Node.FirstAncestorOrSelf<AnonymousFunctionExpressionSyntax>() is not null ||
+            context.Node.TryFirstAncestor(out LocalFunctionStatementSyntax? _))
+        {
+            return false;
+        }
+
+        return context.ContainingSymbol switch
+        {
+            IMethodSymbol { AssociatedSymbol: IPropertySymbol property } => IsImposed(property),
+            { } symbol => IsImposed(symbol),
+            _ => false,
+        };
+
+        static bool IsImposed(ISymbol symbol)
+        {
+            if (symbol.IsOverride)
+            {
+                return true;
+            }
+
+            if (symbol is IMethodSymbol { ExplicitInterfaceImplementations.IsEmpty: false } or
+                          IPropertySymbol { ExplicitInterfaceImplementations.IsEmpty: false })
+            {
+                return true;
+            }
+
+            foreach (var @interface in symbol.ContainingType.AllInterfaces)
+            {
+                foreach (var member in @interface.GetMembers(symbol.Name))
+                {
+                    if (SymbolEqualityComparer.Default.Equals(symbol.ContainingType.FindImplementationForInterfaceMember(member), symbol))
+                    {
+                        return true;
+                    }
+                }
+            }
+
+            return false;
         }
     }
 
