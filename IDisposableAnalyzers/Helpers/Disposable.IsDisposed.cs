@@ -1,5 +1,6 @@
 ﻿namespace IDisposableAnalyzers;
 
+using System.Linq;
 using System.Threading;
 
 using Gu.Roslyn.AnalyzerExtensions;
@@ -26,6 +27,11 @@ internal static partial class Disposable
                 if (DisposeCall.MatchAny(invocation, semanticModel, cancellationToken) is { } dispose &&
                     dispose.IsDisposing(symbol, semanticModel, cancellationToken) &&
                     !IsReassignedAfter(block, dispose))
+                {
+                    return true;
+                }
+
+                if (IsDisposedByInstanceMethod(invocation))
                 {
                     return true;
                 }
@@ -69,6 +75,27 @@ internal static partial class Disposable
             }
 
             return null;
+        }
+
+        bool IsDisposedByInstanceMethod(InvocationExpressionSyntax invocation)
+        {
+            // A method of the same instance, such as Close() or Reset(), that disposes the member and does not assign it a new created value.
+            if (symbol is not (IFieldSymbol { IsStatic: false } or IPropertySymbol { IsStatic: false }) ||
+                invocation.Expression is not (IdentifierNameSyntax or MemberAccessExpressionSyntax { Expression: ThisExpressionSyntax or BaseExpressionSyntax }) ||
+                semanticModel.GetSymbolSafe(invocation, cancellationToken) is not IMethodSymbol { IsStatic: false } method ||
+                !method.TrySingleDeclaration(cancellationToken, out MethodDeclarationSyntax? declaration))
+            {
+                return false;
+            }
+
+            using var disposeWalker = DisposeWalker.Borrow(declaration, semanticModel, cancellationToken);
+            if (!disposeWalker.Invocations.Any(x => x.IsDisposing(symbol, semanticModel, cancellationToken)))
+            {
+                return false;
+            }
+
+            using var assignmentWalker = AssignmentExecutionWalker.For(symbol, declaration, SearchScope.Instance, semanticModel, cancellationToken);
+            return !assignmentWalker.Assignments.Any(x => IsCreation(x.Right, semanticModel, cancellationToken));
         }
 
         static bool IsInNestedAnonymousFunction(SyntaxNode node, BlockSyntax scope)
