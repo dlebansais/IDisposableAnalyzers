@@ -72,6 +72,23 @@ internal static partial class Disposable
     // The elements of a tuple literal, of Tuple.Create(...) or of new Tuple<...>(...), when one of them is a creation.
     private static SeparatedSyntaxList<ArgumentSyntax>? TupleArguments(ExpressionSyntax value, SemanticModel semanticModel, CancellationToken cancellationToken)
     {
+        if (TupleElementArguments(value, semanticModel, cancellationToken) is { } candidates)
+        {
+            foreach (var argument in candidates)
+            {
+                if (IsCreation(argument.Expression, semanticModel, cancellationToken))
+                {
+                    return candidates;
+                }
+            }
+        }
+
+        return null;
+    }
+
+    // The elements of a tuple literal, of Tuple.Create(...) or of new Tuple<...>(...).
+    private static SeparatedSyntaxList<ArgumentSyntax>? TupleElementArguments(ExpressionSyntax value, SemanticModel semanticModel, CancellationToken cancellationToken)
+    {
         while (value is ParenthesizedExpressionSyntax { Expression: { } inner })
         {
             value = inner;
@@ -97,22 +114,11 @@ internal static partial class Disposable
             return null;
         }
 
-        if (arguments is { } candidates)
-        {
-            foreach (var argument in candidates)
-            {
-                if (IsCreation(argument.Expression, semanticModel, cancellationToken))
-                {
-                    return candidates;
-                }
-            }
-        }
-
-        return null;
+        return arguments;
     }
 
     // The element read by pair.ItemN or by a named element such as pair.Reader, and its position.
-    private static bool TryGetElement(IdentifierNameSyntax usage, SemanticModel semanticModel, CancellationToken cancellationToken, [NotNullWhen(true)] out MemberAccessExpressionSyntax? element, out int position)
+    private static bool TryGetElement(ExpressionSyntax usage, SemanticModel semanticModel, CancellationToken cancellationToken, [NotNullWhen(true)] out MemberAccessExpressionSyntax? element, out int position)
     {
         if (usage.Parent is MemberAccessExpressionSyntax { RawKind: (int)SyntaxKind.SimpleMemberAccessExpression } memberAccess &&
             memberAccess.Expression == usage &&

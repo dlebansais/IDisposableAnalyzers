@@ -42,9 +42,22 @@ internal class DisposeMemberFix : DocumentEditorCodeFixProvider
                 if (diagnostic.AdditionalLocations.TrySingle(out var additionalLocation) &&
                     syntaxRoot.TryFindNodeOrAncestor(additionalLocation, out MethodDeclarationSyntax? method))
                 {
+                    // A tuple member is disposed element by element, with a statement for each created element that is not disposed yet.
+                    StatementSyntax[]? elementStatements = null;
+                    if (Disposable.IsTupleMember(disposable.Type))
+                    {
+                        elementStatements = TupleElementDisposeStatements(disposable, method, semanticModel, context.CancellationToken);
+                        if (elementStatements is null ||
+                            method is { Identifier.ValueText: "DisposeAsync" })
+                        {
+                            continue;
+                        }
+                    }
+
                     // A member that implements only IAsyncDisposable cannot be disposed in a synchronous method.
                     // In a test cleanup method, it is disposed by awaiting DisposeAsync, and the method becomes async if needed.
-                    if (method is not { Identifier.ValueText: "DisposeAsync" } &&
+                    if (elementStatements is null &&
+                        method is not { Identifier.ValueText: "DisposeAsync" } &&
                         Disposable.IsAsyncOnly(disposable, semanticModel, context.CancellationToken))
                     {
                         if (method is not { Identifier.ValueText: "Dispose" } &&
@@ -125,21 +138,21 @@ internal class DisposeMemberFix : DocumentEditorCodeFixProvider
                                 {
                                     editor.InsertAfter(
                                         ifNotDisposingReturn,
-                                        IDisposableFactory.DisposeStatement(disposable, method!, editor.SemanticModel, cancellationToken));
+                                        DisposeStatements(editor.SemanticModel, cancellationToken));
                                 }
                                 else if (TryFindIfDisposing(method!, out var ifDisposing))
                                 {
                                     _ = editor.ReplaceNode(
                                         ifDisposing.Statement,
                                         x => x is BlockSyntax ifBlock
-                                            ? ifBlock.AddStatements(IDisposableFactory.DisposeStatement(disposable, method!, editor.SemanticModel, cancellationToken))
-                                            : SyntaxFactory.Block(x, IDisposableFactory.DisposeStatement(disposable, method!, editor.SemanticModel, cancellationToken)));
+                                            ? ifBlock.AddStatements(DisposeStatements(editor.SemanticModel, cancellationToken))
+                                            : SyntaxFactory.Block(new[] { x }.Concat(DisposeStatements(editor.SemanticModel, cancellationToken))));
                                 }
                                 else
                                 {
                                     ifDisposing = SyntaxFactory.IfStatement(
                                         SyntaxFactory.IdentifierName(parameters[0].Identifier),
-                                        SyntaxFactory.Block(IDisposableFactory.DisposeStatement(disposable, method!, editor.SemanticModel, cancellationToken)));
+                                        SyntaxFactory.Block(DisposeStatements(editor.SemanticModel, cancellationToken)));
                                     if (DisposeMethod.FindBaseCall(method!, editor.SemanticModel, cancellationToken) is { Parent: { } } baseCall)
                                     {
                                         editor.InsertBefore(baseCall.Parent, ifDisposing);
@@ -165,13 +178,13 @@ internal class DisposeMemberFix : DocumentEditorCodeFixProvider
                                 {
                                     editor.InsertBefore(
                                         baseCall.Parent,
-                                        IDisposableFactory.DisposeStatement(disposable, method!, editor.SemanticModel, cancellationToken));
+                                        DisposeStatements(editor.SemanticModel, cancellationToken));
                                 }
                                 else
                                 {
                                     _ = editor.ReplaceNode(
                                         body!,
-                                        x => x.AddStatements(IDisposableFactory.DisposeStatement(disposable, method!, editor.SemanticModel, cancellationToken)));
+                                        x => x.AddStatements(DisposeStatements(editor.SemanticModel, cancellationToken)));
                                 }
                             }
 
@@ -183,8 +196,7 @@ internal class DisposeMemberFix : DocumentEditorCodeFixProvider
                                 (editor, cancellationToken) => editor.ReplaceNode(
                                     method,
                                     x => x.AsBlockBody(
-                                        SyntaxFactory.ExpressionStatement(expression),
-                                        IDisposableFactory.DisposeStatement(disposable, method!, editor.SemanticModel, cancellationToken))),
+                                        [SyntaxFactory.ExpressionStatement(expression), .. DisposeStatements(editor.SemanticModel, cancellationToken)])),
                                 "Dispose member",
                                 diagnostic);
                             break;
@@ -206,20 +218,71 @@ internal class DisposeMemberFix : DocumentEditorCodeFixProvider
                                 {
                                     { ExpressionBody.Expression: { } expression }
                                     => old.AsBlockBody(
-                                        SyntaxFactory.ExpressionStatement(expression),
-                                        IDisposableFactory.DisposeStatement(disposable, method!, editor.SemanticModel, cancellationToken)),
+                                        [SyntaxFactory.ExpressionStatement(expression), .. DisposeStatements(editor.SemanticModel, cancellationToken)]),
                                     { Body: { } body }
                                     => old.WithBody(body.AddStatements(
-                                                        IDisposableFactory.DisposeStatement(disposable, method!, editor.SemanticModel, cancellationToken))),
+                                                        DisposeStatements(editor.SemanticModel, cancellationToken))),
                                     _ => throw new InvalidOperationException("Error generating Dispose"),
                                 };
                             }
 
                             break;
                     }
+
+                    StatementSyntax[] DisposeStatements(SemanticModel editorSemanticModel, CancellationToken cancellationToken)
+                    {
+                        return elementStatements ?? [IDisposableFactory.DisposeStatement(disposable, method!, editorSemanticModel, cancellationToken)];
+                    }
                 }
             }
         }
+    }
+
+    // A dispose statement for each created element of a tuple member that is not disposed in the method, or null when there is none or when one of them can only be disposed asynchronously.
+    private static StatementSyntax[]? TupleElementDisposeStatements(FieldOrProperty member, MethodDeclarationSyntax method, SemanticModel semanticModel, CancellationToken cancellationToken)
+    {
+        if (member.Type is not INamedTypeSymbol tupleType)
+        {
+            return null;
+        }
+
+        var created = Disposable.CreatedTupleElements(member, semanticModel, cancellationToken, out _);
+        using var walker = DisposeWalker.Borrow(method, semanticModel, cancellationToken);
+        var undisposed = Disposable.UndisposedTupleElements(member, created, walker, semanticModel, cancellationToken);
+        if (undisposed.Count == 0)
+        {
+            return null;
+        }
+
+        var tuple = IDisposableFactory.MemberAccess(member, semanticModel, cancellationToken).WithoutTrivia();
+        var statements = new StatementSyntax[undisposed.Count];
+        for (var i = 0; i < undisposed.Count; i++)
+        {
+            var position = undisposed[i];
+            if (Disposable.IsTupleElementAsyncOnly(tupleType, position, semanticModel.Compilation))
+            {
+                return null;
+            }
+
+            var element = SyntaxFactory.MemberAccessExpression(
+                SyntaxKind.SimpleMemberAccessExpression,
+                tuple,
+                SyntaxFactory.IdentifierName(Disposable.TupleElementName(tupleType, position)));
+            var type = Disposable.TupleElementType(tupleType, position);
+            if (type.IsAssignableTo(KnownSymbols.IDisposable, semanticModel.Compilation) &&
+                DisposeMethod.Find(type, semanticModel.Compilation, Search.Recursive) is { ExplicitInterfaceImplementations.IsEmpty: true })
+            {
+                statements[i] = (type.NullableAnnotation != NullableAnnotation.NotAnnotated
+                    ? IDisposableFactory.ConditionalDisposeStatement(element)
+                    : IDisposableFactory.DisposeStatement(element)).WithLeadingElasticLineFeed();
+            }
+            else
+            {
+                statements[i] = IDisposableFactory.ConditionalDisposeStatement(IDisposableFactory.AsIDisposable(element)).WithLeadingElasticLineFeed();
+            }
+        }
+
+        return statements;
     }
 
     // A method that is not async can become async only when it returns a task once, as its last statement.
