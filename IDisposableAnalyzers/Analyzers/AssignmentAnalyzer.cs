@@ -31,7 +31,12 @@ internal class AssignmentAnalyzer : DiagnosticAnalyzer
         if (!context.IsExcludedFromAnalysis() &&
             context.Node is AssignmentExpressionSyntax { Left: TupleExpressionSyntax tuple } deconstruction)
         {
-            HandleDeconstruction(tuple, deconstruction, context);
+            HandleDeconstruction(tuple, deconstruction.Right, deconstruction, context);
+        }
+        else if (!context.IsExcludedFromAnalysis() &&
+                 context.Node is AssignmentExpressionSyntax { Left: DeclarationExpressionSyntax { Designation: ParenthesizedVariableDesignationSyntax designation }, Right: { } value })
+        {
+            HandleDesignation(designation, value, context);
         }
         else if (!context.IsExcludedFromAnalysis() &&
             context.Node is AssignmentExpressionSyntax { Left: { } left, Right: { } right } assignment &&
@@ -60,24 +65,76 @@ internal class AssignmentAnalyzer : DiagnosticAnalyzer
         }
     }
 
-    private static void HandleDeconstruction(TupleExpressionSyntax tuple, AssignmentExpressionSyntax assignment, SyntaxNodeAnalysisContext context)
+    private static void HandleDeconstruction(TupleExpressionSyntax tuple, ExpressionSyntax? value, AssignmentExpressionSyntax assignment, SyntaxNodeAnalysisContext context)
     {
-        foreach (var argument in tuple.Arguments)
+        for (var i = 0; i < tuple.Arguments.Count; i++)
         {
-            switch (argument.Expression)
+            var elementValue = ElementValue(value, i, tuple.Arguments.Count);
+            switch (tuple.Arguments[i].Expression)
             {
                 case TupleExpressionSyntax nested:
-                    HandleDeconstruction(nested, assignment, context);
+                    HandleDeconstruction(nested, elementValue, assignment, context);
                     break;
-                case DeclarationExpressionSyntax:
+                case DeclarationExpressionSyntax { Designation: ParenthesizedVariableDesignationSyntax designation }:
+                    HandleDesignation(designation, elementValue, context);
+                    break;
+                case DeclarationExpressionSyntax { Designation: SingleVariableDesignationSyntax designation } declaration:
+                    HandleCreatedLocal(designation, elementValue, declaration, context);
                     break;
                 case { } element
-                    when !element.IsKind(SyntaxKind.ElementAccessExpression) &&
-                         IsReassignedWithCreated(assignment, element, context):
-                    context.ReportDiagnostic(Diagnostic.Create(Descriptors.IDISP003DisposeBeforeReassigning, element.GetLocation()));
+                    when !element.IsKind(SyntaxKind.ElementAccessExpression):
+                    if (elementValue is not null &&
+                        context.SemanticModel.TryGetSymbol(element, context.CancellationToken, out var assignedSymbol) &&
+                        LocalOrParameter.TryCreate(assignedSymbol, out var localOrParameter) &&
+                        Disposable.IsCreation(elementValue, context.SemanticModel, context.CancellationToken) &&
+                        Disposable.ShouldDispose(localOrParameter, context.SemanticModel, context.CancellationToken))
+                    {
+                        context.ReportDiagnostic(Diagnostic.Create(Descriptors.IDISP001DisposeCreated, element.GetLocation()));
+                    }
+
+                    if (IsReassignedWithCreated(assignment, element, context))
+                    {
+                        context.ReportDiagnostic(Diagnostic.Create(Descriptors.IDISP003DisposeBeforeReassigning, element.GetLocation()));
+                    }
+
                     break;
             }
         }
+    }
+
+    private static void HandleDesignation(ParenthesizedVariableDesignationSyntax designation, ExpressionSyntax? value, SyntaxNodeAnalysisContext context)
+    {
+        for (var i = 0; i < designation.Variables.Count; i++)
+        {
+            var elementValue = ElementValue(value, i, designation.Variables.Count);
+            switch (designation.Variables[i])
+            {
+                case ParenthesizedVariableDesignationSyntax nested:
+                    HandleDesignation(nested, elementValue, context);
+                    break;
+                case SingleVariableDesignationSyntax single:
+                    HandleCreatedLocal(single, elementValue, single, context);
+                    break;
+            }
+        }
+    }
+
+    private static void HandleCreatedLocal(SingleVariableDesignationSyntax designation, ExpressionSyntax? value, SyntaxNode location, SyntaxNodeAnalysisContext context)
+    {
+        if (value is not null &&
+            context.SemanticModel.GetDeclaredSymbol(designation, context.CancellationToken) is ILocalSymbol local &&
+            Disposable.IsCreation(value, context.SemanticModel, context.CancellationToken) &&
+            Disposable.ShouldDispose(new LocalOrParameter(local), context.SemanticModel, context.CancellationToken))
+        {
+            context.ReportDiagnostic(Diagnostic.Create(Descriptors.IDISP001DisposeCreated, location.GetLocation()));
+        }
+    }
+
+    private static ExpressionSyntax? ElementValue(ExpressionSyntax? value, int index, int count)
+    {
+        return value is TupleExpressionSyntax { Arguments: { } arguments } && arguments.Count == count
+            ? arguments[index].Expression
+            : null;
     }
 
     private static bool IsReassignedWithCreated(AssignmentExpressionSyntax assignment, SyntaxNodeAnalysisContext context)
