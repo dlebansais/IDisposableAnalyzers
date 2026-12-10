@@ -99,6 +99,15 @@ internal class DisposeBeforeAssignFix : DocumentEditorCodeFixProvider
                                           .WithLeadingTrivia(SyntaxFactory.TriviaList())
                                           .WithTrailingTrivia(SyntaxFactory.TriviaList(globalStatement.GetTrailingTrivia().Where(x => x.IsKind(SyntaxKind.EndOfLineTrivia))))));
                 break;
+            case StatementSyntax { Parent: LabeledStatementSyntax } statement
+                when OutermostLabel(statement) is { Parent: BlockSyntax or SwitchSectionSyntax } labeled:
+                // The dispose call goes between the label and the statement so that a goto to the label runs it too.
+                editor.ReplaceNode(
+                    statement,
+                    IDisposableFactory.DisposeStatement(disposable, editor.SemanticModel, cancellationToken)
+                                      .WithTriviaFrom(statement));
+                editor.InsertAfter(labeled, statement);
+                break;
             case StatementSyntax { Parent: IfStatementSyntax or ElseClauseSyntax or CommonForEachStatementSyntax or ForStatementSyntax or WhileStatementSyntax or DoStatementSyntax or UsingStatementSyntax or LockStatementSyntax or FixedStatementSyntax } statement:
                 // An embedded statement without braces: wrap it in a block so that the dispose call runs on the same path.
                 editor.ReplaceNode(
@@ -195,6 +204,16 @@ internal class DisposeBeforeAssignFix : DocumentEditorCodeFixProvider
                 break;
             default:
                 throw new ArgumentOutOfRangeException($"Dispose before code gen failed for {location.Kind()}, write an issue so we can add support.");
+        }
+
+        static StatementSyntax OutermostLabel(StatementSyntax statement)
+        {
+            while (statement.Parent is LabeledStatementSyntax labeled)
+            {
+                statement = labeled;
+            }
+
+            return statement;
         }
     }
 }
