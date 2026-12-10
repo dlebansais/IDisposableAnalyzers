@@ -560,7 +560,11 @@ internal sealed class AssignedValueWalker : PooledWalker<AssignedValueWalker>
                     {
                         foreach (var reference in containingType.DeclaringSyntaxReferences)
                         {
-                            this.publicMemberWalker.Visit((TypeDeclarationSyntax)reference.GetSyntax(this.cancellationToken));
+                            // The compilation unit of top-level statements is also a declaration of Program.
+                            if (reference.GetSyntax(this.cancellationToken) is TypeDeclarationSyntax typeDeclaration)
+                            {
+                                this.publicMemberWalker.Visit(typeDeclaration);
+                            }
                         }
 
                         containingType = containingType.BaseType;
