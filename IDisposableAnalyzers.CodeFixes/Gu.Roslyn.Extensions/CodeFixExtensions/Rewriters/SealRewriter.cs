@@ -159,10 +159,23 @@ public sealed class SealRewriter : CSharpSyntaxRewriter
         if (result.TrySingle(x => x.IsKind(SyntaxKind.ProtectedKeyword), out modifier) &&
             !result.Any(SyntaxKind.OverrideKeyword))
         {
-            result = result.Replace(modifier, SyntaxFactory.Token(SyntaxKind.PrivateKeyword));
+            // In a sealed type, protected internal is internal and private protected is private.
+            result = result.Any(SyntaxKind.InternalKeyword) || result.Any(SyntaxKind.PrivateKeyword)
+                ? RemoveKeepingTrivia(result, modifier)
+                : result.Replace(modifier, SyntaxFactory.Token(SyntaxKind.PrivateKeyword));
         }
 
         return result != modifiers;
+    }
+
+    private static SyntaxTokenList RemoveKeepingTrivia(SyntaxTokenList modifiers, SyntaxToken modifier)
+    {
+        // The first modifier carries the indentation of the declaration: give it to the next one.
+        var index = modifiers.IndexOf(modifier);
+        var result = modifiers.RemoveAt(index);
+        return index == 0 && result.Count > 0
+            ? result.Replace(result[0], result[0].WithLeadingTrivia(modifier.LeadingTrivia))
+            : result;
     }
 
     private static MemberDeclarationSyntax UpdateNestedType(MemberDeclarationSyntax node)

@@ -76,7 +76,7 @@ First release of the fork on Roslyn 5, for Visual Studio 2026 and the .NET 10 SD
   * The IDISP002, IDISP003 and IDISP010 fixes are no longer offered in a `Dispose` or `TearDown` stub whose body only throws.
   * "Add to new CompositeDisposable" is only offered in a constructor, where its `readonly` field can be assigned.
   * The using fixes are no longer offered when a later `goto` jumps back over the declaration, or when a local function declared after the dispose uses the local; IDISP017 is no longer reported for a local that a deconstruction reassigns after the dispose.
-  * The seal fix also makes protected nested types private.
+  * The seal fix also makes protected nested types private, and turns `protected internal` into `internal` and `private protected` into `private` instead of writing invalid modifiers.
 * **Tuples.** A tuple is handled as several variables, so each created element is followed separately, through `pair.Item1` or a named element:
   * IDISP001 reports a tuple local, initialized with a tuple literal, `Tuple.Create`, `new Tuple<...>` or a method returning a tuple, when a created element is neither disposed nor handed off. Returning, passing, storing, deconstructing or capturing the whole tuple hands off every element. Deconstructing a tuple returned by a method checks each local.
   * IDISP002, IDISP006 and IDISP008 check a tuple field or property element by element, whether the tuple is assigned as a whole or one element at a time. The dispose member fix writes one dispose statement for each element.
