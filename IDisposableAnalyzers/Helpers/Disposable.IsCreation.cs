@@ -129,6 +129,12 @@ internal static partial class Disposable
     /// </summary>
     internal static bool IsCreation(ExpressionSyntax candidate, SemanticModel semanticModel, CancellationToken cancellationToken)
     {
+        if (RecursiveValues.ImplicitUserDefinedConversion(candidate, semanticModel, cancellationToken) is not null)
+        {
+            using var converted = RecursiveValues.Borrow(new[] { candidate }, semanticModel, cancellationToken);
+            return IsAnyCreation(converted, semanticModel, cancellationToken);
+        }
+
         switch (candidate.Kind())
         {
             case SyntaxKind.NullLiteralExpression:

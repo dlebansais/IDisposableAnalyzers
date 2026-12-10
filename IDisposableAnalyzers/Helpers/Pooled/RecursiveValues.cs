@@ -82,6 +82,12 @@ internal sealed class RecursiveValues : IEnumerator<ExpressionSyntax>
         return item;
     }
 
+    // An implicit user-defined conversion has no syntax node of its own: the converted value is what the conversion declaration returns.
+    internal static IMethodSymbol? ImplicitUserDefinedConversion(ExpressionSyntax expression, SemanticModel semanticModel, CancellationToken cancellationToken)
+        => semanticModel.SemanticModelFor(expression)?.GetConversion(expression, cancellationToken) is { IsUserDefined: true, IsImplicit: true, MethodSymbol: { DeclaringSyntaxReferences.Length: > 0 } method }
+            ? method
+            : null;
+
     private bool AddRecursiveValues(ExpressionSyntax assignedValue)
     {
         if (assignedValue.IsMissing ||
@@ -110,6 +116,11 @@ internal sealed class RecursiveValues : IEnumerator<ExpressionSyntax>
 
             this.values.Add(assignedValue);
             return true;
+        }
+
+        if (ImplicitUserDefinedConversion(assignedValue, this.semanticModel, this.cancellationToken) is { } conversion)
+        {
+            return this.AddOperatorReturnValues(assignedValue, conversion);
         }
 
         switch (assignedValue)
