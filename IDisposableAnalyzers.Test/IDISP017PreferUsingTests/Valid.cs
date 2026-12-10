@@ -171,6 +171,33 @@ namespace N
     }
 
     [Test]
+    public static void CreatedAndUsedThenReturnedInBranchBeforeDispose()
+    {
+        var code = @"
+namespace N
+{
+    using System.IO;
+
+    public sealed class C
+    {
+        public MemoryStream? M(bool keep)
+        {
+            var stream = new MemoryStream();
+            stream.WriteByte(1);
+            if (keep)
+            {
+                return stream;
+            }
+
+            stream.Dispose();
+            return null;
+        }
+    }
+}";
+        RoslynAssert.Valid(Analyzer, Descriptors.IDISP017PreferUsing, code);
+    }
+
+    [Test]
     public static void AssignedToFieldInBranchBeforeDispose()
     {
         var code = @"
