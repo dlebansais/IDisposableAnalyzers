@@ -181,6 +181,26 @@ internal readonly struct DisposeCall
         return false;
     }
 
+    // The value put in x by the Interlocked.Exchange(ref x, value) whose previous value of x this call disposes, directly or through a local.
+    // After it, x holds that value and not a disposed instance.
+    internal ExpressionSyntax? FindExchangedValue(SemanticModel semanticModel, CancellationToken cancellationToken)
+    {
+        if (this.FindExchange(semanticModel, cancellationToken) is { } exchange)
+        {
+            return exchange.ArgumentList.Arguments[1].Expression;
+        }
+
+        if (this.FindDisposed(semanticModel, cancellationToken) is { } disposed &&
+            semanticModel.TryGetSymbol(disposed, cancellationToken, out var disposedSymbol) &&
+            (LocalInitializer(disposedSymbol, cancellationToken) ?? PatternMatched(disposedSymbol, cancellationToken)) is { } aliased &&
+            Exchange(aliased, semanticModel, cancellationToken) is { } aliasedExchange)
+        {
+            return aliasedExchange.ArgumentList.Arguments[1].Expression;
+        }
+
+        return null;
+    }
+
     // The expression matched by `expression is { } local`, `expression is T local`, `switch (expression) { case T local: }` or `expression switch { T local => ... }`, of which the local is an alias.
     private static ExpressionSyntax? PatternMatched(ISymbol symbol, CancellationToken cancellationToken)
     {
@@ -216,18 +236,24 @@ internal readonly struct DisposeCall
     // The location x of Interlocked.Exchange(ref x, value), seen through parentheses, casts, as and the null-forgiving operator.
     private static ExpressionSyntax? ExchangedLocation(ExpressionSyntax candidate, SemanticModel semanticModel, CancellationToken cancellationToken)
     {
+        return Exchange(candidate, semanticModel, cancellationToken)?.ArgumentList.Arguments[0].Expression;
+    }
+
+    // The invocation Interlocked.Exchange(ref x, value), seen through parentheses, casts, as and the null-forgiving operator.
+    private static InvocationExpressionSyntax? Exchange(ExpressionSyntax candidate, SemanticModel semanticModel, CancellationToken cancellationToken)
+    {
         return candidate switch
         {
-            ParenthesizedExpressionSyntax { Expression: { } expression } => ExchangedLocation(expression, semanticModel, cancellationToken),
-            CastExpressionSyntax { Expression: { } expression } => ExchangedLocation(expression, semanticModel, cancellationToken),
-            PostfixUnaryExpressionSyntax { Operand: { } expression, OperatorToken.ValueText: "!" } => ExchangedLocation(expression, semanticModel, cancellationToken),
-            BinaryExpressionSyntax { Left: { } expression, OperatorToken.ValueText: "as" } => ExchangedLocation(expression, semanticModel, cancellationToken),
+            ParenthesizedExpressionSyntax { Expression: { } expression } => Exchange(expression, semanticModel, cancellationToken),
+            CastExpressionSyntax { Expression: { } expression } => Exchange(expression, semanticModel, cancellationToken),
+            PostfixUnaryExpressionSyntax { Operand: { } expression, OperatorToken.ValueText: "!" } => Exchange(expression, semanticModel, cancellationToken),
+            BinaryExpressionSyntax { Left: { } expression, OperatorToken.ValueText: "as" } => Exchange(expression, semanticModel, cancellationToken),
             InvocationExpressionSyntax { ArgumentList.Arguments: { Count: 2 } arguments } exchange
-                when arguments[0] is { RefKindKeyword.ValueText: "ref", Expression: { } location } &&
+                when arguments[0] is { RefKindKeyword.ValueText: "ref" } &&
                      semanticModel.TryGetSymbol(exchange, cancellationToken, out var method) &&
                      method is { MetadataName: "Exchange" } &&
                      method.ContainingType == KnownSymbols.Interlocked
-                => location,
+                => exchange,
             _ => null,
         };
     }
@@ -244,10 +270,16 @@ internal readonly struct DisposeCall
     // Interlocked.Exchange(ref x, value)?.Dispose() disposes the previous value of x.
     private ExpressionSyntax? FindExchanged(SemanticModel semanticModel, CancellationToken cancellationToken)
     {
+        return this.FindExchange(semanticModel, cancellationToken)?.ArgumentList.Arguments[0].Expression;
+    }
+
+    // The Interlocked.Exchange(ref x, value) whose result is the receiver of this call.
+    private InvocationExpressionSyntax? FindExchange(SemanticModel semanticModel, CancellationToken cancellationToken)
+    {
         return this.Invocation switch
         {
-            { Expression: MemberAccessExpressionSyntax { Expression: { } expression } } => ExchangedLocation(expression, semanticModel, cancellationToken),
-            { Expression: MemberBindingExpressionSyntax _, Parent: ConditionalAccessExpressionSyntax { Expression: { } expression } } => ExchangedLocation(expression, semanticModel, cancellationToken),
+            { Expression: MemberAccessExpressionSyntax { Expression: { } expression } } => Exchange(expression, semanticModel, cancellationToken),
+            { Expression: MemberBindingExpressionSyntax _, Parent: ConditionalAccessExpressionSyntax { Expression: { } expression } } => Exchange(expression, semanticModel, cancellationToken),
             _ => null,
         };
     }

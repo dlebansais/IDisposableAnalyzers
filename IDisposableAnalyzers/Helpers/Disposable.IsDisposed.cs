@@ -31,6 +31,7 @@ internal static partial class Disposable
 
                 if (DisposeCall.MatchAny(invocation, semanticModel, cancellationToken) is { } dispose &&
                     dispose.IsDisposing(symbol, semanticModel, cancellationToken) &&
+                    !IsExchangedWithCreation(dispose) &&
                     !IsReassignedAfter(block, dispose))
                 {
                     return true;
@@ -181,6 +182,13 @@ internal static partial class Disposable
                     _ => null,
                 };
             }
+        }
+
+        bool IsExchangedWithCreation(DisposeCall disposeCall)
+        {
+            // Interlocked.Exchange(ref x, new T())?.Dispose() disposes the previous value of x, x then holds the created value.
+            return disposeCall.FindExchangedValue(semanticModel, cancellationToken) is { } value &&
+                   IsCreation(value, semanticModel, cancellationToken);
         }
 
         bool IsReassignedAfter(SyntaxNode scope, DisposeCall disposeCall)
