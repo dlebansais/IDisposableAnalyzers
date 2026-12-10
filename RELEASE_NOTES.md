@@ -65,6 +65,11 @@ First release of the fork on Roslyn 5, for Visual Studio 2026 and the .NET 10 SD
     * The seal fix is not offered for a class that has derived classes, and the IDISP004 fixes only when the statement is disposable, avoiding `using (Console.WriteLine(...))`.
     * In top-level statements, the using fixes are offered for IDISP001 and IDISP004, and the IDISP003 fix no longer crashes.
     * The IDISP017 fix works in a `switch` section, and the IDISP010 fix is offered for an expression-bodied `Dispose`.
+* **Third review.** A review of the changes above found 42 problems. The 27 most serious are fixed, with regression tests. Most of them were in the new code and never released; these 10 were older:
+  * The analyzers no longer crash (AD0001) when a `partial class Program` sits next to top-level statements.
+  * IDISP003 is no longer reported on `this.x ?? (this.x = Create())`, or on a top-level local disposed and then reassigned.
+  * The analysis of a long sequence of dispose and reassign of one variable no longer slows down with the cube of its length.
+  * Code fixes: Fix All for "Add using to end of block" no longer crashes on consecutive statements; the IDISP003 fix works in an expression-bodied local function and in an `async` expression body; the IDISP002 fix no longer writes `await (throw ...)` in a stub `DisposeAsync`, and finds the implementation of a partial `TearDown`, where it also stops a false IDISP002; the seal fix is not offered for a partial class whose other parts have members it would have to change.
 * **Tuples.** A tuple is handled as several variables, so each created element is followed separately, through `pair.Item1` or a named element:
   * IDISP001 reports a tuple local, initialized with a tuple literal, `Tuple.Create`, `new Tuple<...>` or a method returning a tuple, when a created element is neither disposed nor handed off. Returning, passing, storing, deconstructing or capturing the whole tuple hands off every element. Deconstructing a tuple returned by a method checks each local.
   * IDISP002, IDISP006 and IDISP008 check a tuple field or property element by element, whether the tuple is assigned as a whole or one element at a time. The dispose member fix writes one dispose statement for each element.

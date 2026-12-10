@@ -76,7 +76,7 @@ Each rule page also shows how to suppress a single occurrence with `#pragma warn
 
 ## What this fork changes
 
-The analyzers understand the features of C# 11 to 14: primary constructors, positional records, partial members, the `field` keyword, collection expressions, extension blocks, user-defined operators and ref structs. Tuples are handled as several variables, each created element followed separately. Types that implement only `IAsyncDisposable` are disposable in every rule, with code fixes that write `await using` and `await DisposeAsync()`. Two systematic reviews of the analyzers fixed 94 problems, and testing the new features fixed more older gaps, each with regression tests. See the [release notes](RELEASE_NOTES.md) for the full list.
+The analyzers understand the features of C# 11 to 14: primary constructors, positional records, partial members, the `field` keyword, collection expressions, extension blocks, user-defined operators and ref structs. Tuples are handled as several variables, each created element followed separately. Types that implement only `IAsyncDisposable` are disposable in every rule, with code fixes that write `await using` and `await DisposeAsync()`. Three systematic reviews of the analyzers fixed 104 problems, and testing the new features fixed more older gaps, each with regression tests. See the [release notes](RELEASE_NOTES.md) for the full list.
 
 The fork also includes fixes from other forks of the original project:
 
