@@ -186,4 +186,31 @@ internal static partial class CodeFix
             """;
         RoslynAssert.CodeFix(Analyzer, Fix, ExpectedDiagnostic, new[] { RefStructDisposable, before }, after);
     }
+
+    [TestCase("Span<byte> buffer = stackalloc byte[4];")]
+    [TestCase("var buffer = (Span<byte>)stackalloc byte[4];")]
+    [TestCase("ReadOnlySpan<byte> buffer = stackalloc byte[4];")]
+    public static void NoFixWhenRefStructLocalDeclaredBeforeDisposeUsedAfter(string declaration)
+    {
+        var code = """
+            namespace N;
+
+            using System;
+            using System.IO;
+
+            public sealed class C
+            {
+                public int M()
+                {
+                    var stream = File.OpenRead(string.Empty);
+                    Span<byte> buffer = stackalloc byte[4];
+                    stream.ReadByte();
+                    ↓stream.Dispose();
+                    return buffer[0];
+                }
+            }
+            """.AssertReplace("Span<byte> buffer = stackalloc byte[4];", declaration);
+
+        RoslynAssert.NoFix(Analyzer, Fix, ExpectedDiagnostic, code);
+    }
 }

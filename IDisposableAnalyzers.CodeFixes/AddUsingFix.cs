@@ -579,7 +579,8 @@ internal class AddUsingFix : DocumentEditorCodeFixProvider
         if (statement.IsConst ||
             statement.UsingKeyword.IsKind(SyntaxKind.UsingKeyword) ||
             statement.Declaration.Type is RefTypeSyntax ||
-            statement.Declaration.Variables.Any(x => x.Initializer?.Value is InitializerExpressionSyntax))
+            statement.Declaration.Variables.Any(x => x.Initializer?.Value is InitializerExpressionSyntax) ||
+            statement.Declaration.Variables.Any(x => IsRefLike(x)))
         {
             return false;
         }
@@ -588,6 +589,9 @@ internal class AddUsingFix : DocumentEditorCodeFixProvider
                (statement.Declaration.Variables.TrySingle(out var declarator) &&
                 semanticModel.GetDeclaredSymbol(declarator, cancellationToken) is ILocalSymbol { Type: { } type } &&
                 IsNameable(type));
+
+        // A ref struct declared without an initializer has a different safe-to-escape scope than the initializer, assigning it later may not compile.
+        bool IsRefLike(VariableDeclaratorSyntax declarator) => semanticModel.GetDeclaredSymbol(declarator, cancellationToken) is ILocalSymbol { Type.IsRefLikeType: true };
 
         static bool IsNameable(ITypeSymbol type)
         {
