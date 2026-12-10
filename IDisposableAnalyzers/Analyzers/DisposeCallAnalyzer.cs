@@ -165,11 +165,11 @@ internal class DisposeCallAnalyzer : DiagnosticAnalyzer
                 }
 
                 // A call runs the local function there, and a method group converted to a delegate there can run it from then on.
-                foreach (var reference in scope.DescendantNodes().OfType<IdentifierNameSyntax>())
+                foreach (var reference in scope.DescendantNodes().OfType<SimpleNameSyntax>())
                 {
                     if (reference.Identifier.ValueText == localFunctionSymbol.Name &&
                         !IsInNameof(reference) &&
-                        SymbolEqualityComparer.Default.Equals(context.SemanticModel.GetSymbolInfo(reference, context.CancellationToken).Symbol, localFunctionSymbol) &&
+                        SymbolEqualityComparer.Default.Equals(context.SemanticModel.GetSymbolInfo(reference, context.CancellationToken).Symbol?.OriginalDefinition, localFunctionSymbol) &&
                         IsExecutedAfterInvocation(reference, scope, visited))
                     {
                         return true;
@@ -199,7 +199,7 @@ internal class DisposeCallAnalyzer : DiagnosticAnalyzer
         }
 
         // nameof(x) is a constant and does not read the instance.
-        static bool IsInNameof(IdentifierNameSyntax identifier)
+        static bool IsInNameof(SimpleNameSyntax identifier)
         {
             foreach (var invocation in identifier.Ancestors().OfType<InvocationExpressionSyntax>())
             {

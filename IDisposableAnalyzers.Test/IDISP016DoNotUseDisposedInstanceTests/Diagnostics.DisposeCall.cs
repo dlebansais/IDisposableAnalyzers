@@ -319,5 +319,33 @@ namespace N
 
             RoslynAssert.Diagnostics(Analyzer, ExpectedDiagnostic, code);
         }
+
+        [TestCase("Print<int>();")]
+        [TestCase("Print<string>();")]
+        [TestCase("Action a = Print<int>; a();")]
+        public static void GenericLocalFunctionCalledAfterDispose(string use)
+        {
+            var code = """
+                namespace N
+                {
+                    using System;
+                    using System.IO;
+
+                    public static class C
+                    {
+                        public static void M(string fileName)
+                        {
+                            var stream = File.OpenRead(fileName);
+                            ↓stream.Dispose();
+                            Print<int>();
+
+                            void Print<T>() => Console.WriteLine(stream.Length);
+                        }
+                    }
+                }
+                """.AssertReplace("Print<int>();", use);
+
+            RoslynAssert.Diagnostics(Analyzer, ExpectedDiagnostic, code);
+        }
     }
 }
