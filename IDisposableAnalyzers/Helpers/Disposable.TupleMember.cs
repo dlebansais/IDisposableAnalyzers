@@ -248,8 +248,26 @@ internal static partial class Disposable
             return value is MemberAccessExpressionSyntax { Expression: IdentifierNameSyntax or MemberAccessExpressionSyntax { Expression: ThisExpressionSyntax } } memberAccess &&
                    TryGetElement(memberAccess.Expression, semanticModel, cancellationToken, out var element, out source) &&
                    element == memberAccess &&
-                   semanticModel.GetSymbolSafe(memberAccess.Expression, cancellationToken) is { } symbol &&
-                   SymbolComparer.Equal(symbol.OriginalDefinition, member.Symbol);
+                   IsMemberOrCopy(memberAccess.Expression, new HashSet<ISymbol>(SymbolEqualityComparer.Default));
+        }
+
+        // The member itself, or a local whose assigned values are all the member or such a local, as p in var p = this.pair; this.pair = (p.Item1, count).
+        bool IsMemberOrCopy(ExpressionSyntax expression, HashSet<ISymbol> visited)
+        {
+            switch (semanticModel.GetSymbolSafe(expression, cancellationToken))
+            {
+                case ILocalSymbol local when visited.Add(local):
+                    using (var walker = AssignedValueWalker.Borrow(expression, semanticModel, cancellationToken))
+                    {
+                        return walker.Values.Count > 0 &&
+                               walker.Values.All(x => IsMemberOrCopy(x, visited));
+                    }
+
+                case { } symbol:
+                    return SymbolComparer.Equal(symbol.OriginalDefinition, member.Symbol);
+                default:
+                    return false;
+            }
         }
     }
 
