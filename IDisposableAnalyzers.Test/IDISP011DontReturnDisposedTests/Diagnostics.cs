@@ -197,6 +197,34 @@ namespace N
     }
 
     [Test]
+    public static void ReturnFromTryAfterUseDisposedInFinally()
+    {
+        var code = @"
+namespace N
+{
+    using System.IO;
+
+    public sealed class C
+    {
+        public MemoryStream M()
+        {
+            var stream = new MemoryStream();
+            try
+            {
+                stream.WriteByte(1);
+                return ↓stream;
+            }
+            finally
+            {
+                stream.Dispose();
+            }
+        }
+    }
+}";
+        RoslynAssert.Diagnostics(Analyzer, ExpectedDiagnostic, code);
+    }
+
+    [Test]
     public static void ReturnAsyncDisposableFromAwaitUsing()
     {
         var asyncOnly = """
