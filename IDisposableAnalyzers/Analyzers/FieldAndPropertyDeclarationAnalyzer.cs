@@ -71,6 +71,11 @@ internal class FieldAndPropertyDeclarationAnalyzer : DiagnosticAnalyzer
         {
             if (InitializeAndCleanup.IsAssignedInInitialize(member, context.SemanticModel, context.CancellationToken, out _, out var initialize))
             {
+                if (InitializeAndCleanup.IsDisposedInFixtureDispose(member.FieldOrProperty, initialize, context.SemanticModel, context.CancellationToken))
+                {
+                    return;
+                }
+
                 if (InitializeAndCleanup.FindCleanup(initialize, context.SemanticModel, context.CancellationToken) is { } cleanup)
                 {
                     if (!DisposableMember.IsDisposed(member.FieldOrProperty, cleanup, context.SemanticModel, context.CancellationToken))
