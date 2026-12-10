@@ -2,6 +2,7 @@
 
 using System.Collections.Immutable;
 using System.Diagnostics.CodeAnalysis;
+using System.Linq;
 using Gu.Roslyn.AnalyzerExtensions;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
@@ -57,11 +58,42 @@ internal class MethodReturnValuesAnalyzer : DiagnosticAnalyzer
         }
 
         // A value created and assigned to a member, as in this.x ?? (this.x = new X()), is returned cached.
+        // So is a value created in a local that is then assigned to a member, as in var x = new X(); this.x = x; return x;.
         bool IsCachedWhenCreated(ExpressionSyntax expression)
         {
-            return expression.Parent is AssignmentExpressionSyntax { Left: { } left } assignment &&
-                   assignment.Right == expression &&
-                   IsCachedInMember(left);
+            return expression.Parent switch
+            {
+                AssignmentExpressionSyntax { Left: { } left } assignment
+                    when assignment.Right == expression
+                    => IsCachedInMember(left) ||
+                       (context.SemanticModel.TryGetSymbol(left, context.CancellationToken, out var symbol) && IsLocalCachedInMember(symbol)),
+                EqualsValueClauseSyntax { Parent: VariableDeclaratorSyntax declarator }
+                    => context.SemanticModel.GetDeclaredSymbol(declarator, context.CancellationToken) is ILocalSymbol local &&
+                       IsLocalCachedInMember(local),
+                _ => false,
+            };
+        }
+
+        bool IsLocalCachedInMember(ISymbol symbol)
+        {
+            if (symbol is not ILocalSymbol local)
+            {
+                return false;
+            }
+
+            foreach (var assignment in context.Node.DescendantNodes().OfType<AssignmentExpressionSyntax>())
+            {
+                if (assignment.IsKind(SyntaxKind.SimpleAssignmentExpression) &&
+                    assignment.Right is IdentifierNameSyntax identifierName &&
+                    identifierName.Identifier.ValueText == local.Name &&
+                    SymbolEqualityComparer.Default.Equals(context.SemanticModel.GetSymbolInfo(identifierName, context.CancellationToken).Symbol, local) &&
+                    IsCachedInMember(assignment.Left))
+                {
+                    return true;
+                }
+            }
+
+            return false;
         }
 
         bool IsNop(ExpressionSyntax expression)

@@ -167,4 +167,29 @@ namespace N
 }".AssertReplace("public Stream M() => this.stream ?? (this.stream = File.OpenRead(string.Empty));", method);
         RoslynAssert.Valid(Analyzer, Descriptor, code);
     }
+
+    [TestCase("public Stream M() { if (this.stream is null) { var created = new MemoryStream(); this.stream = created; return created; } return this.stream; }")]
+    [TestCase("public Stream P { get { if (this.stream is null) { var created = new MemoryStream(); this.stream = created; return created; } return this.stream; } }")]
+    [TestCase("public Stream M() { lock (this.gate) { if (this.stream is null) { var created = new MemoryStream(); this.stream = created; return created; } return this.stream; } }")]
+    [TestCase("public Stream M() { var s = this.stream; if (s is null) { s = new MemoryStream(); this.stream = s; } return s; }")]
+    public static void LazyOwnedMemberThroughLocal(string member)
+    {
+        var code = @"
+namespace N
+{
+    using System;
+    using System.IO;
+
+    public sealed class C : IDisposable
+    {
+        private readonly object gate = new();
+        private Stream? stream;
+
+        public Stream M() { if (this.stream is null) { var created = new MemoryStream(); this.stream = created; return created; } return this.stream; }
+
+        public void Dispose() => this.stream?.Dispose();
+    }
+}".AssertReplace("public Stream M() { if (this.stream is null) { var created = new MemoryStream(); this.stream = created; return created; } return this.stream; }", member);
+        RoslynAssert.Valid(Analyzer, Descriptor, code);
+    }
 }
