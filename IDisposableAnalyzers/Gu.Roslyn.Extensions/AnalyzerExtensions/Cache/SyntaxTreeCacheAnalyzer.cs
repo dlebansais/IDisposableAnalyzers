@@ -16,6 +16,7 @@ public abstract class SyntaxTreeCacheAnalyzer : DiagnosticAnalyzer
         category: "Caching",
         defaultSeverity: DiagnosticSeverity.Hidden,
         isEnabledByDefault: true,
+        helpLinkUri: "https://github.com/dlebansais/IDisposableAnalyzers/blob/master/documentation/SyntaxTreeCacheAnalyzer.md",
 #pragma warning disable SA1118 // Parameter should not span multiple lines
         description: "Controls if Semantic models should be cached for syntax trees.\r\n" +
                      "This can speed up analysis significantly but means Visual Studio uses more memory during compilation.");
