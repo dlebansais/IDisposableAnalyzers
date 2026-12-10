@@ -64,7 +64,7 @@ internal static partial class Disposable
                 !IsStoredElsewhere(recursive))
             {
                 created.Add(position);
-                isMixed |= IsAnyCachedOrInjectedExceptOwnElements(member, recursive, semanticModel, cancellationToken);
+                isMixed |= IsTupleElementCachedOrInjected(member, walker, count, position, semanticModel, cancellationToken);
             }
         }
 
@@ -97,8 +97,7 @@ internal static partial class Disposable
         }
 
         using var walker = AssignedValueWalker.Borrow(member.Symbol, semanticModel, cancellationToken);
-        using var recursive = RecursiveValues.Borrow(MemberElementValues(member, walker, TupleElementCount(tupleType), position, semanticModel, cancellationToken, out _), semanticModel, cancellationToken);
-        return IsAnyCachedOrInjectedExceptOwnElements(member, recursive, semanticModel, cancellationToken);
+        return IsTupleElementCachedOrInjected(member, walker, TupleElementCount(tupleType), position, semanticModel, cancellationToken);
     }
 
     // A tuple member that is not assigned as a whole, and whose elements are all assigned in the same SetUp, OneTimeSetUp, TestInitialize, ClassInitialize
@@ -214,27 +213,40 @@ internal static partial class Disposable
         }
     }
 
-    // An element of the member itself, as in this.pair = (this.pair.Item1, count) or this.pair.Item1 = this.pair.Item2, keeps or moves a value the member already holds,
-    // which is not an injected value.
-    private static bool IsAnyCachedOrInjectedExceptOwnElements(FieldOrProperty member, RecursiveValues values, SemanticModel semanticModel, CancellationToken cancellationToken)
+    // An element of the member itself, as in this.pair = (this.pair.Item1, count) or this.pair.Item1 = this.pair.Item2, keeps or moves a value the member already holds:
+    // it is not an injected value itself, but the values of the element it is read from are followed instead.
+    private static bool IsTupleElementCachedOrInjected(FieldOrProperty member, AssignedValueWalker walker, int count, int position, SemanticModel semanticModel, CancellationToken cancellationToken)
     {
+        var positions = new List<int> { position };
         var others = new List<ExpressionSyntax>();
-        values.Reset();
-        while (values.MoveNext())
+        for (var i = 0; i < positions.Count; i++)
         {
-            if (!IsOwnElement(values.Current))
+            using var values = RecursiveValues.Borrow(MemberElementValues(member, walker, count, positions[i], semanticModel, cancellationToken, out _), semanticModel, cancellationToken);
+            values.Reset();
+            while (values.MoveNext())
             {
-                others.Add(values.Current);
+                if (IsOwnElement(values.Current, out var source))
+                {
+                    if (!positions.Contains(source))
+                    {
+                        positions.Add(source);
+                    }
+                }
+                else
+                {
+                    others.Add(values.Current);
+                }
             }
         }
 
         using var recursive = RecursiveValues.Borrow(others, semanticModel, cancellationToken);
         return IsAnyCachedOrInjected(recursive, semanticModel, cancellationToken);
 
-        bool IsOwnElement(ExpressionSyntax value)
+        bool IsOwnElement(ExpressionSyntax value, out int source)
         {
+            source = -1;
             return value is MemberAccessExpressionSyntax { Expression: IdentifierNameSyntax or MemberAccessExpressionSyntax { Expression: ThisExpressionSyntax } } memberAccess &&
-                   TryGetElement(memberAccess.Expression, semanticModel, cancellationToken, out var element, out _) &&
+                   TryGetElement(memberAccess.Expression, semanticModel, cancellationToken, out var element, out source) &&
                    element == memberAccess &&
                    semanticModel.GetSymbolSafe(memberAccess.Expression, cancellationToken) is { } symbol &&
                    SymbolComparer.Equal(symbol.OriginalDefinition, member.Symbol);
