@@ -257,7 +257,17 @@ public static class Scope
             return statement.SpanStart < other.SpanStart ? ExecutedBefore.Yes : ExecutedBefore.No;
         }
 
-        if (!statement.SharesAncestor<MemberDeclarationSyntax>(other, out _))
+        // Each top-level statement is its own member, a statement nested in one of them shares the compilation unit with the other top-level statements.
+        if (statement.FirstAncestor<GlobalStatementSyntax>() is { Parent: CompilationUnitSyntax topLevelUnit } &&
+            other.FirstAncestor<GlobalStatementSyntax>() is { Parent: { } otherTopLevelUnit } &&
+            ReferenceEquals(topLevelUnit, otherTopLevelUnit))
+        {
+            if (topLevelUnit.Members.Any(x => x is GlobalStatementSyntax { Statement: GotoStatementSyntax or LabeledStatementSyntax }))
+            {
+                return ExecutedBefore.Maybe;
+            }
+        }
+        else if (!statement.SharesAncestor<MemberDeclarationSyntax>(other, out _))
         {
             return ExecutedBefore.Unknown;
         }
@@ -489,7 +499,9 @@ public static class Scope
             return false;
         }
 
-        return statement.Parent is BlockSyntax block &&
-               block.Contains(other);
+        return (statement.Parent is BlockSyntax block &&
+                block.Contains(other)) ||
+               (statement.Parent is GlobalStatementSyntax { Parent: CompilationUnitSyntax compilationUnit } &&
+                compilationUnit.Contains(other));
     }
 }

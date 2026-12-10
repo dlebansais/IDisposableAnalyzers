@@ -27,5 +27,22 @@ internal static partial class Diagnostics
 
             RoslynAssert.Diagnostics(Analyzer, ExpectedDiagnostic, code, settings: ConsoleApplication);
         }
+
+        [TestCase("{ System.Console.WriteLine(stream.Length); }")]
+        [TestCase("if (args.Length > 0) { System.Console.WriteLine(stream.Length); }")]
+        [TestCase("foreach (var arg in args) { System.Console.WriteLine(stream.Length); }")]
+        [TestCase("try { System.Console.WriteLine(stream.Length); } finally { }")]
+        public static void UsedAfterDisposeInNestedStatement(string use)
+        {
+            var code = """
+                using System.IO;
+
+                var stream = File.OpenRead("a.txt");
+                ↓stream.Dispose();
+                { System.Console.WriteLine(stream.Length); }
+                """.AssertReplace("{ System.Console.WriteLine(stream.Length); }", use);
+
+            RoslynAssert.Diagnostics(Analyzer, ExpectedDiagnostic, code, settings: ConsoleApplication);
+        }
     }
 }
