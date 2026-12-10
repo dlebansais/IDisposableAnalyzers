@@ -17,6 +17,13 @@ internal static partial class Disposable
                (IsSystemTuple(type) && type is INamedTypeSymbol { Arity: < 8 });
     }
 
+    internal static int TupleElementCount(INamedTypeSymbol tupleType)
+    {
+        return tupleType.IsTupleType
+            ? tupleType.TupleElements.Length
+            : tupleType.Arity;
+    }
+
     internal static ITypeSymbol TupleElementType(INamedTypeSymbol tupleType, int position)
     {
         return tupleType.IsTupleType
@@ -44,13 +51,13 @@ internal static partial class Disposable
             return created;
         }
 
-        var count = tupleType.IsTupleType ? tupleType.TupleElements.Length : tupleType.Arity;
+        var count = TupleElementCount(tupleType);
         using var walker = AssignedValueWalker.Borrow(member.Symbol, semanticModel, cancellationToken);
         using var recursion = Recursion.Borrow(member.ContainingType, semanticModel, cancellationToken);
         for (var position = 0; position < count; position++)
         {
-            using var recursive = RecursiveValues.Borrow(ElementValues(position), semanticModel, cancellationToken);
-            if (IsAnyCreation(recursive, semanticModel, cancellationToken) &&
+            using var recursive = RecursiveValues.Borrow(ElementValues(position, out var isCreatedBySignature), semanticModel, cancellationToken);
+            if ((isCreatedBySignature || IsAnyCreation(recursive, semanticModel, cancellationToken)) &&
                 !IsStoredElsewhere(recursive))
             {
                 created.Add(position);
@@ -60,10 +67,12 @@ internal static partial class Disposable
 
         return created;
 
-        // The values of the element at this position, and the values of the whole tuple that are not a tuple literal, Tuple.Create(...) or new Tuple<...>(...).
-        List<ExpressionSyntax> ElementValues(int position)
+        // The values of the element at this position, and the values of the whole tuple that are not a tuple literal, Tuple.Create(...) or new Tuple<...>(...),
+        // with the values they return at this position when they are the result of a method or a property.
+        List<ExpressionSyntax> ElementValues(int position, out bool isCreatedBySignature)
         {
             var values = new List<ExpressionSyntax>();
+            isCreatedBySignature = false;
             foreach (var value in walker.Values)
             {
                 if (TupleElementArguments(value, semanticModel, cancellationToken) is { } arguments &&
@@ -74,6 +83,8 @@ internal static partial class Disposable
                 else
                 {
                     values.Add(value);
+                    values.AddRange(ReturnedTupleElementValues(value, count, position, semanticModel, cancellationToken, out var isCreated));
+                    isCreatedBySignature |= isCreated;
                 }
             }
 

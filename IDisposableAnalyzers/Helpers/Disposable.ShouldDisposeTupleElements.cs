@@ -18,7 +18,7 @@ internal static partial class Disposable
     internal static bool ShouldDisposeTupleElements(VariableDeclaratorSyntax declarator, SemanticModel semanticModel, CancellationToken cancellationToken)
     {
         if (declarator.Initializer is not { Value: { } value } ||
-            TupleArguments(value, semanticModel, cancellationToken) is not { } arguments ||
+            CreatedElementPositions(value, semanticModel, cancellationToken) is not { Count: > 0 } positions ||
             !semanticModel.TryGetSymbol(declarator, cancellationToken, out ILocalSymbol? local) ||
             !local.TryGetScope(cancellationToken, out var walkScope))
         {
@@ -28,10 +28,9 @@ internal static partial class Disposable
         using var recursion = Recursion.Borrow(local.ContainingType, semanticModel, cancellationToken);
         using var walker = UsagesWalker.Borrow(local, walkScope, semanticModel, cancellationToken);
         var scope = LocalScope(declarator);
-        for (var i = 0; i < arguments.Count; i++)
+        foreach (var position in positions)
         {
-            if (IsCreation(arguments[i].Expression, semanticModel, cancellationToken) &&
-                ShouldDispose(ElementUsages(i), () => scope, local.Name, ShouldNotDisposeElement, recursion))
+            if (ShouldDispose(ElementUsages(position), () => scope, local.Name, ShouldNotDisposeElement, recursion))
             {
                 return true;
             }
@@ -69,21 +68,62 @@ internal static partial class Disposable
         }
     }
 
-    // The elements of a tuple literal, of Tuple.Create(...) or of new Tuple<...>(...), when one of them is a creation.
-    private static SeparatedSyntaxList<ArgumentSyntax>? TupleArguments(ExpressionSyntax value, SemanticModel semanticModel, CancellationToken cancellationToken)
+    // The positions of the elements created by a tuple literal, Tuple.Create(...) or new Tuple<...>(...), or by a method, a property or an awaited task that returns a tuple.
+    private static List<int> CreatedElementPositions(ExpressionSyntax value, SemanticModel semanticModel, CancellationToken cancellationToken)
     {
-        if (TupleElementArguments(value, semanticModel, cancellationToken) is { } candidates)
+        var positions = new List<int>();
+        if (TupleElementArguments(value, semanticModel, cancellationToken) is { } arguments)
         {
-            foreach (var argument in candidates)
+            for (var i = 0; i < arguments.Count; i++)
             {
-                if (IsCreation(argument.Expression, semanticModel, cancellationToken))
+                if (IsCreation(arguments[i].Expression, semanticModel, cancellationToken))
                 {
-                    return candidates;
+                    positions.Add(i);
+                }
+            }
+        }
+        else if (semanticModel.GetType(value, cancellationToken) is INamedTypeSymbol tupleType &&
+                 IsTupleMember(tupleType))
+        {
+            var count = TupleElementCount(tupleType);
+            for (var position = 0; position < count; position++)
+            {
+                using var recursive = RecursiveValues.Borrow(ReturnedTupleElementValues(value, count, position, semanticModel, cancellationToken, out var isCreatedBySignature), semanticModel, cancellationToken);
+                if (isCreatedBySignature ||
+                    IsAnyCreation(recursive, semanticModel, cancellationToken))
+                {
+                    positions.Add(position);
                 }
             }
         }
 
-        return null;
+        return positions;
+    }
+
+    // The values that a method, a local function, a property or an awaited task returns at this position of the tuple it returns: the element of each returned
+    // tuple literal, Tuple.Create(...) or new Tuple<...>(...). A method without source has no values: isCreatedBySignature is true when its signature says that it creates the element.
+    private static List<ExpressionSyntax> ReturnedTupleElementValues(ExpressionSyntax value, int count, int position, SemanticModel semanticModel, CancellationToken cancellationToken, out bool isCreatedBySignature)
+    {
+        var values = new List<ExpressionSyntax>();
+        isCreatedBySignature = false;
+        using var walker = ReturnValueWalker.Borrow(value, ReturnValueSearch.RecursiveInside, semanticModel, cancellationToken);
+        foreach (var returned in walker.Values)
+        {
+            if (TupleElementArguments(returned, semanticModel, cancellationToken) is { } arguments)
+            {
+                if (arguments.Count == count)
+                {
+                    values.Add(arguments[position].Expression);
+                }
+            }
+            else if (returned is InvocationExpressionSyntax &&
+                     semanticModel.GetSymbolSafe(returned, cancellationToken) is IMethodSymbol { DeclaringSyntaxReferences.Length: 0 } method)
+            {
+                isCreatedBySignature |= IsMethodCreatingTupleElement(method, count, position, semanticModel.Compilation);
+            }
+        }
+
+        return values;
     }
 
     // The elements of a tuple literal, of Tuple.Create(...) or of new Tuple<...>(...).

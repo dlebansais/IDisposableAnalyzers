@@ -391,72 +391,105 @@ internal static partial class Disposable
 
                 return false;
             }
-
-            static bool IsMethodCreating(IMethodSymbol method, Compilation compilation)
-            {
-                if (method.ReturnType is INamedTypeSymbol { IsGenericType: true } returnType &&
-                    (method.ReturnType == KnownSymbols.TaskOfT || method.ReturnType == KnownSymbols.ValueTaskOfT))
-                {
-                    return returnType.TypeArguments.TrySingle(out var typeArg) &&
-                           IsAssignableFrom(typeArg, compilation);
-                }
-
-                if (!IsAssignableFrom(method.ReturnType, compilation))
-                {
-                    return false;
-                }
-
-                if (method.Name.StartsWith("Open", StringComparison.Ordinal) ||
-                    method.Name.StartsWith("Create", StringComparison.Ordinal))
-                {
-                    return true;
-                }
-
-                if (method.Name.StartsWith("Find", StringComparison.Ordinal))
-                {
-                    return false;
-                }
-
-                if (TypeSymbolComparer.Equal(method.ContainingType, method.ReturnType))
-                {
-                    return false;
-                }
-
-                if (method.ContainingType is { IsGenericType: true } &&
-                    AnyMatch(method.ReturnType, method.ContainingType.TypeArguments))
-                {
-                    return false;
-                }
-
-                if (method.IsGenericMethod &&
-                    AnyMatch(method.ReturnType, method.TypeArguments))
-                {
-                    return false;
-                }
-
-                if (method.TryGetThisParameter(out var thisParameter) &&
-                    TypeSymbolComparer.Equal(thisParameter.Type, method.ReturnType))
-                {
-                    return false;
-                }
-
-                return IsAssignableFrom(method.ReturnType, compilation);
-
-                static bool AnyMatch(ITypeSymbol returnType, ImmutableArray<ITypeSymbol> typeArguments)
-                {
-                    foreach (var typeArgument in typeArguments)
-                    {
-                        if (TypeSymbolComparer.Equal(returnType, typeArgument))
-                        {
-                            return true;
-                        }
-                    }
-
-                    return false;
-                }
-            }
         }
 
         return false;
+    }
+
+    // A method without source creates the element of the tuple it returns when, returning a value of the element type, it would create it.
+    private static bool IsMethodCreatingTupleElement(IMethodSymbol method, int count, int position, Compilation compilation)
+    {
+        if (method.ReturnType is INamedTypeSymbol { IsGenericType: true } returnType &&
+            (method.ReturnType == KnownSymbols.TaskOfT || method.ReturnType == KnownSymbols.ValueTaskOfT))
+        {
+            return returnType.TypeArguments.TrySingle(out var typeArg) &&
+                   TupleElementTypeOrNull(typeArg, count, position) is { } awaitedElementType &&
+                   IsAssignableFrom(awaitedElementType, compilation);
+        }
+
+        return TupleElementTypeOrNull(method.ReturnType, count, position) is { } elementType &&
+               IsMethodCreating(method, elementType, compilation);
+    }
+
+    private static ITypeSymbol? TupleElementTypeOrNull(ITypeSymbol type, int count, int position)
+    {
+        if (type is INamedTypeSymbol tupleType &&
+            IsTupleMember(tupleType) &&
+            TupleElementCount(tupleType) == count)
+        {
+            return TupleElementType(tupleType, position);
+        }
+
+        return null;
+    }
+
+    private static bool IsMethodCreating(IMethodSymbol method, Compilation compilation)
+    {
+        if (method.ReturnType is INamedTypeSymbol { IsGenericType: true } returnType &&
+            (method.ReturnType == KnownSymbols.TaskOfT || method.ReturnType == KnownSymbols.ValueTaskOfT))
+        {
+            return returnType.TypeArguments.TrySingle(out var typeArg) &&
+                   IsAssignableFrom(typeArg, compilation);
+        }
+
+        return IsMethodCreating(method, method.ReturnType, compilation);
+    }
+
+    // The rules that decide from its signature whether a method without source creates the value it returns, a value of the created type.
+    private static bool IsMethodCreating(IMethodSymbol method, ITypeSymbol createdType, Compilation compilation)
+    {
+        if (!IsAssignableFrom(createdType, compilation))
+        {
+            return false;
+        }
+
+        if (method.Name.StartsWith("Open", StringComparison.Ordinal) ||
+            method.Name.StartsWith("Create", StringComparison.Ordinal))
+        {
+            return true;
+        }
+
+        if (method.Name.StartsWith("Find", StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        if (TypeSymbolComparer.Equal(method.ContainingType, createdType))
+        {
+            return false;
+        }
+
+        if (method.ContainingType is { IsGenericType: true } &&
+            AnyMatch(createdType, method.ContainingType.TypeArguments))
+        {
+            return false;
+        }
+
+        if (method.IsGenericMethod &&
+            AnyMatch(createdType, method.TypeArguments))
+        {
+            return false;
+        }
+
+        if (method.TryGetThisParameter(out var thisParameter) &&
+            TypeSymbolComparer.Equal(thisParameter.Type, createdType))
+        {
+            return false;
+        }
+
+        return true;
+
+        static bool AnyMatch(ITypeSymbol type, ImmutableArray<ITypeSymbol> typeArguments)
+        {
+            foreach (var typeArgument in typeArguments)
+            {
+                if (TypeSymbolComparer.Equal(type, typeArgument))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
     }
 }
