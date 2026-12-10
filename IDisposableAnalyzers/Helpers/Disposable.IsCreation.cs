@@ -413,8 +413,16 @@ internal static partial class Disposable
                    IsAssignableFrom(awaitedElementType, compilation);
         }
 
+        // A method that returns a tuple given as a type argument, such as Enumerable.First on a collection of tuples, returns a tuple that exists already.
         return TupleElementTypeOrNull(method.ReturnType, count, position) is { } elementType &&
+               !IsTypeArgument(method, method.ReturnType) &&
                IsMethodCreating(method, elementType, compilation);
+    }
+
+    private static bool IsTypeArgument(IMethodSymbol method, ITypeSymbol type)
+    {
+        return (method.ContainingType is { IsGenericType: true } && AnyMatch(type, method.ContainingType.TypeArguments)) ||
+               (method.IsGenericMethod && AnyMatch(type, method.TypeArguments));
     }
 
     private static ITypeSymbol? TupleElementTypeOrNull(ITypeSymbol type, int count, int position)
@@ -465,14 +473,7 @@ internal static partial class Disposable
             return false;
         }
 
-        if (method.ContainingType is { IsGenericType: true } &&
-            AnyMatch(createdType, method.ContainingType.TypeArguments))
-        {
-            return false;
-        }
-
-        if (method.IsGenericMethod &&
-            AnyMatch(createdType, method.TypeArguments))
+        if (IsTypeArgument(method, createdType))
         {
             return false;
         }
@@ -484,18 +485,18 @@ internal static partial class Disposable
         }
 
         return true;
+    }
 
-        static bool AnyMatch(ITypeSymbol type, ImmutableArray<ITypeSymbol> typeArguments)
+    private static bool AnyMatch(ITypeSymbol type, ImmutableArray<ITypeSymbol> typeArguments)
+    {
+        foreach (var typeArgument in typeArguments)
         {
-            foreach (var typeArgument in typeArguments)
+            if (TypeSymbolComparer.Equal(type, typeArgument))
             {
-                if (TypeSymbolComparer.Equal(type, typeArgument))
-                {
-                    return true;
-                }
+                return true;
             }
-
-            return false;
         }
+
+        return false;
     }
 }
