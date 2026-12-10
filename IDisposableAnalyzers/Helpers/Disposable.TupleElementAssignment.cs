@@ -79,9 +79,13 @@ internal static partial class Disposable
             return false;
         }
 
+        List<AssignmentExpressionSyntax>? creationsBefore = null;
         using var walker = InvocationWalker.Borrow(scope);
-        foreach (var invocation in walker.Invocations)
+
+        // The nearest dispose is visited first, and the creations assigned before the assignment are collected once, a long sequence of dispose and reassign steps would take a time cubic in its length otherwise.
+        for (var i = walker.Invocations.Count - 1; i >= 0; i--)
         {
+            var invocation = walker.Invocations[i];
             if (invocation.IsExecutedBefore(assignment) != ExecutedBefore.No &&
                 DisposeCall.MatchAny(invocation, semanticModel, cancellationToken) is { } dispose &&
                 dispose.FindDisposed(semanticModel, cancellationToken) is IdentifierNameSyntax { Parent: MemberAccessExpressionSyntax disposed } name &&
@@ -97,10 +101,10 @@ internal static partial class Disposable
 
         bool IsReassignedAfter(InvocationExpressionSyntax disposeInvocation)
         {
-            foreach (var other in ElementCreations(tuple, position, assignment, semanticModel, cancellationToken))
+            creationsBefore ??= ElementCreations(tuple, position, assignment, semanticModel, cancellationToken).FindAll(x => x.IsExecutedBefore(assignment) == ExecutedBefore.Yes);
+            foreach (var other in creationsBefore)
             {
-                if (disposeInvocation.IsExecutedBefore(other) == ExecutedBefore.Yes &&
-                    other.IsExecutedBefore(assignment) == ExecutedBefore.Yes)
+                if (disposeInvocation.IsExecutedBefore(other) == ExecutedBefore.Yes)
                 {
                     return true;
                 }
