@@ -1,5 +1,6 @@
 ﻿namespace IDisposableAnalyzers;
 
+using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Linq;
 using System.Threading;
@@ -112,7 +113,26 @@ internal class ReturnValueAnalyzer : DiagnosticAnalyzer
                  Disposable.IsCreation(branching, context.SemanticModel, context.CancellationToken))
         {
             // A conditional or switch expression has no symbol, but the value of one of its branches is created.
-            ReportReturnedCreation(context, returnValue);
+            var isCreatedAndNotDisposed = false;
+            foreach (var branch in Branches(branching))
+            {
+                if (Disposable.IsCreation(branch, context.SemanticModel, context.CancellationToken))
+                {
+                    if (IsDisposedBranch(context, branch))
+                    {
+                        context.ReportDiagnostic(Diagnostic.Create(Descriptors.IDISP011DontReturnDisposed, branch.GetLocation()));
+                    }
+                    else
+                    {
+                        isCreatedAndNotDisposed = true;
+                    }
+                }
+            }
+
+            if (isCreatedAndNotDisposed)
+            {
+                ReportReturnedCreation(context, returnValue);
+            }
         }
         else if (returnValue is InvocationExpressionSyntax { ArgumentList.Arguments: { } arguments } invocation &&
                  context.ContainingSymbol is { ContainingType: { } containingType })
@@ -246,6 +266,29 @@ internal class ReturnValueAnalyzer : DiagnosticAnalyzer
             ConditionalExpressionSyntax or SwitchExpressionSyntax => expression,
             _ => null,
         };
+    }
+
+    private static IEnumerable<ExpressionSyntax> Branches(ExpressionSyntax expression)
+    {
+        switch (expression)
+        {
+            case ParenthesizedExpressionSyntax { Expression: { } inner }:
+                return Branches(inner);
+            case ConditionalExpressionSyntax { WhenTrue: { } whenTrue, WhenFalse: { } whenFalse }:
+                return Branches(whenTrue).Concat(Branches(whenFalse));
+            case SwitchExpressionSyntax { Arms: { } arms }:
+                return arms.SelectMany(x => Branches(x.Expression));
+            default:
+                return [expression];
+        }
+    }
+
+    private static bool IsDisposedBranch(SyntaxNodeAnalysisContext context, ExpressionSyntax branch)
+    {
+        return context.SemanticModel.TryGetSymbol(branch, context.CancellationToken, out var symbol) &&
+               (IsUsing(symbol, context.CancellationToken) ||
+                IsDisposedInFinally(symbol, branch, context.SemanticModel, context.CancellationToken) ||
+                Disposable.IsDisposedBefore(symbol, branch, context.SemanticModel, context.CancellationToken));
     }
 
     private static bool IsInUsing(SyntaxNode node)
