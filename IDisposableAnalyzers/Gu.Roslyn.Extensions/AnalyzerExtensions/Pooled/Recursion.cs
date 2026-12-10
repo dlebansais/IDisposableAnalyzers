@@ -229,7 +229,7 @@ public sealed class Recursion : IDisposable
     /// <param name="node">The invocation that you want to walk the body of the declaration of if it exists.</param>
     /// <param name="caller">The invoking method.</param>
     /// <param name="line">Line number in <paramref name="caller"/>.</param>
-    /// <returns>A <see cref="SymbolAndDeclaration{IParameterSymbol,SyntaxNode}"/>. The declaration is a <see cref="BaseMethodDeclarationSyntax"/>, or the <see cref="TypeDeclarationSyntax"/> for a primary constructor.</returns>
+    /// <returns>A <see cref="SymbolAndDeclaration{IParameterSymbol,SyntaxNode}"/>. The declaration is a <see cref="BaseMethodDeclarationSyntax"/>, a <see cref="LocalFunctionStatementSyntax"/>, or the <see cref="TypeDeclarationSyntax"/> for a primary constructor.</returns>
     public Target<ArgumentSyntax, IParameterSymbol, SyntaxNode>? Target(ArgumentSyntax node, [CallerMemberName] string? caller = null, [CallerLineNumber] int line = 0)
     {
         if (this.visited.Add((caller, line, node)) &&
@@ -262,6 +262,12 @@ public sealed class Recursion : IDisposable
             if (method.TrySingleDeclaration(this.CancellationToken, out BaseMethodDeclarationSyntax? declaration))
             {
                 return declaration;
+            }
+
+            if (method.MethodKind == MethodKind.LocalFunction &&
+                method.TrySingleDeclaration(this.CancellationToken, out LocalFunctionStatementSyntax? localFunction))
+            {
+                return localFunction;
             }
 
             // The parameters of a primary constructor are in scope in the whole type declaration.
