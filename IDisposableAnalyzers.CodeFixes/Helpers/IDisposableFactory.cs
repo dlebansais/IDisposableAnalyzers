@@ -65,7 +65,8 @@ internal static class IDisposableFactory
             accessedType is { IsValueType: true, OriginalDefinition.SpecialType: not SpecialType.System_Nullable_T })
         {
             // Only the parentheses around a cast or an as expression come from Normalize; others were written by the user.
-            if (normalized is not ParenthesizedExpressionSyntax { Expression: CastExpressionSyntax or BinaryExpressionSyntax })
+            // A value boxed by the cast to IDisposable is never null either.
+            if (normalized is not ParenthesizedExpressionSyntax { Expression: BinaryExpressionSyntax })
             {
                 return DisposeStatement(normalized);
             }
