@@ -18,6 +18,9 @@ internal static partial class Disposable
                IsAssignableFrom(type, semanticModel.Compilation),
         CollectionExpressionSyntax collectionExpression
             => IsCreatedCollection(collectionExpression, semanticModel, cancellationToken),
+        ConditionalExpressionSyntax or SwitchExpressionSyntax
+            when semanticModel.GetTypeInfoSafe(candidate, cancellationToken) is { Type: null, ConvertedType: { } convertedType }
+            => IsPotentiallyAssignableFrom(convertedType, semanticModel.Compilation),
         _ => semanticModel.TryGetType(candidate, cancellationToken, out var type) &&
              IsPotentiallyAssignableFrom(type, semanticModel.Compilation),
     };
