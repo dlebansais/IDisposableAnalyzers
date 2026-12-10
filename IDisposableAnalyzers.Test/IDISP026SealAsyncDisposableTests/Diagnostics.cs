@@ -36,4 +36,21 @@ internal static class Diagnostics
             """;
         RoslynAssert.Diagnostics(Analyzer, ExpectedDiagnostic, part1, part2);
     }
+
+    [Test]
+    public static void ExplicitDisposeAsync()
+    {
+        var code = """
+            namespace N;
+
+            using System;
+            using System.Threading.Tasks;
+
+            public class ↓C : IAsyncDisposable
+            {
+                ValueTask IAsyncDisposable.DisposeAsync() => ValueTask.CompletedTask;
+            }
+            """;
+        RoslynAssert.Diagnostics(Analyzer, ExpectedDiagnostic, code);
+    }
 }

@@ -101,9 +101,18 @@ internal static class DisposeMethod
 
         if (search == Search.TopLevel)
         {
-            return type.TryFindFirstMethod("DisposeAsync", x => IsMatch(x), out var topLevel)
-                ? topLevel
-                : null;
+            if (type.TryFindFirstMethod("DisposeAsync", x => IsMatch(x), out var topLevel))
+            {
+                return topLevel;
+            }
+            else if (type.TryFindFirstMethod("System.IAsyncDisposable.DisposeAsync", out topLevel))
+            {
+                return topLevel;
+            }
+            else
+            {
+                return null;
+            }
         }
 
         return type.TryFindFirstMethodRecursive("DisposeAsync", x => IsMatch(x), out var recursive)
