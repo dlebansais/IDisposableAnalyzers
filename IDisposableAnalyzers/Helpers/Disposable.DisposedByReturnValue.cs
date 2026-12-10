@@ -143,7 +143,7 @@ internal static partial class Disposable
             return false;
         }
 
-        if (constructor.TryFindParameter("leaveOpen", out var leaveOpenParameter))
+        if (TryFindLeaveOpenParameter(constructor, out var leaveOpenParameter))
         {
             return EffectiveValue(leaveOpenParameter) is false;
         }
@@ -162,7 +162,9 @@ internal static partial class Disposable
             constructor.ContainingType == KnownSymbols.BufferedStream ||
             constructor.ContainingType == KnownSymbols.StreamContent ||
             constructor.ContainingType == KnownSymbols.StreamMemoryBlockProvider ||
-            constructor.ContainingType == KnownSymbols.ECDsaCng)
+            constructor.ContainingType == KnownSymbols.ECDsaCng ||
+            constructor.ContainingType == KnownSymbols.SslStream ||
+            constructor.ContainingType == KnownSymbols.NegotiateStream)
         {
             return true;
         }
@@ -195,6 +197,11 @@ internal static partial class Disposable
             return parameter.ExplicitDefaultValue as bool?;
         }
     }
+
+    // AuthenticatedStream types such as SslStream and NegotiateStream name the parameter leaveInnerStreamOpen.
+    private static bool TryFindLeaveOpenParameter(IMethodSymbol method, [NotNullWhen(true)] out IParameterSymbol? parameter)
+        => method.TryFindParameter("leaveOpen", out parameter) ||
+           method.TryFindParameter("leaveInnerStreamOpen", out parameter);
 
     private static bool DisposedByReturnValue<TSource, TSymbol, TNode>(Target<TSource, TSymbol, TNode> target, Recursion recursion)
         where TSource : SyntaxNode
@@ -271,7 +278,7 @@ internal static partial class Disposable
 
         bool? LeavesOpen(IMethodSymbol method)
         {
-            if (method.TryFindParameter("leaveOpen", out var leaveOpenParameter))
+            if (TryFindLeaveOpenParameter(method, out var leaveOpenParameter))
             {
                 if (target.Source is InvocationExpressionSyntax { Parent: MemberAccessExpressionSyntax { Parent: InvocationExpressionSyntax parent } } &&
                     parent.TryFindArgument(leaveOpenParameter, out var leaveOpenArgument))

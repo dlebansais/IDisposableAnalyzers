@@ -28,6 +28,8 @@ internal static class KnownSymbols
     internal static readonly QualifiedType ECDsaCng = Create("System.Security.Cryptography.ECDsaCng");
     internal static readonly QualifiedType ConstructorInfo = Create("System.Reflection.ConstructorInfo");
     internal static readonly QualifiedType Attachment = Create("System.Net.Mail.Attachment");
+    internal static readonly QualifiedType SslStream = Create("System.Net.Security.SslStream");
+    internal static readonly QualifiedType NegotiateStream = Create("System.Net.Security.NegotiateStream");
 
     internal static readonly TupleType Tuple = new();
     internal static readonly IDisposableType IDisposable = new();
