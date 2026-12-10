@@ -636,6 +636,13 @@ internal class AddUsingFix : DocumentEditorCodeFixProvider
         var moved = statements.SkipWhile(x => x != localDeclarationStatement).Skip(1).TakeWhile(x => x != expressionStatement).ToArray();
         var result = new List<LocalDeclarationStatementSyntax>();
         hoisted = result;
+
+        // The using statement ends the scope of the local, a local function after the dispose may still use it.
+        if (StatementsAfter().Any(x => UsesDeclaredLocal(x)))
+        {
+            return false;
+        }
+
         if (moved.Length == 0)
         {
             return true;
@@ -670,6 +677,14 @@ internal class AddUsingFix : DocumentEditorCodeFixProvider
 
         result.Sort((x, y) => x.SpanStart.CompareTo(y.SpanStart));
         return true;
+
+        bool UsesDeclaredLocal(StatementSyntax statement)
+        {
+            return statement.DescendantNodesAndSelf()
+                            .OfType<IdentifierNameSyntax>()
+                            .Any(x => semanticModel.GetSymbolInfo(x, cancellationToken).Symbol is ILocalSymbol local &&
+                                      local.DeclaringSyntaxReferences.Any(r => localDeclarationStatement.Span.Contains(r.Span)));
+        }
 
         // The scope of a local declared in a switch section is the whole switch block, other sections can use it.
         IEnumerable<StatementSyntax> StatementsAfter()
