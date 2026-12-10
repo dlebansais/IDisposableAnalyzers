@@ -127,6 +127,11 @@ internal static partial class Disposable
                 return true;
             }
 
+            if (AssignsOutOrRefParameter(usage, Restart(recursion)))
+            {
+                return true;
+            }
+
             if (Stores(usage, Restart(recursion), out _))
             {
                 return true;
@@ -143,6 +148,22 @@ internal static partial class Disposable
             }
 
             return false;
+        }
+
+        // Assigning to an out or ref parameter hands the instance to the caller, like returning it.
+        static bool AssignsOutOrRefParameter(ExpressionSyntax candidate, Recursion recursion)
+        {
+            return candidate switch
+            {
+                { Parent: AssignmentExpressionSyntax { RawKind: (int)SyntaxKind.SimpleAssignmentExpression or (int)SyntaxKind.CoalesceAssignmentExpression, Left: { } left, Right: { } right } }
+                    => right.Contains(candidate) &&
+                       recursion.SemanticModel.TryGetSymbol(left, recursion.CancellationToken, out var assignedSymbol) &&
+                       assignedSymbol is IParameterSymbol { RefKind: RefKind.Out or RefKind.Ref },
+                { }
+                    when Identity(candidate, recursion) is { } id
+                    => AssignsOutOrRefParameter(id, recursion),
+                _ => false,
+            };
         }
 
         // Each check follows the same calls, for example to a method that returns its receiver, and a recursion visits each call only once.
