@@ -103,6 +103,7 @@ internal class DisposeCallAnalyzer : DiagnosticAnalyzer
 
     private static bool IsUsedAfter(ILocalSymbol local, InvocationExpressionSyntax invocation, SyntaxNodeAnalysisContext context, [NotNullWhen(true)] out IReadOnlyList<Location>? locations)
     {
+        List<ExpressionSyntax>? allReassignments = null;
         List<ExpressionSyntax>? reassignments = null;
         if (Scope(local, context.CancellationToken) is { } block)
         {
@@ -157,6 +158,12 @@ internal class DisposeCallAnalyzer : DiagnosticAnalyzer
                 scope.Contains(localFunction) &&
                 !localFunction.Contains(invocation))
             {
+                // A reassignment, or a call that reassigns, earlier in the local function runs before the use wherever the function is called.
+                if (IsReassignedIn(localFunction, location, allReassignments ??= Reassignments(scope)))
+                {
+                    return false;
+                }
+
                 visited ??= new HashSet<LocalFunctionStatementSyntax>();
                 if (!visited.Add(localFunction) ||
                     context.SemanticModel.GetDeclaredSymbol(localFunction, context.CancellationToken) is not { } localFunctionSymbol)
@@ -230,17 +237,18 @@ internal class DisposeCallAnalyzer : DiagnosticAnalyzer
             return null;
         }
 
-        // The reassignments that may run after the dispose call, in source order, computed once for all the uses of the local.
-        List<ExpressionSyntax> ReassignmentsAfterInvocation(SyntaxNode scope)
+        // All the reassignments of the local, computed once for all the uses of the local.
+        // A call to a local function that reassigns the local counts as a reassignment where the call is.
+        List<ExpressionSyntax> Reassignments(SyntaxNode scope)
         {
             var reassignments = new List<ExpressionSyntax>();
+            HashSet<LocalFunctionStatementSyntax>? visited = null;
             using var walker = MutationWalker.For(local, context.SemanticModel, context.CancellationToken);
             foreach (var mutation in walker.All())
             {
-                if (mutation.TryFirstAncestorOrSelf(out ExpressionSyntax? expression) &&
-                    invocation.IsExecutedBefore(expression) != ExecutedBefore.No)
+                if (mutation.TryFirstAncestorOrSelf(out ExpressionSyntax? expression))
                 {
-                    reassignments.Add(expression);
+                    Add(expression);
                 }
             }
 
@@ -250,15 +258,65 @@ internal class DisposeCallAnalyzer : DiagnosticAnalyzer
                 if (identifierName.Identifier.ValueText == local.Name &&
                     DeconstructionAssignment(identifierName) is { } assignment &&
                     context.SemanticModel.TryGetSymbol(identifierName, context.CancellationToken, out ILocalSymbol? candidate) &&
-                    LocalSymbolComparer.Equal(local, candidate) &&
-                    invocation.IsExecutedBefore(assignment) != ExecutedBefore.No)
+                    LocalSymbolComparer.Equal(local, candidate))
                 {
-                    reassignments.Add(assignment);
+                    Add(assignment);
+                }
+            }
+
+            return reassignments;
+
+            void Add(ExpressionSyntax reassignment)
+            {
+                reassignments.Add(reassignment);
+                if (reassignment.FirstAncestor<LocalFunctionStatementSyntax>() is { } localFunction &&
+                    scope.Contains(localFunction) &&
+                    !localFunction.Contains(invocation) &&
+                    (visited ??= new HashSet<LocalFunctionStatementSyntax>()).Add(localFunction) &&
+                    context.SemanticModel.GetDeclaredSymbol(localFunction, context.CancellationToken) is { } localFunctionSymbol)
+                {
+                    foreach (var call in scope.DescendantNodes().OfType<InvocationExpressionSyntax>())
+                    {
+                        if (call.Expression is IdentifierNameSyntax { Identifier.ValueText: { } name } &&
+                            name == localFunctionSymbol.Name &&
+                            SymbolEqualityComparer.Default.Equals(context.SemanticModel.GetSymbolInfo(call, context.CancellationToken).Symbol?.OriginalDefinition, localFunctionSymbol))
+                        {
+                            Add(call);
+                        }
+                    }
+                }
+            }
+        }
+
+        // The reassignments that may run after the dispose call, in source order, computed once for all the uses of the local.
+        List<ExpressionSyntax> ReassignmentsAfterInvocation(SyntaxNode scope)
+        {
+            var reassignments = new List<ExpressionSyntax>();
+            foreach (var reassignment in allReassignments ??= Reassignments(scope))
+            {
+                if (invocation.IsExecutedBefore(reassignment) != ExecutedBefore.No)
+                {
+                    reassignments.Add(reassignment);
                 }
             }
 
             reassignments.Sort((x, y) => x.SpanStart.CompareTo(y.SpanStart));
             return reassignments;
+        }
+
+        // A reassignment, or a call to a local function that reassigns, directly in the local function and not in a nested function, that runs before the location.
+        static bool IsReassignedIn(LocalFunctionStatementSyntax localFunction, ExpressionSyntax location, List<ExpressionSyntax> reassignments)
+        {
+            foreach (var reassignment in reassignments)
+            {
+                if (reassignment.FirstAncestor<LocalFunctionStatementSyntax>() == localFunction &&
+                    reassignment.IsExecutedBefore(location) == ExecutedBefore.Yes)
+                {
+                    return true;
+                }
+            }
+
+            return false;
         }
 
         static bool IsReassigned(ExpressionSyntax location, List<ExpressionSyntax> reassignments)
