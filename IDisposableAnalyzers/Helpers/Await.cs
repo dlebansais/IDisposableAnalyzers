@@ -25,7 +25,8 @@ internal static class Await
 
         if (invocation is { ArgumentList.Arguments: { Count: 1 } arguments } &&
             arguments[0].Expression is { } expression &&
-            invocation.IsSymbol(KnownSymbols.Task.FromResult, semanticModel, cancellationToken))
+            (invocation.IsSymbol(KnownSymbols.Task.FromResult, semanticModel, cancellationToken) ||
+             invocation.IsSymbol(KnownSymbols.ValueTask.FromResult, semanticModel, cancellationToken)))
         {
             return expression;
         }
