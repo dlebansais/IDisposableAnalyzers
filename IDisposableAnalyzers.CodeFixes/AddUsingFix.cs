@@ -746,7 +746,7 @@ internal class AddUsingFix : DocumentEditorCodeFixProvider
             if (type is { IsReferenceType: true, NullableAnnotation: NullableAnnotation.Annotated } &&
                 declarator.Initializer is { Value: { } value } &&
                 IsNotNull(value) &&
-                statement.Parent is { } scope &&
+                LocalScope(statement) is { } scope &&
                 scope.DescendantNodes().All(x => IsNotNullWrite(x, local)))
             {
                 type = type.WithNullableAnnotation(NullableAnnotation.NotAnnotated);
@@ -756,6 +756,11 @@ internal class AddUsingFix : DocumentEditorCodeFixProvider
         }
 
         return statement.Declaration.Type.WithoutTrivia();
+
+        // A local declared in a switch section is in scope in the other sections too.
+        static SyntaxNode? LocalScope(LocalDeclarationStatementSyntax statement) => statement.Parent is SwitchSectionSyntax { Parent: { } switchStatement }
+            ? switchStatement
+            : statement.Parent;
 
         bool IsNotNull(ExpressionSyntax expression) => semanticModel.GetTypeInfo(expression, cancellationToken).Nullability.FlowState == NullableFlowState.NotNull;
 
@@ -769,6 +774,10 @@ internal class AddUsingFix : DocumentEditorCodeFixProvider
             {
                 AssignmentExpressionSyntax { Left: { } left, Right: { } right } assignment when IsLocal(left, candidate)
                     => !assignment.IsKind(SyntaxKind.SimpleAssignmentExpression) || IsNotNull(right),
+
+                // The null state of a deconstructed element is not followed, the local stays nullable.
+                AssignmentExpressionSyntax { Left: TupleExpressionSyntax left }
+                    => !left.DescendantNodes().OfType<IdentifierNameSyntax>().Any(x => IsLocal(x, candidate)),
                 ArgumentSyntax { Expression: { } expression } argument when !argument.RefKindKeyword.IsKind(SyntaxKind.None)
                     => !IsLocal(expression, candidate),
                 _ => true,
