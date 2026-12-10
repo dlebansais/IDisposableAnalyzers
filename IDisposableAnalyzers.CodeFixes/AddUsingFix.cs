@@ -90,13 +90,16 @@ internal class AddUsingFix : DocumentEditorCodeFixProvider
                     switch (statement)
                     {
                         case LocalDeclarationStatementSyntax { Declaration: { }, Parent: BlockSyntax _ } localDeclaration:
-                            context.RegisterCodeFix(
-                                "using",
-                                (editor, _) => editor.ReplaceNode(
-                                    localDeclaration,
-                                    x => UsingDeclaration(x, awaitKeyword)),
-                                "using",
-                                diagnostic);
+                            if (!IsJumpedOver(localDeclaration, semanticModel, context.CancellationToken))
+                            {
+                                context.RegisterCodeFix(
+                                    "using",
+                                    (editor, _) => editor.ReplaceNode(
+                                        localDeclaration,
+                                        x => UsingDeclaration(x, awaitKeyword)),
+                                    "using",
+                                    diagnostic);
+                            }
 
                             if (CanAddUsingToEndOfBlock(localDeclaration, semanticModel, context.CancellationToken))
                             {
@@ -109,13 +112,16 @@ internal class AddUsingFix : DocumentEditorCodeFixProvider
 
                             break;
                         case LocalDeclarationStatementSyntax { Declaration: { }, Parent: GlobalStatementSyntax _ } localDeclaration:
-                            context.RegisterCodeFix(
-                                "using",
-                                (editor, _) => editor.ReplaceNode(
-                                    localDeclaration,
-                                    x => UsingDeclaration(x, awaitKeyword)),
-                                "using",
-                                diagnostic);
+                            if (!IsJumpedOver(localDeclaration, semanticModel, context.CancellationToken))
+                            {
+                                context.RegisterCodeFix(
+                                    "using",
+                                    (editor, _) => editor.ReplaceNode(
+                                        localDeclaration,
+                                        x => UsingDeclaration(x, awaitKeyword)),
+                                    "using",
+                                    diagnostic);
+                            }
 
                             if (CanAddUsingToEndOfBlock(localDeclaration, semanticModel, context.CancellationToken))
                             {
@@ -264,9 +270,36 @@ internal class AddUsingFix : DocumentEditorCodeFixProvider
                TryGetStatementsAfter(statement, semanticModel, cancellationToken, out _);
     }
 
-    private static bool TryGetStatementsAfter(StatementSyntax statement, SemanticModel semanticModel, CancellationToken cancellationToken, out IReadOnlyList<StatementSyntax> result)
+    // A goto cannot jump over a using declaration to a label after it.
+    private static bool IsJumpedOver(StatementSyntax statement, SemanticModel? semanticModel, CancellationToken cancellationToken)
     {
-        var (scope, candidates) = statement switch
+        if (semanticModel is null)
+        {
+            return false;
+        }
+
+        var (scope, candidates) = StatementsAfter(statement);
+        var labels = new HashSet<ISymbol>(SymbolEqualityComparer.Default);
+        foreach (var labeledStatement in candidates.SelectMany(x => x.DescendantNodesAndSelf().OfType<LabeledStatementSyntax>()))
+        {
+            if (semanticModel.GetDeclaredSymbol(labeledStatement, cancellationToken) is { } label)
+            {
+                labels.Add(label);
+            }
+        }
+
+        return labels.Count > 0 &&
+               scope.DescendantNodes()
+                    .OfType<GotoStatementSyntax>()
+                    .Any(x => x.SpanStart < statement.SpanStart &&
+                              x.Expression is { } expression &&
+                              semanticModel.GetSymbolInfo(expression, cancellationToken).Symbol is { } target &&
+                              labels.Contains(target));
+    }
+
+    private static (SyntaxNode Scope, StatementSyntax[] Candidates) StatementsAfter(StatementSyntax statement)
+    {
+        return statement switch
         {
             { Parent: BlockSyntax { Statements: { } statements } block } => ((SyntaxNode)block, statements.Where(s => s.SpanStart > statement.SpanStart).ToArray()),
             { Parent: SwitchSectionSyntax { Statements: { } statements, Parent: { } switchStatement } } => (switchStatement, statements
@@ -282,6 +315,11 @@ internal class AddUsingFix : DocumentEditorCodeFixProvider
                                                                                                                              .ToArray()),
             _ => throw new InvalidOperationException("Statement is not in a block."),
         };
+    }
+
+    private static bool TryGetStatementsAfter(StatementSyntax statement, SemanticModel semanticModel, CancellationToken cancellationToken, out IReadOnlyList<StatementSyntax> result)
+    {
+        var (scope, candidates) = StatementsAfter(statement);
 
         // Local functions stay outside the using block unless they use a local that is moved into it, directly or through another moved local function.
         var moved = candidates.Where(x => !x.IsKind(SyntaxKind.LocalFunctionStatement)).ToList();
@@ -311,7 +349,7 @@ internal class AddUsingFix : DocumentEditorCodeFixProvider
 
         result = candidates.Where(x => moved.Contains(x)).ToArray();
 
-        // A use of a moved symbol that stays outside the using block would no longer compile.
+        // A use of a moved symbol that stays outside the using block, such as a goto to a moved label, would no longer compile.
         var insideSpans = moved.Select(x => x.FullSpan).Append(statement.FullSpan).ToArray();
         return !scope.DescendantNodes()
                      .OfType<IdentifierNameSyntax>()
@@ -321,7 +359,7 @@ internal class AddUsingFix : DocumentEditorCodeFixProvider
         {
             foreach (var descendant in node.DescendantNodesAndSelf())
             {
-                if (semanticModel.GetDeclaredSymbol(descendant, cancellationToken) is (ILocalSymbol or IMethodSymbol { MethodKind: MethodKind.LocalFunction }) and var symbol)
+                if (semanticModel.GetDeclaredSymbol(descendant, cancellationToken) is (ILocalSymbol or ILabelSymbol or IMethodSymbol { MethodKind: MethodKind.LocalFunction }) and var symbol)
                 {
                     declared.Add(symbol);
                 }
