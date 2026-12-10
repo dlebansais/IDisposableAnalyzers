@@ -78,6 +78,12 @@ internal class DisposeMemberFix : DocumentEditorCodeFixProvider
 
                             MethodDeclarationSyntax DisposeAsync(MethodDeclarationSyntax old, DocumentEditor editor, CancellationToken cancellationToken)
                             {
+                                // A member that implements only IDisposable is disposed synchronously: a cast to IAsyncDisposable would throw.
+                                if (IsSyncOnly(disposable, editor.SemanticModel.Compilation))
+                                {
+                                    return WithSyncDisposeStatement(old, IDisposableFactory.DisposeStatement(disposable, method!, editor.SemanticModel, cancellationToken));
+                                }
+
                                 return old switch
                                 {
                                     { ExpressionBody.Expression: { } expression }
@@ -228,6 +234,30 @@ internal class DisposeMemberFix : DocumentEditorCodeFixProvider
                 _ => false,
             },
             _ => false,
+        };
+    }
+
+    private static bool IsSyncOnly(FieldOrProperty disposable, Compilation compilation)
+    {
+        return disposable.Type.IsAssignableTo(KnownSymbols.IDisposable, compilation) &&
+               !disposable.Type.IsAssignableTo(KnownSymbols.IAsyncDisposable, compilation);
+    }
+
+    private static MethodDeclarationSyntax WithSyncDisposeStatement(MethodDeclarationSyntax method, StatementSyntax statement)
+    {
+        return method switch
+        {
+            { ExpressionBody.Expression: { } expression }
+                when method.Modifiers.Any(SyntaxKind.AsyncKeyword)
+            => method.AsBlockBody(SyntaxFactory.ExpressionStatement(expression), statement),
+            { ExpressionBody.Expression: { } expression }
+            => method.AsBlockBody(statement, SyntaxFactory.ReturnStatement(expression)),
+            { Body: { } body }
+                when body.Statements.LastOrDefault() is ReturnStatementSyntax finalReturn
+            => method.WithBody(body.InsertNodesBefore(finalReturn, [statement])),
+            { Body: { } body }
+            => method.WithBody(body.AddStatements(statement)),
+            _ => throw new InvalidOperationException("Error generating DisposeAsync"),
         };
     }
 
