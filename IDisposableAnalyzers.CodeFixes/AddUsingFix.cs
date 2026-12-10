@@ -465,6 +465,14 @@ internal class AddUsingFix : DocumentEditorCodeFixProvider
             statement.Declaration.Variables.TrySingle(out var declarator) &&
             semanticModel.GetDeclaredSymbol(declarator, cancellationToken) is ILocalSymbol { Type: { } type })
         {
+            // A var local is always nullable-annotated, the explicit type follows the null state of the initializer as the IDE does.
+            if (type is { IsReferenceType: true, NullableAnnotation: NullableAnnotation.Annotated } &&
+                declarator.Initializer is { Value: { } value } &&
+                semanticModel.GetTypeInfo(value, cancellationToken).Nullability.FlowState == NullableFlowState.NotNull)
+            {
+                type = type.WithNullableAnnotation(NullableAnnotation.NotAnnotated);
+            }
+
             return SyntaxFactory.ParseTypeName(type.ToMinimalDisplayString(semanticModel, statement.SpanStart));
         }
 
