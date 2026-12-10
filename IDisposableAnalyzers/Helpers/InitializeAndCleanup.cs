@@ -14,7 +14,7 @@ internal static class InitializeAndCleanup
 {
     internal static bool IsAssignedAndDisposed(FieldOrProperty fieldOrProperty, TypeDeclarationSyntax scope, SemanticModel semanticModel, CancellationToken cancellationToken)
     {
-        if (AssignmentExecutionWalker.SingleFor(fieldOrProperty.Symbol, scope, SearchScope.Member, semanticModel, cancellationToken, out var assignment) &&
+        if (SingleAssignment(fieldOrProperty.Symbol, scope, semanticModel, cancellationToken) is { } assignment &&
             assignment.FirstAncestor<MethodDeclarationSyntax>() is { } methodDeclaration)
         {
             var cleanup = FindCleanup(KnownSymbols.NUnit.SetUpAttribute, KnownSymbols.NUnit.TearDownAttribute) ??
@@ -191,6 +191,33 @@ internal static class InitializeAndCleanup
                parameters[0].Type == KnownSymbols.CancellationToken &&
                semanticModel.TryGetSymbol(methodDeclaration, cancellationToken, out var method) &&
                method == KnownSymbols.IHostedService.StopAsync;
+    }
+
+    // The single assignment of the member in scope, where Interlocked.Exchange(ref member, value) and Interlocked.CompareExchange(ref member, value, comparand) count as assignments.
+    private static ExpressionSyntax? SingleAssignment(ISymbol symbol, TypeDeclarationSyntax scope, SemanticModel semanticModel, CancellationToken cancellationToken)
+    {
+        var exchanges = scope.DescendantNodes()
+                             .OfType<InvocationExpressionSyntax>()
+                             .Where(x => IsInterlockedExchangeOf(x))
+                             .Take(2)
+                             .ToList();
+        return exchanges.Count switch
+        {
+            0 => AssignmentExecutionWalker.SingleFor(symbol, scope, SearchScope.Member, semanticModel, cancellationToken, out var assignment) ? assignment : null,
+            1 => AssignmentExecutionWalker.FirstFor(symbol, scope, SearchScope.Member, semanticModel, cancellationToken, out _) ? null : exchanges[0],
+            _ => null,
+        };
+
+        bool IsInterlockedExchangeOf(InvocationExpressionSyntax invocation)
+        {
+            return invocation.ArgumentList is { Arguments: { Count: >= 2 } arguments } &&
+                   arguments[0] is { RefKindKeyword.ValueText: "ref", Expression: { } location } &&
+                   semanticModel.TryGetSymbol(invocation, cancellationToken, out var method) &&
+                   method is { MetadataName: "Exchange" or "CompareExchange" } &&
+                   method.ContainingType == KnownSymbols.Interlocked &&
+                   semanticModel.TryGetSymbol(location, cancellationToken, out var locationSymbol) &&
+                   SymbolComparer.Equal(locationSymbol, symbol);
+        }
     }
 
     private static IEnumerable<TypeDeclarationSyntax> TypeDeclarations(INamedTypeSymbol type, CancellationToken cancellationToken)

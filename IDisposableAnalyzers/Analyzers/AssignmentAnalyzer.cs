@@ -27,6 +27,56 @@ internal class AssignmentAnalyzer : DiagnosticAnalyzer
         context.RegisterSyntaxNodeAction(c => Handle(c), SyntaxKind.SimpleAssignmentExpression);
     }
 
+    // The previous value of the member is disposed before, disposed after through a local, or the assignment runs only when it is null.
+    internal static bool IsPreviousValueHandled(ISymbol assignedSymbol, ExpressionSyntax location, SemanticModel semanticModel, CancellationToken cancellationToken)
+    {
+        if (Disposable.IsDisposedBefore(assignedSymbol, location, semanticModel, cancellationToken))
+        {
+            return true;
+        }
+
+        if (FieldOrProperty.TryCreate(assignedSymbol, out var fieldOrProperty))
+        {
+            if (location.FirstAncestor<TypeDeclarationSyntax>() is { } containingType &&
+                InitializeAndCleanup.IsAssignedAndDisposed(fieldOrProperty, containingType, semanticModel, cancellationToken))
+            {
+                return true;
+            }
+
+            if (Disposable.IsAssignedWithInjected(fieldOrProperty.Symbol, location, semanticModel, cancellationToken))
+            {
+                return true;
+            }
+        }
+
+        if (IsNullChecked(assignedSymbol, location, semanticModel, cancellationToken))
+        {
+            return true;
+        }
+
+        return AssignedLocal() is { } local &&
+               Disposable.DisposesAfter(local, location, semanticModel, cancellationToken);
+
+        ILocalSymbol? AssignedLocal()
+        {
+            if (location.TryFirstAncestor(out MemberDeclarationSyntax? memberDeclaration))
+            {
+                using var walker = VariableDeclaratorWalker.Borrow(memberDeclaration);
+                return walker.VariableDeclarators.TrySingle(
+                            x => x is { Initializer.Value: { } value } &&
+                                                  semanticModel.TryGetSymbol(value, cancellationToken, out var symbol) &&
+                                                  SymbolComparer.Equal(symbol, assignedSymbol),
+                            out var match) &&
+                        match.Initializer?.Value.IsExecutedBefore(location) == ExecutedBefore.Yes &&
+                        semanticModel.TryGetSymbol(match, cancellationToken, out ILocalSymbol? result)
+                            ? result
+                            : null;
+            }
+
+            return null;
+        }
+    }
+
     private static void Handle(SyntaxNodeAnalysisContext context)
     {
         if (!context.IsExcludedFromAnalysis() &&
@@ -199,56 +249,7 @@ internal class AssignmentAnalyzer : DiagnosticAnalyzer
                     return false;
             }
 
-            if (Disposable.IsDisposedBefore(assignedSymbol, assignment, context.SemanticModel, context.CancellationToken))
-            {
-                return false;
-            }
-
-            if (FieldOrProperty.TryCreate(assignedSymbol, out var fieldOrProperty))
-            {
-                if (context.Node.FirstAncestor<TypeDeclarationSyntax>() is { } containingType &&
-                    InitializeAndCleanup.IsAssignedAndDisposed(fieldOrProperty, containingType, context.SemanticModel, context.CancellationToken))
-                {
-                    return false;
-                }
-
-                if (Disposable.IsAssignedWithInjected(fieldOrProperty.Symbol, assignment, context.SemanticModel, context.CancellationToken))
-                {
-                    return false;
-                }
-            }
-
-            if (IsNullChecked(assignedSymbol, assignment, context.SemanticModel, context.CancellationToken))
-            {
-                return false;
-            }
-
-            if (AssignedLocal() is { } local &&
-                Disposable.DisposesAfter(local, assignment, context.SemanticModel, context.CancellationToken))
-            {
-                return false;
-            }
-
-            return true;
-
-            ILocalSymbol? AssignedLocal()
-            {
-                if (assignment.TryFirstAncestor(out MemberDeclarationSyntax? memberDeclaration))
-                {
-                    using var walker = VariableDeclaratorWalker.Borrow(memberDeclaration);
-                    return walker.VariableDeclarators.TrySingle(
-                                x => x is { Initializer.Value: { } value } &&
-                                                      context.SemanticModel.TryGetSymbol(value, context.CancellationToken, out var symbol) &&
-                                                      SymbolComparer.Equal(symbol, assignedSymbol),
-                                out var match) &&
-                            match.Initializer?.Value.IsExecutedBefore(assignment) == ExecutedBefore.Yes &&
-                            context.SemanticModel.TryGetSymbol(match, context.CancellationToken, out ILocalSymbol? result)
-                                ? result
-                                : null;
-                }
-
-                return null;
-            }
+            return !IsPreviousValueHandled(assignedSymbol, assignment, context.SemanticModel, context.CancellationToken);
         }
 
         return false;
