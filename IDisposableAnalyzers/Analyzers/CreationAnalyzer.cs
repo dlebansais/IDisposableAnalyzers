@@ -156,6 +156,12 @@ internal class CreationAnalyzer : DiagnosticAnalyzer
                      assignment.Right == top
                 => IsStaticMember(assigned, semanticModel, cancellationToken) &&
                    SymbolEqualityComparer.Default.Equals(semanticModel.GetSymbolInfo(left, cancellationToken).Symbol, semanticModel.GetSymbolInfo(assigned, cancellationToken).Symbol),
+            AssignmentExpressionSyntax { RawKind: (int)SyntaxKind.SimpleAssignmentExpression, Left: { } assigned } assignment
+                when assignment.Right == expression &&
+                     WalkUpParentheses(assignment) is { Parent: BinaryExpressionSyntax { RawKind: (int)SyntaxKind.CoalesceExpression, Left: { } left } coalesce } right &&
+                     coalesce.Right == right
+                => IsStaticMember(assigned, semanticModel, cancellationToken) &&
+                   SymbolEqualityComparer.Default.Equals(semanticModel.GetSymbolInfo(left, cancellationToken).Symbol, semanticModel.GetSymbolInfo(assigned, cancellationToken).Symbol),
             _ => false,
         };
     }

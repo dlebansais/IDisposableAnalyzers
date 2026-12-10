@@ -210,6 +210,8 @@ namespace N
     [TestCase("public static HttpClient Client { get { client ??= new HttpClient(); return client; } }")]
     [TestCase("public HttpClient M() => client ??= new HttpClient();")]
     [TestCase("public void M() { client = client ?? new HttpClient(); }")]
+    [TestCase("public static HttpClient Client => client ?? (client = new HttpClient());")]
+    [TestCase("public static HttpClient Client => client ?? (client = new());")]
     public static void StaticFieldAssignedWithCoalesce(string member)
     {
         var code = @"
@@ -229,6 +231,7 @@ namespace N
 
     [TestCase("public static HttpClient M() => Client ??= new HttpClient();")]
     [TestCase("public static void M() { Client = Client ?? new HttpClient(); }")]
+    [TestCase("public static HttpClient M() => Client ?? (Client = new HttpClient());")]
     public static void StaticPropertyAssignedWithCoalesce(string member)
     {
         var code = @"

@@ -50,7 +50,7 @@ First release of the fork on Roslyn 5, for Visual Studio 2026 and the .NET 10 SD
     * IDISP005 is not reported when an override or an interface, such as `ICloneable.Clone`, imposes the return type.
     * `SslStream` and `NegotiateStream` own their inner stream, unless `leaveInnerStreamOpen` is true. A member of a C# 14 extension block that wraps its receiver takes ownership of it, like a classic extension method.
     * IDISP003 accepts `x = x ?? Create()`, a guard written `if (x is { }) return;`, a local taken from `Interlocked.Exchange` and then disposed, and a pattern variable of a `switch` that is disposed. It also follows a call to a helper of the same object, such as `this.Close();`, that disposes the member before it is reassigned.
-    * IDISP014 accepts an `HttpClient` assigned lazily to a static member with `??=` or `x = x ?? new HttpClient()`.
+    * IDISP014 accepts an `HttpClient` assigned lazily to a static member with `??=`, `x = x ?? new HttpClient()` or `x ?? (x = new HttpClient())`.
     * The cleanup of a test fixture is found in every part of a partial class, and the `DisposeAsync` of a fixture counts as the cleanup of a member assigned in `[OneTimeSetUp]`. IDISP025 and IDISP026 are reported once per partial class.
   * Missing diagnostics:
     * IDISP001 reports disposables created in a tuple and deconstructed into locals, and a local initialized with a target-typed conditional or switch expression. IDISP005 and IDISP012 report a created value returned through a conditional or switch expression, and IDISP011 a disposed local returned that way.

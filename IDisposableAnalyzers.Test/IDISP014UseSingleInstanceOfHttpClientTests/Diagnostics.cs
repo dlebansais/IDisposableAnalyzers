@@ -129,6 +129,8 @@ namespace N
     [TestCase("public static HttpClient Get => Other = Shared ?? ↓new HttpClient();")]
     [TestCase("public HttpClient M() => Instance ??= ↓new HttpClient();")]
     [TestCase("public HttpClient M() => Instance = Instance ?? ↓new HttpClient();")]
+    [TestCase("public HttpClient M() => Instance ?? (Instance = ↓new HttpClient());")]
+    [TestCase("public static HttpClient Get => Other ?? (Shared = ↓new HttpClient());")]
     public static void AssignedWithoutSingleInstance(string member)
     {
         var code = @"
