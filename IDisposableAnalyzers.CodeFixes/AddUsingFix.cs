@@ -455,6 +455,13 @@ internal class AddUsingFix : DocumentEditorCodeFixProvider
             return false;
         }
 
+        // The using would also dispose the other locals of the declaration and end their scope.
+        if (TryFindDisposedLocal(invocation, semanticModel, cancellationToken, out var declaration, out _, out _) &&
+            declaration.Variables.Count > 1)
+        {
+            return false;
+        }
+
         if (TryFindDisposedLocal(invocation, semanticModel, cancellationToken, out _, out var localDeclarationStatement, out var expressionStatement) &&
             expressionStatement.Parent is BlockSyntax { Parent: FinallyClauseSyntax { Parent: TryStatementSyntax tryStatement } } &&
             !tryStatement.Catches.Any())
