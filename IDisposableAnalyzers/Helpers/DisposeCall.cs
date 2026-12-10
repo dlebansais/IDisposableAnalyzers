@@ -181,7 +181,7 @@ internal readonly struct DisposeCall
         return false;
     }
 
-    // The expression matched by `expression is { } local` or `expression is T local`, of which the local is an alias.
+    // The expression matched by `expression is { } local`, `expression is T local`, `switch (expression) { case T local: }` or `expression switch { T local => ... }`, of which the local is an alias.
     private static ExpressionSyntax? PatternMatched(ISymbol symbol, CancellationToken cancellationToken)
     {
         if (symbol is not ILocalSymbol { DeclaringSyntaxReferences.Length: 1 } local ||
@@ -195,9 +195,13 @@ internal readonly struct DisposeCall
             pattern = parent;
         }
 
-        return pattern.Parent is IsPatternExpressionSyntax { Expression: { } expression }
-            ? expression
-            : null;
+        return pattern.Parent switch
+        {
+            IsPatternExpressionSyntax { Expression: { } expression } => expression,
+            CasePatternSwitchLabelSyntax { Parent: SwitchSectionSyntax { Parent: SwitchStatementSyntax { Expression: { } expression } } } => expression,
+            SwitchExpressionArmSyntax { Parent: SwitchExpressionSyntax { GoverningExpression: { } expression } } => expression,
+            _ => null,
+        };
     }
 
     private static bool IsRefStructPatternDispose(InvocationExpressionSyntax candidate, SemanticModel semanticModel, CancellationToken cancellationToken)
