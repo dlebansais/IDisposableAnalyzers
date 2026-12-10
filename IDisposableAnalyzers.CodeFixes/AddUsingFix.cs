@@ -371,10 +371,10 @@ internal class AddUsingFix : DocumentEditorCodeFixProvider
         }
 
         if (TryFindDisposedLocal(invocation, semanticModel, cancellationToken, out _, out localDeclarationStatement, out expressionStatement) &&
-            localDeclarationStatement.Parent is BlockSyntax block &&
-            block == expressionStatement.Parent)
+            localDeclarationStatement.Parent == expressionStatement.Parent &&
+            TrySiblingStatements(localDeclarationStatement, out var siblings))
         {
-            return TryFindHoisted(block, localDeclarationStatement, expressionStatement, semanticModel, cancellationToken, out _);
+            return TryFindHoisted(siblings, localDeclarationStatement, expressionStatement, semanticModel, cancellationToken, out _);
         }
 
         // Top-level statements are not in a block, ReplaceWithUsing does not handle them.
@@ -405,9 +405,25 @@ internal class AddUsingFix : DocumentEditorCodeFixProvider
         return false;
     }
 
-    private static bool TryFindHoisted(BlockSyntax block, LocalDeclarationStatementSyntax localDeclarationStatement, ExpressionStatementSyntax expressionStatement, SemanticModel semanticModel, CancellationToken cancellationToken, out IReadOnlyList<LocalDeclarationStatementSyntax> hoisted)
+    private static bool TrySiblingStatements(StatementSyntax statement, out SyntaxList<StatementSyntax> statements)
     {
-        var moved = block.Statements.SkipWhile(x => x != localDeclarationStatement).Skip(1).TakeWhile(x => x != expressionStatement).ToArray();
+        switch (statement.Parent)
+        {
+            case BlockSyntax block:
+                statements = block.Statements;
+                return true;
+            case SwitchSectionSyntax switchSection:
+                statements = switchSection.Statements;
+                return true;
+            default:
+                statements = default;
+                return false;
+        }
+    }
+
+    private static bool TryFindHoisted(SyntaxList<StatementSyntax> statements, LocalDeclarationStatementSyntax localDeclarationStatement, ExpressionStatementSyntax expressionStatement, SemanticModel semanticModel, CancellationToken cancellationToken, out IReadOnlyList<LocalDeclarationStatementSyntax> hoisted)
+    {
+        var moved = statements.SkipWhile(x => x != localDeclarationStatement).Skip(1).TakeWhile(x => x != expressionStatement).ToArray();
         var result = new List<LocalDeclarationStatementSyntax>();
         hoisted = result;
         if (moved.Length == 0)
@@ -416,7 +432,7 @@ internal class AddUsingFix : DocumentEditorCodeFixProvider
         }
 
         var movedSpan = Microsoft.CodeAnalysis.Text.TextSpan.FromBounds(moved[0].SpanStart, expressionStatement.SpanStart);
-        foreach (var after in block.Statements.SkipWhile(x => x != expressionStatement).Skip(1))
+        foreach (var after in StatementsAfter())
         {
             foreach (var identifierName in after.DescendantNodesAndSelf().OfType<IdentifierNameSyntax>())
             {
@@ -444,6 +460,14 @@ internal class AddUsingFix : DocumentEditorCodeFixProvider
 
         result.Sort((x, y) => x.SpanStart.CompareTo(y.SpanStart));
         return true;
+
+        // The scope of a local declared in a switch section is the whole switch block, other sections can use it.
+        IEnumerable<StatementSyntax> StatementsAfter()
+        {
+            return localDeclarationStatement.Parent is SwitchSectionSyntax { Parent: SwitchStatementSyntax switchStatement }
+                ? switchStatement.Sections.SelectMany(x => x.Statements).Where(x => x.SpanStart < localDeclarationStatement.SpanStart || x.SpanStart > expressionStatement.SpanStart)
+                : statements.SkipWhile(x => x != expressionStatement).Skip(1);
+        }
     }
 
     private static bool CanHoist(LocalDeclarationStatementSyntax statement, SemanticModel semanticModel, CancellationToken cancellationToken)
@@ -557,12 +581,12 @@ internal class AddUsingFix : DocumentEditorCodeFixProvider
                     editor.RemoveNode(localDeclarationStatement);
                 }
             }
-            else if (localDeclarationStatement.Parent is BlockSyntax block &&
-                     block == expressionStatement.Parent &&
-                     TryFindHoisted(block, localDeclarationStatement, expressionStatement, editor.SemanticModel, cancellationToken, out var hoisted))
+            else if (localDeclarationStatement.Parent == expressionStatement.Parent &&
+                     TrySiblingStatements(localDeclarationStatement, out var siblings) &&
+                     TryFindHoisted(siblings, localDeclarationStatement, expressionStatement, editor.SemanticModel, cancellationToken, out var hoisted))
             {
                 var statements = new List<StatementSyntax>();
-                foreach (var statement in block.Statements.SkipWhile(x => x != localDeclarationStatement).Skip(1))
+                foreach (var statement in siblings.SkipWhile(x => x != localDeclarationStatement).Skip(1))
                 {
                     editor.RemoveNode(statement);
                     if (statement == expressionStatement)
