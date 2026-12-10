@@ -313,6 +313,8 @@ internal class AssignmentAnalyzer : DiagnosticAnalyzer
                     when unaryPattern.OperatorToken.IsKind(SyntaxKind.NotKeyword):
                     return IsSymbol(isPattern.Expression) &&
                            constantPattern.Expression.IsKind(SyntaxKind.NullLiteralExpression);
+                case IsPatternExpressionSyntax { Pattern: RecursivePatternSyntax { Type: null, PositionalPatternClause: null, PropertyPatternClause.Subpatterns.Count: 0 } } isPattern:
+                    return IsSymbol(isPattern.Expression);
                 case BinaryExpressionSyntax binary
                     when binary.IsKind(SyntaxKind.NotEqualsExpression):
                     return (binary.Left.IsKind(SyntaxKind.NullLiteralExpression) && IsSymbol(binary.Right)) ||
