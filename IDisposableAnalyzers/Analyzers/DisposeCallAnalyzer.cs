@@ -103,6 +103,7 @@ internal class DisposeCallAnalyzer : DiagnosticAnalyzer
 
     private static bool IsUsedAfter(ILocalSymbol local, InvocationExpressionSyntax invocation, SyntaxNodeAnalysisContext context, [NotNullWhen(true)] out IReadOnlyList<Location>? locations)
     {
+        List<ExpressionSyntax>? reassignments = null;
         if (Scope(local, context.CancellationToken) is { } block)
         {
             // A local function runs where it is called, not where it is declared, so only uses inside it are known to follow the dispose.
@@ -113,17 +114,15 @@ internal class DisposeCallAnalyzer : DiagnosticAnalyzer
             }
 
             List<Location>? temp = null;
-            List<ExpressionSyntax>? reassignments = null;
             using var walker = IdentifierNameWalker.Borrow(block);
             foreach (var identifierName in walker.IdentifierNames)
             {
                 if (identifierName.Identifier.ValueText == local.Name &&
-                    invocation.IsExecutedBefore(identifierName) == ExecutedBefore.Yes &&
                     context.SemanticModel.TryGetSymbol(identifierName, context.CancellationToken, out ILocalSymbol? candidate) &&
                     LocalSymbolComparer.Equal(local, candidate) &&
                     !IsAssigned(identifierName) &&
                     !IsInNameof(identifierName) &&
-                    !IsReassigned(identifierName, reassignments ??= ReassignmentsAfterInvocation(block)))
+                    IsExecutedAfterInvocation(identifierName, block, null))
                 {
                     temp ??= new List<Location>();
                     temp.Add(identifierName.GetLocation());
@@ -149,6 +148,38 @@ internal class DisposeCallAnalyzer : DiagnosticAnalyzer
             }
 
             return null;
+        }
+
+        // A use in a local function runs where the local function is called, not where it is declared.
+        bool IsExecutedAfterInvocation(ExpressionSyntax location, SyntaxNode scope, HashSet<LocalFunctionStatementSyntax>? visited)
+        {
+            if (location.FirstAncestor<LocalFunctionStatementSyntax>() is { } localFunction &&
+                scope.Contains(localFunction) &&
+                !localFunction.Contains(invocation))
+            {
+                visited ??= new HashSet<LocalFunctionStatementSyntax>();
+                if (!visited.Add(localFunction) ||
+                    context.SemanticModel.GetDeclaredSymbol(localFunction, context.CancellationToken) is not { } localFunctionSymbol)
+                {
+                    return false;
+                }
+
+                foreach (var call in scope.DescendantNodes().OfType<InvocationExpressionSyntax>())
+                {
+                    if (call.Expression is IdentifierNameSyntax { Identifier.ValueText: { } name } &&
+                        name == localFunctionSymbol.Name &&
+                        SymbolEqualityComparer.Default.Equals(context.SemanticModel.GetSymbolInfo(call, context.CancellationToken).Symbol, localFunctionSymbol) &&
+                        IsExecutedAfterInvocation(call, scope, visited))
+                    {
+                        return true;
+                    }
+                }
+
+                return false;
+            }
+
+            return invocation.IsExecutedBefore(location) == ExecutedBefore.Yes &&
+                   !IsReassigned(location, reassignments ??= ReassignmentsAfterInvocation(scope));
         }
 
         static bool IsAssigned(IdentifierNameSyntax identifier)

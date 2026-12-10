@@ -488,5 +488,30 @@ namespace N
 }";
             RoslynAssert.Valid(Analyzer, Descriptor, code);
         }
+
+        [TestCase("void Print() => System.Console.WriteLine(stream.Length);")]
+        [TestCase("void Print() { System.Console.WriteLine(stream.Length); }")]
+        public static void LocalFunctionCalledBeforeDispose(string localFunction)
+        {
+            var code = @"
+namespace N
+{
+    using System.IO;
+
+    public static class C
+    {
+        public static void M(string fileName)
+        {
+            var stream = File.OpenRead(fileName);
+            Print();
+            stream.Dispose();
+
+            void Print() => System.Console.WriteLine(stream.Length);
+        }
+    }
+}".AssertReplace("void Print() => System.Console.WriteLine(stream.Length);", localFunction);
+
+            RoslynAssert.Valid(Analyzer, Descriptor, code);
+        }
     }
 }

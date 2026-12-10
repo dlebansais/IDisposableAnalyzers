@@ -59,4 +59,21 @@ internal static partial class Valid
 
         RoslynAssert.Valid(Analyzer, Descriptor, code, settings: ConsoleApplication);
     }
+
+    [TestCase("void Print() => System.Console.WriteLine(stream.Length);")]
+    [TestCase("void Print() { System.Console.WriteLine(stream.Length); }")]
+    public static void TopLevelLocalFunctionCalledBeforeDispose(string localFunction)
+    {
+        var code = """
+            using System.IO;
+
+            var stream = File.OpenRead("a.txt");
+            Print();
+            stream.Dispose();
+
+            void Print() => System.Console.WriteLine(stream.Length);
+            """.AssertReplace("void Print() => System.Console.WriteLine(stream.Length);", localFunction);
+
+        RoslynAssert.Valid(Analyzer, Descriptor, code, settings: ConsoleApplication);
+    }
 }
