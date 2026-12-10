@@ -177,7 +177,9 @@ internal class DisposeBeforeAssignFix : DocumentEditorCodeFixProvider
             case AnonymousFunctionExpressionSyntax lambda:
                 editor.ReplaceNode(
                     lambda,
-                    x => x.PrependStatements(IDisposableFactory.DisposeStatement(disposable, editor.SemanticModel, cancellationToken)));
+                    x => x.PrependStatements(
+                        returnsValue: !ReturnsNothing(lambda),
+                        IDisposableFactory.DisposeStatement(disposable, editor.SemanticModel, cancellationToken)));
                 break;
             case ArrowExpressionClauseSyntax { Parent: MethodDeclarationSyntax method }
                 when ReturnsNothing(method):
@@ -277,8 +279,11 @@ internal class DisposeBeforeAssignFix : DocumentEditorCodeFixProvider
         }
 
         // An async method that returns a non-generic task-like type, such as Task or ValueTask, cannot return a value.
+        // A lambda has no declared symbol: its method symbol comes from the symbol info.
         bool ReturnsNothing(SyntaxNode declaration)
-            => editor.SemanticModel.GetDeclaredSymbol(declaration, cancellationToken) is IMethodSymbol method &&
+            => (declaration is AnonymousFunctionExpressionSyntax
+                   ? editor.SemanticModel.GetSymbolInfo(declaration, cancellationToken).Symbol
+                   : editor.SemanticModel.GetDeclaredSymbol(declaration, cancellationToken)) is IMethodSymbol method &&
                (method.ReturnsVoid ||
                 (method.IsAsync && method.ReturnType is INamedTypeSymbol { IsGenericType: false }));
     }

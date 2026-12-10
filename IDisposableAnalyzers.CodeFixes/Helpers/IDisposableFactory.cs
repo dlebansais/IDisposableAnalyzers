@@ -265,19 +265,14 @@ internal static class IDisposableFactory
         return false;
     }
 
-    internal static AnonymousFunctionExpressionSyntax PrependStatements(this AnonymousFunctionExpressionSyntax lambda, params StatementSyntax[] statements)
+    internal static AnonymousFunctionExpressionSyntax PrependStatements(this AnonymousFunctionExpressionSyntax lambda, bool returnsValue, params StatementSyntax[] statements)
     {
         return lambda switch
         {
-            ParenthesizedLambdaExpressionSyntax { ParameterList: { } parameterList, Body: ExpressionSyntax body } =>
-                SyntaxFactory.ParenthesizedLambdaExpression(
-                    parameterList,
-                    SyntaxFactory.Block(statements.Append(SyntaxFactory.ExpressionStatement(body)))),
-            SimpleLambdaExpressionSyntax { Parameter: { } parameter, Body: ExpressionSyntax body } =>
-                SyntaxFactory.SimpleLambdaExpression(
-                    parameter,
-                    SyntaxFactory.Block(statements.Append(SyntaxFactory.ExpressionStatement(body)))),
-            { Body: ExpressionSyntax _ } => throw new InvalidOperationException("There was a breaking between Roslyn 3.3.1 and 3.7.0."),
+            // WithBlock keeps the modifiers, such as async and static, of the lambda.
+            { ExpressionBody: { } body } =>
+                lambda.WithExpressionBody(null)
+                      .WithBlock(SyntaxFactory.Block(statements.Append(returnsValue ? SyntaxFactory.ReturnStatement(body) : SyntaxFactory.ExpressionStatement(body)))),
             { Body: BlockSyntax block } => lambda.ReplaceNode(block, block.AddStatements(statements)),
             _ => throw new NotSupportedException($"No support for adding statements to lambda with the shape: {lambda}"),
         };
