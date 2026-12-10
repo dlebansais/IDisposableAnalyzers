@@ -122,4 +122,29 @@ namespace N
 }";
         RoslynAssert.Diagnostics(Analyzer, ExpectedDiagnostic, code);
     }
+
+    [TestCase("public static HttpClient Get => Shared = ↓new HttpClient();")]
+    [TestCase("public static void M() { Shared = ↓new HttpClient(); }")]
+    [TestCase("public static HttpClient Get => Shared ?? ↓new HttpClient();")]
+    [TestCase("public static HttpClient Get => Other = Shared ?? ↓new HttpClient();")]
+    [TestCase("public HttpClient M() => Instance ??= ↓new HttpClient();")]
+    [TestCase("public HttpClient M() => Instance = Instance ?? ↓new HttpClient();")]
+    public static void AssignedWithoutSingleInstance(string member)
+    {
+        var code = @"
+namespace N
+{
+    using System.Net.Http;
+
+    public class C
+    {
+        public static HttpClient? Shared;
+        public static HttpClient? Other;
+        public HttpClient? Instance;
+
+        public static HttpClient Get => Shared = ↓new HttpClient();
+    }
+}".AssertReplace("public static HttpClient Get => Shared = ↓new HttpClient();", member);
+        RoslynAssert.Diagnostics(Analyzer, ExpectedDiagnostic, code);
+    }
 }

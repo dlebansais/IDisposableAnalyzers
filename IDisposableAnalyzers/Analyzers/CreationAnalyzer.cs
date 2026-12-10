@@ -60,7 +60,8 @@ internal class CreationAnalyzer : DiagnosticAnalyzer
                 type.IsAssignableTo(KnownSymbols.HttpClient, context.Compilation) &&
                 !IsStaticInitializer(objectCreation) &&
                 !(IsLazyFactory(objectCreation, context.SemanticModel, context.CancellationToken, out var lazyCreation) && IsStaticInitializer(lazyCreation)) &&
-                !IsStaticCtor(context.ContainingSymbol))
+                !IsStaticCtor(context.ContainingSymbol) &&
+                !IsCoalesceAssignedToStaticMember(objectCreation, context.SemanticModel, context.CancellationToken))
             {
                 context.ReportDiagnostic(Diagnostic.Create(Descriptors.IDISP014UseSingleInstanceOfHttpClient, objectCreation.GetLocation()));
             }
@@ -138,6 +139,40 @@ internal class CreationAnalyzer : DiagnosticAnalyzer
             ReturnStatementSyntax returnStatement => returnStatement.Ancestors().FirstOrDefault(x => x is AnonymousFunctionExpressionSyntax or LocalFunctionStatementSyntax) as LambdaExpressionSyntax,
             _ => null,
         };
+    }
+
+    // The instance is created only when the static member is null, so it is created once and then shared.
+    private static bool IsCoalesceAssignedToStaticMember(ExpressionSyntax objectCreation, SemanticModel semanticModel, CancellationToken cancellationToken)
+    {
+        ExpressionSyntax expression = WalkUpParentheses(objectCreation);
+        return expression.Parent switch
+        {
+            AssignmentExpressionSyntax { RawKind: (int)SyntaxKind.CoalesceAssignmentExpression, Left: { } left } assignment
+                when assignment.Right == expression
+                => IsStaticMember(left, semanticModel, cancellationToken),
+            BinaryExpressionSyntax { RawKind: (int)SyntaxKind.CoalesceExpression, Left: { } left } coalesce
+                when coalesce.Right == expression &&
+                     WalkUpParentheses(coalesce) is { Parent: AssignmentExpressionSyntax { Left: { } assigned } assignment } top &&
+                     assignment.Right == top
+                => IsStaticMember(assigned, semanticModel, cancellationToken) &&
+                   SymbolEqualityComparer.Default.Equals(semanticModel.GetSymbolInfo(left, cancellationToken).Symbol, semanticModel.GetSymbolInfo(assigned, cancellationToken).Symbol),
+            _ => false,
+        };
+    }
+
+    private static bool IsStaticMember(ExpressionSyntax expression, SemanticModel semanticModel, CancellationToken cancellationToken)
+    {
+        return semanticModel.GetSymbolInfo(expression, cancellationToken).Symbol is IFieldSymbol { IsStatic: true } or IPropertySymbol { IsStatic: true };
+    }
+
+    private static ExpressionSyntax WalkUpParentheses(ExpressionSyntax expression)
+    {
+        while (expression.Parent is ParenthesizedExpressionSyntax parenthesized)
+        {
+            expression = parenthesized;
+        }
+
+        return expression;
     }
 
     private static bool IsStaticCtor(ISymbol containingSymbol) => containingSymbol is IMethodSymbol { IsStatic: true, MethodKind: MethodKind.SharedConstructor };

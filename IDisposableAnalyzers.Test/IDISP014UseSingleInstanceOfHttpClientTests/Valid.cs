@@ -201,4 +201,48 @@ namespace N
 }";
         RoslynAssert.Valid(Analyzer, code);
     }
+
+    [TestCase("public static HttpClient Client => client ??= new HttpClient();")]
+    [TestCase("public static HttpClient Client => client ??= new();")]
+    [TestCase("public static HttpClient Client => (client ??= new HttpClient());")]
+    [TestCase("public static HttpClient Client => client = client ?? new HttpClient();")]
+    [TestCase("public static HttpClient Client => C.client ??= new HttpClient();")]
+    [TestCase("public static HttpClient Client { get { client ??= new HttpClient(); return client; } }")]
+    [TestCase("public HttpClient M() => client ??= new HttpClient();")]
+    [TestCase("public void M() { client = client ?? new HttpClient(); }")]
+    public static void StaticFieldAssignedWithCoalesce(string member)
+    {
+        var code = @"
+namespace N
+{
+    using System.Net.Http;
+
+    public class C
+    {
+        private static HttpClient? client;
+
+        public static HttpClient Client => client ??= new HttpClient();
+    }
+}".AssertReplace("public static HttpClient Client => client ??= new HttpClient();", member);
+        RoslynAssert.Valid(Analyzer, code);
+    }
+
+    [TestCase("public static HttpClient M() => Client ??= new HttpClient();")]
+    [TestCase("public static void M() { Client = Client ?? new HttpClient(); }")]
+    public static void StaticPropertyAssignedWithCoalesce(string member)
+    {
+        var code = @"
+namespace N
+{
+    using System.Net.Http;
+
+    public class C
+    {
+        public static HttpClient? Client { get; set; }
+
+        public static HttpClient M() => Client ??= new HttpClient();
+    }
+}".AssertReplace("public static HttpClient M() => Client ??= new HttpClient();", member);
+        RoslynAssert.Valid(Analyzer, code);
+    }
 }
