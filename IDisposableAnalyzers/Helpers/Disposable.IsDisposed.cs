@@ -89,6 +89,7 @@ internal static partial class Disposable
             if (symbol is not (IFieldSymbol { IsStatic: false } or IPropertySymbol { IsStatic: false }) ||
                 invocation.Expression is not (IdentifierNameSyntax or MemberAccessExpressionSyntax { Expression: ThisExpressionSyntax or BaseExpressionSyntax }) ||
                 semanticModel.GetSymbolSafe(invocation, cancellationToken) is not IMethodSymbol { IsStatic: false } method ||
+                IsOverridable(invocation, method) ||
                 !method.TrySingleDeclaration(cancellationToken, out MethodDeclarationSyntax? declaration))
             {
                 return false;
@@ -103,6 +104,19 @@ internal static partial class Disposable
 
             using var assignmentWalker = AssignmentExecutionWalker.For(symbol, declaration, SearchScope.Instance, semanticModel, cancellationToken);
             return !assignmentWalker.Assignments.Any(x => IsCreation(x.Right, semanticModel, cancellationToken));
+        }
+
+        bool IsOverridable(InvocationExpressionSyntax invocation, IMethodSymbol method)
+        {
+            // A virtual call may run an override that does not dispose the member, a call through base or in a sealed type runs the declared method.
+            if (invocation.Expression is MemberAccessExpressionSyntax { Expression: BaseExpressionSyntax } ||
+                !(method.IsVirtual || method.IsAbstract || (method.IsOverride && !method.IsSealed)))
+            {
+                return false;
+            }
+
+            return invocation.FirstAncestor<TypeDeclarationSyntax>() is not { } typeDeclaration ||
+                   semanticModel.GetDeclaredSymbolSafe(typeDeclaration, cancellationToken) is not { IsSealed: true };
         }
 
         static bool IsInNestedAnonymousFunction(SyntaxNode node, SyntaxNode scope)
