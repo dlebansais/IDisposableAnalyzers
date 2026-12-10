@@ -156,6 +156,11 @@ internal class AssignmentAnalyzer : DiagnosticAnalyzer
             return false;
         }
 
+        if (IsLazyCoalesce(assignment, left, context))
+        {
+            return false;
+        }
+
         if (Disposable.IsAlreadyAssignedWithCreated(left, context.SemanticModel, context.CancellationToken, out var assignedSymbol))
         {
             switch (assignedSymbol)
@@ -220,6 +225,27 @@ internal class AssignmentAnalyzer : DiagnosticAnalyzer
         }
 
         return false;
+    }
+
+    private static bool IsLazyCoalesce(AssignmentExpressionSyntax assignment, ExpressionSyntax left, SyntaxNodeAnalysisContext context)
+    {
+        return Unparenthesized(assignment.Right) is BinaryExpressionSyntax { Left: { } coalesced } binary &&
+               binary.IsKind(SyntaxKind.CoalesceExpression) &&
+               Unparenthesized(coalesced) is { } member &&
+               MemberPath.Equals(left, member) &&
+               context.SemanticModel.TryGetSymbol(left, context.CancellationToken, out var assignedSymbol) &&
+               context.SemanticModel.TryGetSymbol(member, context.CancellationToken, out var memberSymbol) &&
+               SymbolComparer.Equal(assignedSymbol, memberSymbol);
+
+        static ExpressionSyntax Unparenthesized(ExpressionSyntax expression)
+        {
+            while (expression is ParenthesizedExpressionSyntax { Expression: { } inner })
+            {
+                expression = inner;
+            }
+
+            return expression;
+        }
     }
 
     private static bool IsNullChecked(ISymbol symbol, SyntaxNode context, SemanticModel semanticModel, CancellationToken cancellationToken)
