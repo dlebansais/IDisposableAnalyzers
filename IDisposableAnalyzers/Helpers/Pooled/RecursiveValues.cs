@@ -99,12 +99,30 @@ internal sealed class RecursiveValues : IEnumerator<ExpressionSyntax>
         if (ImplicitUserDefinedConversion(assignedValue, this.semanticModel, this.cancellationToken) is { } conversion)
         {
             // The operand is converted, not replaced: a disposable it creates is still created, even if the conversion returns something else.
+            // An injected or cached operand is only wrapped by the conversion, so it is not one of the values.
             var converted = this.AddOperatorReturnValues(assignedValue, conversion);
-            var operand = this.AddOperandValues(assignedValue);
+            var operand = this.AddCreatedOperandValues(assignedValue);
             return converted || operand;
         }
 
         return this.AddOperandValues(assignedValue);
+    }
+
+    private bool AddCreatedOperandValues(ExpressionSyntax operand)
+    {
+        var start = this.values.Count;
+        _ = this.AddOperandValues(operand);
+        for (var i = this.values.Count - 1; i >= start; i--)
+        {
+            if (this.values[i] is ElementAccessExpressionSyntax ||
+                (this.semanticModel.TryGetSymbol(this.values[i], this.cancellationToken, out var symbol) &&
+                 symbol is IParameterSymbol or IFieldSymbol or IPropertySymbol))
+            {
+                this.values.RemoveAt(i);
+            }
+        }
+
+        return this.values.Count > start;
     }
 
     private bool AddOperandValues(ExpressionSyntax assignedValue)
