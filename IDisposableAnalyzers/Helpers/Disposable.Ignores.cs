@@ -20,6 +20,14 @@ internal static partial class Disposable
             return Ignores(candidate, recursion);
         }
 
+        // Top-level statements have no type declaration, they are members of the generated Program class.
+        if (candidate.TryFirstAncestor(out GlobalStatementSyntax? globalStatement) &&
+            semanticModel.GetEnclosingSymbol(globalStatement.SpanStart, cancellationToken)?.ContainingType is { } programType)
+        {
+            using var recursion = Recursion.Borrow(programType, semanticModel, cancellationToken);
+            return Ignores(candidate, recursion);
+        }
+
         return false;
     }
 

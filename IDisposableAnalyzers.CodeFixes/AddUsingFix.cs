@@ -115,6 +115,16 @@ internal class AddUsingFix : DocumentEditorCodeFixProvider
                                     x => UsingDeclaration(x, awaitKeyword)),
                                 "using",
                                 diagnostic);
+
+                            if (CanAddUsingToEndOfBlock(localDeclaration, semanticModel, context.CancellationToken))
+                            {
+                                context.RegisterCodeFix(
+                                    "Add using to end of block.",
+                                    (editor, cancellationToken) => AddUsingToEndOfBlock(editor, localDeclaration, awaitKeyword, cancellationToken),
+                                    "Add using to end of block.",
+                                    diagnostic);
+                            }
+
                             break;
                         case LocalDeclarationStatementSyntax { Declaration: { }, Parent: SwitchSectionSyntax _ } localDeclaration
                             when CanAddUsingToEndOfBlock(localDeclaration, semanticModel, context.CancellationToken):
@@ -124,7 +134,7 @@ internal class AddUsingFix : DocumentEditorCodeFixProvider
                                 "Add using to end of block.",
                                 diagnostic);
                             break;
-                        case ExpressionStatementSyntax { Parent: BlockSyntax _ } expressionStatement
+                        case ExpressionStatementSyntax { Parent: BlockSyntax or GlobalStatementSyntax } expressionStatement
                             when CanAddUsingToEndOfBlock(expressionStatement, semanticModel, context.CancellationToken):
                             context.RegisterCodeFix(
                                 "Add using to end of block.",
@@ -138,7 +148,7 @@ internal class AddUsingFix : DocumentEditorCodeFixProvider
             else if (diagnostic.Id == Descriptors.IDISP004DoNotIgnoreCreated.Id &&
                      syntaxRoot is { } &&
                      syntaxRoot.TryFindNodeOrAncestor(diagnostic, out ExpressionStatementSyntax? statement) &&
-                     statement.Parent is BlockSyntax &&
+                     statement.Parent is BlockSyntax or GlobalStatementSyntax &&
                      IgnoredCreation.IsDisposableStatement(statement, semanticModel, context.CancellationToken) &&
                      CanAddUsingToEndOfBlock(statement, semanticModel, context.CancellationToken) &&
                      TryGetAwaitKeyword(statement, statement.Expression, semanticModel, context.CancellationToken, out var awaitKeyword))
@@ -248,6 +258,13 @@ internal class AddUsingFix : DocumentEditorCodeFixProvider
                                                                                                                              .Where(s => s.SpanStart > statement.SpanStart)
                                                                                                                              .TakeWhile(x => !x.IsKind(SyntaxKind.BreakStatement))
                                                                                                                              .ToArray()),
+
+            // Top-level statements run in order like the statements of a block, each in its own GlobalStatementSyntax.
+            { Parent: GlobalStatementSyntax { Parent: CompilationUnitSyntax { Members: { } members } compilationUnit } } => (compilationUnit, members
+                                                                                                                             .OfType<GlobalStatementSyntax>()
+                                                                                                                             .Select(x => x.Statement)
+                                                                                                                             .Where(s => s.SpanStart > statement.SpanStart)
+                                                                                                                             .ToArray()),
             _ => throw new InvalidOperationException("Statement is not in a block."),
         };
 
@@ -307,7 +324,7 @@ internal class AddUsingFix : DocumentEditorCodeFixProvider
     {
         foreach (var statement in statements)
         {
-            editor.RemoveNode(statement);
+            editor.RemoveNode(statement.Parent is GlobalStatementSyntax globalStatement ? globalStatement : statement);
         }
     }
 
