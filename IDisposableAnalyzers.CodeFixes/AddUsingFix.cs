@@ -437,19 +437,23 @@ internal class AddUsingFix : DocumentEditorCodeFixProvider
                                       .Where(x => Item(x).Parent == container)
                                       .ToArray();
                 var movedItems = moved.Select(Item).ToArray();
+                SplitClosingDirectives(container, movedItems, out var movedTrivia, out var keptTrivia);
+                var usingBlock = SyntaxFactory.Block(SyntaxFactory.List(moved));
+                usingBlock = usingBlock.WithCloseBraceToken(usingBlock.CloseBraceToken.WithLeadingTrivia(movedTrivia));
                 var usingStatement = currentStatement.CopyAnnotationsTo(
                     createUsing(
                         currentStatement,
-                        SyntaxFactory.Block(SyntaxFactory.List(moved))
-                                     .WithAdditionalAnnotations(Formatter.Annotation)));
+                        usingBlock.WithAdditionalAnnotations(Formatter.Annotation)));
                 var replacement = Item(currentStatement) is GlobalStatementSyntax globalStatement
                     ? globalStatement.WithStatement(usingStatement)
                     : (SyntaxNode)usingStatement;
                 SyntaxNode newContainer = container switch
                 {
-                    BlockSyntax block => block.WithStatements(SyntaxFactory.List(Update(block.Statements))),
+                    BlockSyntax block => block.WithStatements(SyntaxFactory.List(Update(block.Statements)))
+                                              .WithCloseBraceToken(block.CloseBraceToken.WithLeadingTrivia(keptTrivia)),
                     SwitchSectionSyntax switchSection => switchSection.WithStatements(SyntaxFactory.List(Update(switchSection.Statements))),
-                    CompilationUnitSyntax compilationUnit => compilationUnit.WithMembers(SyntaxFactory.List(Update(compilationUnit.Members))),
+                    CompilationUnitSyntax compilationUnit => compilationUnit.WithMembers(SyntaxFactory.List(Update(compilationUnit.Members)))
+                                                                            .WithEndOfFileToken(compilationUnit.EndOfFileToken.WithLeadingTrivia(keptTrivia)),
                     _ => container,
                 };
 
@@ -475,6 +479,64 @@ internal class AddUsingFix : DocumentEditorCodeFixProvider
             });
 
         static SyntaxNode Item(StatementSyntax statement) => statement.Parent is GlobalStatementSyntax globalStatement ? globalStatement : statement;
+    }
+
+    // The moved statements can open a #region or #if that is closed in the leading trivia of the token closing the container.
+    // The closing directives then move into the using block with them, so that the directives stay balanced.
+    private static void SplitClosingDirectives(SyntaxNode container, SyntaxNode[] movedItems, out SyntaxTriviaList movedTrivia, out SyntaxTriviaList keptTrivia)
+    {
+        var closingToken = container switch
+        {
+            BlockSyntax block => block.CloseBraceToken,
+            CompilationUnitSyntax compilationUnit => compilationUnit.EndOfFileToken,
+            _ => default,
+        };
+        movedTrivia = SyntaxTriviaList.Empty;
+        keptTrivia = closingToken.LeadingTrivia;
+        if (movedItems.Length == 0 ||
+            closingToken.IsKind(SyntaxKind.None) ||
+            movedItems[movedItems.Length - 1].GetLastToken().GetNextToken(includeZeroWidth: true) != closingToken ||
+            OpenedDirectives(movedItems) <= 0)
+        {
+            return;
+        }
+
+        var count = keptTrivia.Count;
+        while (count > 0 &&
+               !keptTrivia[count - 1].IsDirective)
+        {
+            count--;
+        }
+
+        movedTrivia = SyntaxFactory.TriviaList(keptTrivia.Take(count));
+        keptTrivia = SyntaxFactory.TriviaList(keptTrivia.Skip(count));
+
+        // A directive at the end of the file can lack its end of line, and the close brace that follows must not join its line.
+        if (!movedTrivia.Last().ToFullString().EndsWith("\n", StringComparison.Ordinal))
+        {
+            movedTrivia = movedTrivia.Add(EndOfLine(container));
+        }
+
+        static SyntaxTrivia EndOfLine(SyntaxNode node)
+        {
+            foreach (var trivia in node.DescendantTrivia())
+            {
+                if (trivia.IsKind(SyntaxKind.EndOfLineTrivia))
+                {
+                    return trivia;
+                }
+            }
+
+            return SyntaxFactory.ElasticCarriageReturnLineFeed;
+        }
+
+        static int OpenedDirectives(SyntaxNode[] items) => items.SelectMany(x => x.DescendantTrivia())
+                                                                .Sum(x => x.Kind() switch
+                                                                {
+                                                                    SyntaxKind.RegionDirectiveTrivia or SyntaxKind.IfDirectiveTrivia => 1,
+                                                                    SyntaxKind.EndRegionDirectiveTrivia or SyntaxKind.EndIfDirectiveTrivia => -1,
+                                                                    _ => 0,
+                                                                });
     }
 
     private static async Task<bool> CanReplaceWithUsingAsync(Document document, InvocationExpressionSyntax invocation, CancellationToken cancellationToken)
