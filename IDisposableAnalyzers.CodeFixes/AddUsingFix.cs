@@ -337,43 +337,108 @@ internal class AddUsingFix : DocumentEditorCodeFixProvider
         }
     }
 
-    private static void RemoveStatements(DocumentEditor editor, IEnumerable<StatementSyntax> statements)
-    {
-        foreach (var statement in statements)
-        {
-            editor.RemoveNode(statement.Parent is GlobalStatementSyntax globalStatement ? globalStatement : statement);
-        }
-    }
-
     private static void AddUsingToEndOfBlock(DocumentEditor editor, LocalDeclarationStatementSyntax statement, SyntaxToken awaitKeyword, CancellationToken cancellationToken)
     {
-        _ = TryGetStatementsAfter(statement, editor.SemanticModel, cancellationToken, out var statements);
-        RemoveStatements(editor, statements);
-        editor.ReplaceNode(
+        AddUsingToEndOfBlock(
+            editor,
             statement,
-            SyntaxFactory.UsingStatement(
-                             declaration: statement.Declaration.WithoutLeadingTrivia(),
-                             expression: null,
-                             statement: SyntaxFactory.Block(SyntaxFactory.List(statements))
-                                                     .WithAdditionalAnnotations(Formatter.Annotation))
-                         .WithAwaitKeyword(awaitKeyword)
-                         .WithLeadingTriviaFrom(statement.Declaration));
+            (current, block) => current is LocalDeclarationStatementSyntax { Declaration: { } declaration }
+                ? SyntaxFactory.UsingStatement(
+                                   declaration: declaration.WithoutLeadingTrivia(),
+                                   expression: null,
+                                   statement: block)
+                               .WithAwaitKeyword(awaitKeyword)
+                               .WithLeadingTriviaFrom(declaration)
+                : current,
+            cancellationToken);
     }
 
     private static void AddUsingToEndOfBlock(DocumentEditor editor, ExpressionStatementSyntax statement, SyntaxToken awaitKeyword, CancellationToken cancellationToken)
     {
+        AddUsingToEndOfBlock(
+            editor,
+            statement,
+            (current, block) => current is ExpressionStatementSyntax { Expression: { } expression }
+                ? SyntaxFactory.UsingStatement(
+                                   declaration: null,
+                                   expression: expression.WithoutLeadingTrivia(),
+                                   statement: block)
+                               .WithAwaitKeyword(awaitKeyword)
+                               .WithLeadingTriviaFrom(expression)
+                : current,
+            cancellationToken);
+    }
+
+    // With Fix All, several fixes share the editor and a statement moved by one fix can be the subject of another.
+    // Each fix therefore replaces the enclosing scope and works on the current version of its statements, so that the fixes nest in any order.
+    private static void AddUsingToEndOfBlock(DocumentEditor editor, StatementSyntax statement, Func<StatementSyntax, BlockSyntax, StatementSyntax> createUsing, CancellationToken cancellationToken)
+    {
         _ = TryGetStatementsAfter(statement, editor.SemanticModel, cancellationToken, out var statements);
-        RemoveStatements(editor, statements);
+        var scope = statement.Parent is GlobalStatementSyntax { Parent: { } compilationUnit } ? compilationUnit : statement.Parent;
+        if (scope is null)
+        {
+            return;
+        }
+
+        editor.TrackNode(statement);
+        foreach (var movedStatement in statements)
+        {
+            editor.TrackNode(movedStatement);
+        }
 
         editor.ReplaceNode(
-            statement,
-            SyntaxFactory.UsingStatement(
-                declaration: null,
-                expression: statement.Expression.WithoutLeadingTrivia(),
-                statement: SyntaxFactory.Block(SyntaxFactory.List(statements))
-                                        .WithAdditionalAnnotations(Formatter.Annotation))
-                         .WithAwaitKeyword(awaitKeyword)
-                         .WithLeadingTriviaFrom(statement.Expression));
+            scope,
+            (current, _) =>
+            {
+                if (current.GetCurrentNode(statement) is not { } currentStatement ||
+                    Item(currentStatement).Parent is not { } container)
+                {
+                    return current;
+                }
+
+                var moved = statements.Select(x => current.GetCurrentNode(x))
+                                      .OfType<StatementSyntax>()
+                                      .Where(x => Item(x).Parent == container)
+                                      .ToArray();
+                var movedItems = moved.Select(Item).ToArray();
+                var usingStatement = currentStatement.CopyAnnotationsTo(
+                    createUsing(
+                        currentStatement,
+                        SyntaxFactory.Block(SyntaxFactory.List(moved))
+                                     .WithAdditionalAnnotations(Formatter.Annotation)));
+                var replacement = Item(currentStatement) is GlobalStatementSyntax globalStatement
+                    ? globalStatement.WithStatement(usingStatement)
+                    : (SyntaxNode)usingStatement;
+                SyntaxNode newContainer = container switch
+                {
+                    BlockSyntax block => block.WithStatements(SyntaxFactory.List(Update(block.Statements))),
+                    SwitchSectionSyntax switchSection => switchSection.WithStatements(SyntaxFactory.List(Update(switchSection.Statements))),
+                    CompilationUnitSyntax compilationUnit => compilationUnit.WithMembers(SyntaxFactory.List(Update(compilationUnit.Members))),
+                    _ => container,
+                };
+
+                return container == current
+                    ? newContainer
+                    : current.ReplaceNode(container, newContainer);
+
+                IEnumerable<T> Update<T>(SyntaxList<T> items)
+                    where T : SyntaxNode
+                {
+                    foreach (var item in items)
+                    {
+                        if (item == Item(currentStatement))
+                        {
+                            yield return (T)replacement;
+                        }
+                        else if (!movedItems.Contains(item))
+                        {
+                            yield return item;
+                        }
+                    }
+                }
+            });
+
+        static SyntaxNode Item(StatementSyntax statement) => statement.Parent is GlobalStatementSyntax globalStatement ? globalStatement : statement;
     }
 
     private static async Task<bool> CanReplaceWithUsingAsync(Document document, InvocationExpressionSyntax invocation, CancellationToken cancellationToken)
