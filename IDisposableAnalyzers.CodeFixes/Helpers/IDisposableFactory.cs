@@ -64,7 +64,8 @@ internal static class IDisposableFactory
         if (semanticModel.TryGetType(accessed, cancellationToken, out var accessedType) &&
             accessedType is { IsValueType: true, OriginalDefinition.SpecialType: not SpecialType.System_Nullable_T })
         {
-            if (normalized is not ParenthesizedExpressionSyntax)
+            // Only the parentheses around a cast or an as expression come from Normalize; others were written by the user.
+            if (normalized is not ParenthesizedExpressionSyntax { Expression: CastExpressionSyntax or BinaryExpressionSyntax })
             {
                 return DisposeStatement(normalized);
             }
