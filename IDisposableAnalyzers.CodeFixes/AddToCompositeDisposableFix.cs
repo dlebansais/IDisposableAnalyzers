@@ -48,9 +48,10 @@ internal class AddToCompositeDisposableFix : DocumentEditorCodeFixProvider
         {
             foreach (var diagnostic in context.Diagnostics)
             {
+                // An assignment, such as _ = Interlocked.Exchange(ref this.field, value), is not a valid collection initializer element, and the discarded value can be null, which CompositeDisposable.Add rejects.
                 if (syntaxRoot is { } &&
                     IgnoredCreation.TryFindStatement(syntaxRoot, diagnostic, out var statement) &&
-                    statement is { Expression: { } expression } &&
+                    statement is { Expression: { } expression and not AssignmentExpressionSyntax } &&
                     IgnoredCreation.IsDisposableStatement(statement, semanticModel, context.CancellationToken) &&
                     !IsAsyncOnly(expression))
                 {
