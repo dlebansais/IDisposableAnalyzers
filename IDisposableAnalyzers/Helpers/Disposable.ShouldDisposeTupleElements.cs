@@ -120,16 +120,10 @@ internal static partial class Disposable
         return positions;
     }
 
-    // The element read by pair.ItemN or by a named element such as pair.Reader, and its position. A nullable tuple is read through pair.Value.ItemN.
+    // The element read by pair.ItemN or by a named element such as pair.Reader, and its position. A nullable tuple is read through pair.Value.ItemN or pair.GetValueOrDefault().ItemN.
     internal static bool TryGetElement(ExpressionSyntax usage, SemanticModel semanticModel, CancellationToken cancellationToken, [NotNullWhen(true)] out MemberAccessExpressionSyntax? element, out int position)
     {
-        if (usage.Parent is MemberAccessExpressionSyntax { RawKind: (int)SyntaxKind.SimpleMemberAccessExpression, Name.Identifier.ValueText: "Value" } valueAccess &&
-            valueAccess.Expression == usage &&
-            semanticModel.GetSymbolSafe(valueAccess.Name, cancellationToken) is IPropertySymbol { ContainingType.OriginalDefinition.SpecialType: SpecialType.System_Nullable_T })
-        {
-            usage = valueAccess;
-        }
-
+        usage = TupleValue(usage, semanticModel, cancellationToken);
         if (usage.Parent is MemberAccessExpressionSyntax { RawKind: (int)SyntaxKind.SimpleMemberAccessExpression } memberAccess &&
             memberAccess.Expression == usage &&
             semanticModel.GetSymbolSafe(memberAccess.Name, cancellationToken) is { } member)
@@ -157,6 +151,35 @@ internal static partial class Disposable
         element = null;
         position = -1;
         return false;
+    }
+
+    // The expression that holds the value of the tuple read by this usage: the usage itself, or pair!, (pair) and, for a nullable tuple, pair.Value or pair.GetValueOrDefault().
+    private static ExpressionSyntax TupleValue(ExpressionSyntax usage, SemanticModel semanticModel, CancellationToken cancellationToken)
+    {
+        while (true)
+        {
+            switch (usage.Parent)
+            {
+                case PostfixUnaryExpressionSyntax { RawKind: (int)SyntaxKind.SuppressNullableWarningExpression } suppressed:
+                    usage = suppressed;
+                    break;
+                case ParenthesizedExpressionSyntax parenthesized:
+                    usage = parenthesized;
+                    break;
+                case MemberAccessExpressionSyntax { RawKind: (int)SyntaxKind.SimpleMemberAccessExpression, Name.Identifier.ValueText: "Value" } valueAccess
+                    when valueAccess.Expression == usage &&
+                         semanticModel.GetSymbolSafe(valueAccess.Name, cancellationToken) is IPropertySymbol { ContainingType.OriginalDefinition.SpecialType: SpecialType.System_Nullable_T }:
+                    usage = valueAccess;
+                    break;
+                case MemberAccessExpressionSyntax { RawKind: (int)SyntaxKind.SimpleMemberAccessExpression, Name.Identifier.ValueText: "GetValueOrDefault", Parent: InvocationExpressionSyntax { ArgumentList.Arguments.Count: 0 } invocation } methodAccess
+                    when methodAccess.Expression == usage &&
+                         semanticModel.GetSymbolSafe(methodAccess.Name, cancellationToken) is IMethodSymbol { ContainingType.OriginalDefinition.SpecialType: SpecialType.System_Nullable_T }:
+                    usage = invocation;
+                    break;
+                default:
+                    return usage;
+            }
+        }
     }
 
     // The values that a method, a local function, a property or an awaited task returns at this position of the tuple it returns: the element of each returned
@@ -225,18 +248,19 @@ internal static partial class Disposable
     // Returning, passing, assigning, storing, deconstructing or capturing the whole tuple hands off every element.
     private static bool HandsOffTuple(IdentifierNameSyntax usage, VariableDeclaratorSyntax declarator, Recursion recursion)
     {
-        switch (usage.Parent)
+        var value = TupleValue(usage, recursion.SemanticModel, recursion.CancellationToken);
+        switch (value.Parent)
         {
             case ArgumentSyntax:
             case InitializerExpressionSyntax:
             case CollectionElementSyntax:
             case EqualsValueClauseSyntax:
             case AssignmentExpressionSyntax { Right: { } right }
-                when right == usage:
+                when right == value:
                 return true;
         }
 
-        if (IsMatchedWithDesignation(usage))
+        if (IsMatchedWithDesignation(value))
         {
             return true;
         }
