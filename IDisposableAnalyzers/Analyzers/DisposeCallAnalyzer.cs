@@ -51,7 +51,7 @@ internal class DisposeCallAnalyzer : DiagnosticAnalyzer
             if ((isLocalMemberAccess || isLocalConditionalAccess) &&
                 context.SemanticModel.TryGetSymbol(disposed, context.CancellationToken, out ILocalSymbol? local))
             {
-                if (IsUsedAfter(local, invocation, context, out var locations))
+                if (IsUsedAfter(local, -1, invocation, context, out var locations))
                 {
                     context.ReportDiagnostic(Diagnostic.Create(Descriptors.IDISP016DoNotUseDisposedInstance, invocation.FirstAncestorOrSelf<StatementSyntax>()?.GetLocation() ?? invocation.GetLocation(), additionalLocations: locations));
                 }
@@ -62,6 +62,11 @@ internal class DisposeCallAnalyzer : DiagnosticAnalyzer
                 {
                     context.ReportDiagnostic(Diagnostic.Create(Descriptors.IDISP017PreferUsing, invocation.GetLocation()));
                 }
+            }
+            else if (TupleElementOfLocal(invocation, context, out var tupleLocal, out var position) &&
+                     IsUsedAfter(tupleLocal, position, invocation, context, out var elementLocations))
+            {
+                context.ReportDiagnostic(Diagnostic.Create(Descriptors.IDISP016DoNotUseDisposedInstance, invocation.FirstAncestorOrSelf<StatementSyntax>()?.GetLocation() ?? invocation.GetLocation(), additionalLocations: elementLocations));
             }
 
             bool StaticMemberInStaticContext(ExpressionSyntax disposed, SyntaxNodeAnalysisContext context)
@@ -101,7 +106,8 @@ internal class DisposeCallAnalyzer : DiagnosticAnalyzer
         }
     }
 
-    private static bool IsUsedAfter(ILocalSymbol local, InvocationExpressionSyntax invocation, SyntaxNodeAnalysisContext context, [NotNullWhen(true)] out IReadOnlyList<Location>? locations)
+    // With a position, the uses are those of the element of the tuple local at this position, otherwise those of the local.
+    private static bool IsUsedAfter(ILocalSymbol local, int position, InvocationExpressionSyntax invocation, SyntaxNodeAnalysisContext context, [NotNullWhen(true)] out IReadOnlyList<Location>? locations)
     {
         List<ExpressionSyntax>? allReassignments = null;
         List<ExpressionSyntax>? reassignments = null;
@@ -121,12 +127,13 @@ internal class DisposeCallAnalyzer : DiagnosticAnalyzer
                 if (identifierName.Identifier.ValueText == local.Name &&
                     context.SemanticModel.TryGetSymbol(identifierName, context.CancellationToken, out ILocalSymbol? candidate) &&
                     LocalSymbolComparer.Equal(local, candidate) &&
-                    !IsAssigned(identifierName) &&
+                    Use(identifierName) is { } use &&
+                    !IsAssigned(use) &&
                     !IsInNameof(identifierName) &&
-                    IsExecutedAfterInvocation(identifierName, block, null))
+                    IsExecutedAfterInvocation(use, block, null))
                 {
                     temp ??= new List<Location>();
-                    temp.Add(identifierName.GetLocation());
+                    temp.Add(use.GetLocation());
                 }
             }
 
@@ -136,6 +143,23 @@ internal class DisposeCallAnalyzer : DiagnosticAnalyzer
 
         locations = null;
         return false;
+
+        // The local itself, or the element at the position when the identifier reads it.
+        ExpressionSyntax? Use(IdentifierNameSyntax identifierName)
+        {
+            if (position < 0)
+            {
+                return identifierName;
+            }
+
+            if (Disposable.TryGetElement(identifierName, context.SemanticModel, context.CancellationToken, out var element, out var elementPosition) &&
+                elementPosition == position)
+            {
+                return element;
+            }
+
+            return null;
+        }
 
         // A use in a local function runs where the local function is called, not where it is declared.
         bool IsExecutedAfterInvocation(ExpressionSyntax location, SyntaxNode scope, HashSet<LocalFunctionStatementSyntax>? visited)
@@ -176,7 +200,7 @@ internal class DisposeCallAnalyzer : DiagnosticAnalyzer
                    !IsReassigned(location, reassignments ??= ReassignmentsAfterInvocation(scope));
         }
 
-        static bool IsAssigned(IdentifierNameSyntax identifier)
+        static bool IsAssigned(ExpressionSyntax identifier)
         {
             if (DeconstructionAssignment(identifier) is not null)
             {
@@ -229,6 +253,17 @@ internal class DisposeCallAnalyzer : DiagnosticAnalyzer
                     LocalSymbolComparer.Equal(local, candidate))
                 {
                     Add(assignment);
+                }
+
+                // An assignment to the element replaces the disposed instance, like a reassignment of the local.
+                if (position >= 0 &&
+                    identifierName.Identifier.ValueText == local.Name &&
+                    Use(identifierName) is { } element &&
+                    IsAssigned(element) &&
+                    context.SemanticModel.TryGetSymbol(identifierName, context.CancellationToken, out ILocalSymbol? elementLocal) &&
+                    LocalSymbolComparer.Equal(local, elementLocal))
+                {
+                    Add(DeconstructionAssignment(element) ?? element.Parent as AssignmentExpressionSyntax ?? element);
                 }
             }
 
@@ -395,8 +430,53 @@ internal class DisposeCallAnalyzer : DiagnosticAnalyzer
         return null;
     }
 
+    // The tuple local and the position of the element disposed by pair.Item1.Dispose(), pair.Value.Item1?.Dispose() and the like.
+    private static bool TupleElementOfLocal(InvocationExpressionSyntax invocation, SyntaxNodeAnalysisContext context, [NotNullWhen(true)] out ILocalSymbol? local, out int position)
+    {
+        var target = invocation switch
+        {
+            { Expression: MemberAccessExpressionSyntax { Expression: { } expression } } => expression,
+            { Expression: MemberBindingExpressionSyntax _, Parent: ConditionalAccessExpressionSyntax { Expression: { } expression } } => expression,
+            _ => null,
+        };
+
+        while (target is ParenthesizedExpressionSyntax { Expression: { } inner })
+        {
+            target = inner;
+        }
+
+        var root = target;
+        while (true)
+        {
+            switch (root)
+            {
+                case MemberAccessExpressionSyntax { Expression: { } expression }:
+                    root = expression;
+                    break;
+                case InvocationExpressionSyntax { Expression: { } expression }:
+                    root = expression;
+                    break;
+                case ParenthesizedExpressionSyntax { Expression: { } expression }:
+                    root = expression;
+                    break;
+                case PostfixUnaryExpressionSyntax { RawKind: (int)SyntaxKind.SuppressNullableWarningExpression, Operand: { } expression }:
+                    root = expression;
+                    break;
+                case IdentifierNameSyntax identifierName
+                    when Disposable.TryGetElement(identifierName, context.SemanticModel, context.CancellationToken, out var element, out position) &&
+                         element == target &&
+                         context.SemanticModel.TryGetSymbol(identifierName, context.CancellationToken, out local):
+                    return true;
+                default:
+                    local = null;
+                    position = -1;
+                    return false;
+            }
+        }
+    }
+
     // Returns the assignment when identifier is a target of a deconstruction like (x, y) = ...
-    private static AssignmentExpressionSyntax? DeconstructionAssignment(IdentifierNameSyntax identifier)
+    private static AssignmentExpressionSyntax? DeconstructionAssignment(ExpressionSyntax identifier)
     {
         ExpressionSyntax node = identifier;
         while (node.Parent is ArgumentSyntax { RefOrOutKeyword.RawKind: 0, Parent: TupleExpressionSyntax tuple })
