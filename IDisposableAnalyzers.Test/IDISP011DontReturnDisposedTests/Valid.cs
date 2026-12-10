@@ -1388,4 +1388,26 @@ namespace N
 }";
         RoslynAssert.Valid(Analyzer, code);
     }
+
+    [Test]
+    public static void DisposedInLambdaRegisteredOnCancellationToken()
+    {
+        var code = @"
+namespace N
+{
+    using System.IO;
+    using System.Threading;
+
+    public sealed class C
+    {
+        public MemoryStream M(CancellationToken cancellationToken)
+        {
+            var stream = new MemoryStream();
+            cancellationToken.Register(() => stream.Dispose());
+            return stream;
+        }
+    }
+}";
+        RoslynAssert.Valid(Analyzer, Descriptors.IDISP011DontReturnDisposed, code);
+    }
 }
