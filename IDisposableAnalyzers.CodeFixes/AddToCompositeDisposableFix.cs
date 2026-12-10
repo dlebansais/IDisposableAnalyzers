@@ -180,7 +180,8 @@ internal class AddToCompositeDisposableFix : DocumentEditorCodeFixProvider
                             }
                         }
                     }
-                    else if (statement.FirstAncestor<TypeDeclarationSyntax>() is { } containingType)
+                    else if (IsInInstanceConstructor(statement) &&
+                             statement.FirstAncestor<TypeDeclarationSyntax>() is { } containingType)
                     {
                         context.RegisterCodeFix(
                             "Add to new CompositeDisposable.",
@@ -222,6 +223,13 @@ internal class AddToCompositeDisposableFix : DocumentEditorCodeFixProvider
             return semanticModel.GetTypeInfo(expression, context.CancellationToken).Type is { } type &&
                    Disposable.IsAsyncOnly(type, semanticModel.Compilation);
         }
+    }
+
+    // The new field is readonly, so it can be assigned only in an instance constructor, and not in a lambda, an anonymous method or a local function in it.
+    private static bool IsInInstanceConstructor(ExpressionStatementSyntax statement)
+    {
+        return statement.Ancestors().FirstOrDefault(x => x is MemberDeclarationSyntax or AnonymousFunctionExpressionSyntax or LocalFunctionStatementSyntax) is ConstructorDeclarationSyntax ctor &&
+               !ctor.Modifiers.Any(SyntaxKind.StaticKeyword);
     }
 
     private static InitializerExpressionSyntax CreateInitializer(ExpressionStatementSyntax x)
