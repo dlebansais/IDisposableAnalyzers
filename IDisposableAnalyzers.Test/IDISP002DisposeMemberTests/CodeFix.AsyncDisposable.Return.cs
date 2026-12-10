@@ -129,6 +129,28 @@ internal static partial class CodeFix
             RoslynAssert.NoFix(Analyzer, Fix, ExpectedDiagnostic, code);
         }
 
+        [TestCase("public ValueTask DisposeAsync()")]
+        [TestCase("public async ValueTask DisposeAsync()")]
+        public static void NoFixForFieldInDisposeAsyncThrowingExpression(string signature)
+        {
+            var code = """
+                namespace N;
+
+                using System;
+                using System.IO;
+                using System.Threading.Tasks;
+
+                public sealed class C : IAsyncDisposable
+                {
+                    ↓private readonly MemoryStream b = new MemoryStream();
+
+                    public ValueTask DisposeAsync() => throw new NotImplementedException();
+                }
+                """.AssertReplace("public ValueTask DisposeAsync()", signature);
+
+            RoslynAssert.NoFix(Analyzer, Fix, ExpectedDiagnostic, code);
+        }
+
         [Test]
         public static void FieldInExpressionBodiedDisposeAsyncReturningAnotherTask()
         {

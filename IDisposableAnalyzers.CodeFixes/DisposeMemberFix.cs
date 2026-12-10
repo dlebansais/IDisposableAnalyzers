@@ -288,8 +288,14 @@ internal class DisposeMemberFix : DocumentEditorCodeFixProvider
     }
 
     // A method that is not async can become async only when it returns a task once, as its last statement.
+    // A throw expression body, such as a generated stub, has no task to await and cannot become a statement.
     private static bool CanBecomeAsync(MethodDeclarationSyntax method)
     {
+        if (method.ExpressionBody?.Expression is ThrowExpressionSyntax)
+        {
+            return false;
+        }
+
         if (method.Modifiers.Any(SyntaxKind.AsyncKeyword))
         {
             return true;
