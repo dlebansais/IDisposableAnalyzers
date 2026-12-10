@@ -137,20 +137,6 @@ internal class DisposeCallAnalyzer : DiagnosticAnalyzer
         locations = null;
         return false;
 
-        static SyntaxNode? Scope(ILocalSymbol local, CancellationToken cancellationToken)
-        {
-            if (local.TrySingleDeclaration(cancellationToken, out var declaration))
-            {
-                return declaration switch
-                {
-                    ForEachStatementSyntax x => x.Statement,
-                    _ => declaration.FirstAncestorOrSelf<BlockSyntax>() ?? declaration.FirstAncestor<GlobalStatementSyntax>()?.Parent,
-                };
-            }
-
-            return null;
-        }
-
         // A use in a local function runs where the local function is called, not where it is declared.
         bool IsExecutedAfterInvocation(ExpressionSyntax location, SyntaxNode scope, HashSet<LocalFunctionStatementSyntax>? visited)
         {
@@ -217,24 +203,6 @@ internal class DisposeCallAnalyzer : DiagnosticAnalyzer
             }
 
             return false;
-        }
-
-        // Returns the assignment when identifier is a target of a deconstruction like (x, y) = ...
-        static AssignmentExpressionSyntax? DeconstructionAssignment(IdentifierNameSyntax identifier)
-        {
-            ExpressionSyntax node = identifier;
-            while (node.Parent is ArgumentSyntax { RefOrOutKeyword.RawKind: 0, Parent: TupleExpressionSyntax tuple })
-            {
-                if (tuple.Parent is AssignmentExpressionSyntax assignment &&
-                    assignment.Left == tuple)
-                {
-                    return assignment;
-                }
-
-                node = tuple;
-            }
-
-            return null;
         }
 
         // All the reassignments of the local, computed once for all the uses of the local.
@@ -388,7 +356,60 @@ internal class DisposeCallAnalyzer : DiagnosticAnalyzer
                 return false;
             }
 
-            return walker.All().Any();
+            return walker.All().Any() ||
+                   IsDeconstructionTarget();
         }
+
+        // MutationWalker only sees the assignment, not the local, when the local is a target of a deconstruction.
+        bool IsDeconstructionTarget()
+        {
+            if (Scope(local, context.CancellationToken) is { } scope)
+            {
+                foreach (var identifierName in scope.DescendantNodes().OfType<IdentifierNameSyntax>())
+                {
+                    if (identifierName.Identifier.ValueText == local.Name &&
+                        DeconstructionAssignment(identifierName) is not null &&
+                        context.SemanticModel.TryGetSymbol(identifierName, context.CancellationToken, out ILocalSymbol? candidate) &&
+                        LocalSymbolComparer.Equal(local, candidate))
+                    {
+                        return true;
+                    }
+                }
+            }
+
+            return false;
+        }
+    }
+
+    private static SyntaxNode? Scope(ILocalSymbol local, CancellationToken cancellationToken)
+    {
+        if (local.TrySingleDeclaration(cancellationToken, out var declaration))
+        {
+            return declaration switch
+            {
+                ForEachStatementSyntax x => x.Statement,
+                _ => declaration.FirstAncestorOrSelf<BlockSyntax>() ?? declaration.FirstAncestor<GlobalStatementSyntax>()?.Parent,
+            };
+        }
+
+        return null;
+    }
+
+    // Returns the assignment when identifier is a target of a deconstruction like (x, y) = ...
+    private static AssignmentExpressionSyntax? DeconstructionAssignment(IdentifierNameSyntax identifier)
+    {
+        ExpressionSyntax node = identifier;
+        while (node.Parent is ArgumentSyntax { RefOrOutKeyword.RawKind: 0, Parent: TupleExpressionSyntax tuple })
+        {
+            if (tuple.Parent is AssignmentExpressionSyntax assignment &&
+                assignment.Left == tuple)
+            {
+                return assignment;
+            }
+
+            node = tuple;
+        }
+
+        return null;
     }
 }
