@@ -17,9 +17,11 @@ internal static partial class Disposable
     // A tuple is syntax for several variables: each created element is followed like a separate local, through the accesses to its element.
     internal static bool ShouldDisposeTupleElements(VariableDeclaratorSyntax declarator, SemanticModel semanticModel, CancellationToken cancellationToken)
     {
-        if (declarator.Initializer is not { Value: { } value } ||
-            CreatedElementPositions(value, semanticModel, cancellationToken) is not { Count: > 0 } positions ||
-            !semanticModel.TryGetSymbol(declarator, cancellationToken, out ILocalSymbol? local) ||
+        var positions = declarator.Initializer is { Value: { } value }
+            ? CreatedElementPositions(value, semanticModel, cancellationToken)
+            : new List<int>();
+        if (!semanticModel.TryGetSymbol(declarator, cancellationToken, out ILocalSymbol? local) ||
+            (positions.Count == 0 && local.Type is not INamedTypeSymbol { IsTupleType: true }) ||
             !local.TryGetScope(cancellationToken, out var walkScope))
         {
             return false;
@@ -27,6 +29,7 @@ internal static partial class Disposable
 
         using var recursion = Recursion.Borrow(local.ContainingType, semanticModel, cancellationToken);
         using var walker = UsagesWalker.Borrow(local, walkScope, semanticModel, cancellationToken);
+        AddAssignedElementPositions();
         var scope = LocalScope(declarator);
         foreach (var position in positions)
         {
@@ -37,6 +40,22 @@ internal static partial class Disposable
         }
 
         return false;
+
+        // An element of a value tuple is a variable: assigning a creation to pair.Item1 makes the element created, whatever the initializer put there.
+        void AddAssignedElementPositions()
+        {
+            foreach (var usage in walker.Usages)
+            {
+                if (TryGetElement(usage, semanticModel, cancellationToken, out var element, out var position) &&
+                    element.Parent is AssignmentExpressionSyntax { RawKind: (int)SyntaxKind.SimpleAssignmentExpression, Left: { } left, Right: { } right } &&
+                    left == element &&
+                    !positions.Contains(position) &&
+                    IsCreation(right, semanticModel, cancellationToken))
+                {
+                    positions.Add(position);
+                }
+            }
+        }
 
         // The accesses to the element at this position, and the usages of the whole tuple, which may hand off every element.
         List<ExpressionSyntax> ElementUsages(int position)
@@ -69,7 +88,7 @@ internal static partial class Disposable
     }
 
     // The positions of the elements created by a tuple literal, Tuple.Create(...) or new Tuple<...>(...), or by a method, a property or an awaited task that returns a tuple.
-    private static List<int> CreatedElementPositions(ExpressionSyntax value, SemanticModel semanticModel, CancellationToken cancellationToken)
+    internal static List<int> CreatedElementPositions(ExpressionSyntax value, SemanticModel semanticModel, CancellationToken cancellationToken)
     {
         var positions = new List<int>();
         if (TupleElementArguments(value, semanticModel, cancellationToken) is { } arguments)
@@ -98,6 +117,38 @@ internal static partial class Disposable
         }
 
         return positions;
+    }
+
+    // The element read by pair.ItemN or by a named element such as pair.Reader, and its position.
+    internal static bool TryGetElement(ExpressionSyntax usage, SemanticModel semanticModel, CancellationToken cancellationToken, [NotNullWhen(true)] out MemberAccessExpressionSyntax? element, out int position)
+    {
+        if (usage.Parent is MemberAccessExpressionSyntax { RawKind: (int)SyntaxKind.SimpleMemberAccessExpression } memberAccess &&
+            memberAccess.Expression == usage &&
+            semanticModel.GetSymbolSafe(memberAccess.Name, cancellationToken) is { } member)
+        {
+            var name = member switch
+            {
+                IFieldSymbol { ContainingType.IsTupleType: true } field
+                    => (field.CorrespondingTupleField ?? field).Name,
+                IPropertySymbol { ContainingType: { } containingType } property
+                    when IsSystemTuple(containingType)
+                    => property.Name,
+                _ => null,
+            };
+
+            if (name is { } &&
+                name.StartsWith("Item", StringComparison.Ordinal) &&
+                int.TryParse(name.Substring(4), NumberStyles.None, CultureInfo.InvariantCulture, out var number))
+            {
+                element = memberAccess;
+                position = number - 1;
+                return true;
+            }
+        }
+
+        element = null;
+        position = -1;
+        return false;
     }
 
     // The values that a method, a local function, a property or an awaited task returns at this position of the tuple it returns: the element of each returned
@@ -155,38 +206,6 @@ internal static partial class Disposable
         }
 
         return arguments;
-    }
-
-    // The element read by pair.ItemN or by a named element such as pair.Reader, and its position.
-    private static bool TryGetElement(ExpressionSyntax usage, SemanticModel semanticModel, CancellationToken cancellationToken, [NotNullWhen(true)] out MemberAccessExpressionSyntax? element, out int position)
-    {
-        if (usage.Parent is MemberAccessExpressionSyntax { RawKind: (int)SyntaxKind.SimpleMemberAccessExpression } memberAccess &&
-            memberAccess.Expression == usage &&
-            semanticModel.GetSymbolSafe(memberAccess.Name, cancellationToken) is { } member)
-        {
-            var name = member switch
-            {
-                IFieldSymbol { ContainingType.IsTupleType: true } field
-                    => (field.CorrespondingTupleField ?? field).Name,
-                IPropertySymbol { ContainingType: { } containingType } property
-                    when IsSystemTuple(containingType)
-                    => property.Name,
-                _ => null,
-            };
-
-            if (name is { } &&
-                name.StartsWith("Item", StringComparison.Ordinal) &&
-                int.TryParse(name.Substring(4), NumberStyles.None, CultureInfo.InvariantCulture, out var number))
-            {
-                element = memberAccess;
-                position = number - 1;
-                return true;
-            }
-        }
-
-        element = null;
-        position = -1;
-        return false;
     }
 
     private static bool IsSystemTuple(ITypeSymbol? type)

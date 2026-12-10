@@ -1,5 +1,6 @@
 ﻿namespace IDisposableAnalyzers;
 
+using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Linq;
 using System.Threading;
@@ -29,14 +30,23 @@ internal class AssignmentAnalyzer : DiagnosticAnalyzer
     private static void Handle(SyntaxNodeAnalysisContext context)
     {
         if (!context.IsExcludedFromAnalysis() &&
-            context.Node is AssignmentExpressionSyntax { Left: TupleExpressionSyntax tuple } deconstruction)
+            context.Node is AssignmentExpressionSyntax { Left: TupleExpressionSyntax tupleExpression } deconstruction)
         {
-            HandleDeconstruction(tuple, deconstruction.Right, deconstruction, context);
+            HandleDeconstruction(tupleExpression, deconstruction.Right, deconstruction, context);
         }
         else if (!context.IsExcludedFromAnalysis() &&
                  context.Node is AssignmentExpressionSyntax { Left: DeclarationExpressionSyntax { Designation: ParenthesizedVariableDesignationSyntax designation }, Right: { } value })
         {
             HandleDesignation(designation, value, context);
+        }
+        else if (!context.IsExcludedFromAnalysis() &&
+                 context.Node is AssignmentExpressionSyntax { Left: { } elementLeft } elementAssignment &&
+                 Disposable.TryGetAssignedTupleElement(elementLeft, context.SemanticModel, context.CancellationToken, out var tuple, out var position))
+        {
+            if (IsTupleElementReassignedWithCreated(elementAssignment, tuple, position, context))
+            {
+                context.ReportDiagnostic(Diagnostic.Create(Descriptors.IDISP003DisposeBeforeReassigning, elementAssignment.GetLocation()));
+            }
         }
         else if (!context.IsExcludedFromAnalysis() &&
             context.Node is AssignmentExpressionSyntax { Left: { } left, Right: { } right } assignment &&
@@ -67,9 +77,11 @@ internal class AssignmentAnalyzer : DiagnosticAnalyzer
 
     private static void HandleDeconstruction(TupleExpressionSyntax tuple, ExpressionSyntax? value, AssignmentExpressionSyntax assignment, SyntaxNodeAnalysisContext context)
     {
+        var createdPositions = CreatedElementPositions(value, context);
         for (var i = 0; i < tuple.Arguments.Count; i++)
         {
             var elementValue = ElementValue(value, i, tuple.Arguments.Count);
+            var isCreatedElement = createdPositions.Contains(i);
             switch (tuple.Arguments[i].Expression)
             {
                 case TupleExpressionSyntax nested:
@@ -79,14 +91,13 @@ internal class AssignmentAnalyzer : DiagnosticAnalyzer
                     HandleDesignation(designation, elementValue, context);
                     break;
                 case DeclarationExpressionSyntax { Designation: SingleVariableDesignationSyntax designation } declaration:
-                    HandleCreatedLocal(designation, elementValue, declaration, context);
+                    HandleCreatedLocal(designation, elementValue, isCreatedElement, declaration, context);
                     break;
                 case { } element
                     when !element.IsKind(SyntaxKind.ElementAccessExpression):
-                    if (elementValue is not null &&
+                    if (IsCreatedElement(elementValue, isCreatedElement, context) &&
                         context.SemanticModel.TryGetSymbol(element, context.CancellationToken, out var assignedSymbol) &&
                         LocalOrParameter.TryCreate(assignedSymbol, out var localOrParameter) &&
-                        Disposable.IsCreation(elementValue, context.SemanticModel, context.CancellationToken) &&
                         Disposable.ShouldDispose(localOrParameter, context.SemanticModel, context.CancellationToken))
                     {
                         context.ReportDiagnostic(Diagnostic.Create(Descriptors.IDISP001DisposeCreated, element.GetLocation()));
@@ -104,6 +115,7 @@ internal class AssignmentAnalyzer : DiagnosticAnalyzer
 
     private static void HandleDesignation(ParenthesizedVariableDesignationSyntax designation, ExpressionSyntax? value, SyntaxNodeAnalysisContext context)
     {
+        var createdPositions = CreatedElementPositions(value, context);
         for (var i = 0; i < designation.Variables.Count; i++)
         {
             var elementValue = ElementValue(value, i, designation.Variables.Count);
@@ -113,21 +125,36 @@ internal class AssignmentAnalyzer : DiagnosticAnalyzer
                     HandleDesignation(nested, elementValue, context);
                     break;
                 case SingleVariableDesignationSyntax single:
-                    HandleCreatedLocal(single, elementValue, single, context);
+                    HandleCreatedLocal(single, elementValue, createdPositions.Contains(i), single, context);
                     break;
             }
         }
     }
 
-    private static void HandleCreatedLocal(SingleVariableDesignationSyntax designation, ExpressionSyntax? value, SyntaxNode location, SyntaxNodeAnalysisContext context)
+    private static void HandleCreatedLocal(SingleVariableDesignationSyntax designation, ExpressionSyntax? value, bool isCreatedElement, SyntaxNode location, SyntaxNodeAnalysisContext context)
     {
-        if (value is not null &&
+        if (IsCreatedElement(value, isCreatedElement, context) &&
             context.SemanticModel.GetDeclaredSymbol(designation, context.CancellationToken) is ILocalSymbol local &&
-            Disposable.IsCreation(value, context.SemanticModel, context.CancellationToken) &&
             Disposable.ShouldDispose(new LocalOrParameter(local), context.SemanticModel, context.CancellationToken))
         {
             context.ReportDiagnostic(Diagnostic.Create(Descriptors.IDISP001DisposeCreated, location.GetLocation()));
         }
+    }
+
+    // The element of a tuple literal is checked itself, the elements of another tuple, such as one returned by a method, by their position.
+    private static bool IsCreatedElement(ExpressionSyntax? elementValue, bool isCreatedElement, SyntaxNodeAnalysisContext context)
+    {
+        return elementValue is not null
+            ? Disposable.IsCreation(elementValue, context.SemanticModel, context.CancellationToken)
+            : isCreatedElement;
+    }
+
+    // The positions created by a deconstructed value that is not a tuple literal: Tuple.Create(...), new Tuple<...>(...), or a method, a property or an awaited task returning a tuple.
+    private static List<int> CreatedElementPositions(ExpressionSyntax? value, SyntaxNodeAnalysisContext context)
+    {
+        return value is null or TupleExpressionSyntax
+            ? new List<int>()
+            : Disposable.CreatedElementPositions(value, context.SemanticModel, context.CancellationToken);
     }
 
     private static ExpressionSyntax? ElementValue(ExpressionSyntax? value, int index, int count)
@@ -225,6 +252,15 @@ internal class AssignmentAnalyzer : DiagnosticAnalyzer
         }
 
         return false;
+    }
+
+    private static bool IsTupleElementReassignedWithCreated(AssignmentExpressionSyntax assignment, ExpressionSyntax tuple, int position, SyntaxNodeAnalysisContext context)
+    {
+        return assignment.Parent is not UsingStatementSyntax &&
+               Disposable.IsCreation(assignment.Right, context.SemanticModel, context.CancellationToken) &&
+               !IsLazyCoalesce(assignment, assignment.Left, context) &&
+               Disposable.IsTupleElementAssignedWithCreated(tuple, position, assignment, context.SemanticModel, context.CancellationToken) &&
+               !Disposable.IsTupleElementDisposedBefore(tuple, position, assignment, context.SemanticModel, context.CancellationToken);
     }
 
     private static bool IsLazyCoalesce(AssignmentExpressionSyntax assignment, ExpressionSyntax left, SyntaxNodeAnalysisContext context)

@@ -56,7 +56,7 @@ internal static partial class Disposable
         using var recursion = Recursion.Borrow(member.ContainingType, semanticModel, cancellationToken);
         for (var position = 0; position < count; position++)
         {
-            using var recursive = RecursiveValues.Borrow(ElementValues(position, out var isCreatedBySignature), semanticModel, cancellationToken);
+            using var recursive = RecursiveValues.Borrow(MemberElementValues(walker, count, position, semanticModel, cancellationToken, out var isCreatedBySignature), semanticModel, cancellationToken);
             if ((isCreatedBySignature || IsAnyCreation(recursive, semanticModel, cancellationToken)) &&
                 !IsStoredElsewhere(recursive))
             {
@@ -66,30 +66,6 @@ internal static partial class Disposable
         }
 
         return created;
-
-        // The values of the element at this position, and the values of the whole tuple that are not a tuple literal, Tuple.Create(...) or new Tuple<...>(...),
-        // with the values they return at this position when they are the result of a method or a property.
-        List<ExpressionSyntax> ElementValues(int position, out bool isCreatedBySignature)
-        {
-            var values = new List<ExpressionSyntax>();
-            isCreatedBySignature = false;
-            foreach (var value in walker.Values)
-            {
-                if (TupleElementArguments(value, semanticModel, cancellationToken) is { } arguments &&
-                    arguments.Count == count)
-                {
-                    values.Add(arguments[position].Expression);
-                }
-                else
-                {
-                    values.Add(value);
-                    values.AddRange(ReturnedTupleElementValues(value, count, position, semanticModel, cancellationToken, out var isCreated));
-                    isCreatedBySignature |= isCreated;
-                }
-            }
-
-            return values;
-        }
 
         // A created element is stored in the member itself, through the tuple, which does not count.
         bool IsStoredElsewhere(RecursiveValues values)
@@ -106,6 +82,20 @@ internal static partial class Disposable
 
             return false;
         }
+    }
+
+    // True when the element at this position of a tuple member is assigned an injected or cached value, through the whole tuple.
+    internal static bool IsTupleElementAssignedWithInjected(FieldOrProperty member, int position, SemanticModel semanticModel, CancellationToken cancellationToken)
+    {
+        if (member.Type is not INamedTypeSymbol tupleType ||
+            !IsTupleMember(tupleType))
+        {
+            return false;
+        }
+
+        using var walker = AssignedValueWalker.Borrow(member.Symbol, semanticModel, cancellationToken);
+        using var recursive = RecursiveValues.Borrow(MemberElementValues(walker, TupleElementCount(tupleType), position, semanticModel, cancellationToken, out _), semanticModel, cancellationToken);
+        return IsAnyCachedOrInjected(recursive, semanticModel, cancellationToken);
     }
 
     // True when every created element implements IAsyncDisposable but not IDisposable.
@@ -170,5 +160,29 @@ internal static partial class Disposable
 
             return identifier;
         }
+    }
+
+    // The values of the element at this position, and the values of the whole tuple that are not a tuple literal, Tuple.Create(...) or new Tuple<...>(...),
+    // with the values they return at this position when they are the result of a method or a property.
+    private static List<ExpressionSyntax> MemberElementValues(AssignedValueWalker walker, int count, int position, SemanticModel semanticModel, CancellationToken cancellationToken, out bool isCreatedBySignature)
+    {
+        var values = new List<ExpressionSyntax>();
+        isCreatedBySignature = false;
+        foreach (var value in walker.Values)
+        {
+            if (TupleElementArguments(value, semanticModel, cancellationToken) is { } arguments &&
+                arguments.Count == count)
+            {
+                values.Add(arguments[position].Expression);
+            }
+            else
+            {
+                values.Add(value);
+                values.AddRange(ReturnedTupleElementValues(value, count, position, semanticModel, cancellationToken, out var isCreated));
+                isCreatedBySignature |= isCreated;
+            }
+        }
+
+        return values;
     }
 }
