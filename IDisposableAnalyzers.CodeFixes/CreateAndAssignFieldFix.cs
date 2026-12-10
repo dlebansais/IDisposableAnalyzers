@@ -29,6 +29,8 @@ internal class CreateAndAssignFieldFix : DocumentEditorCodeFixProvider
     {
         var syntaxRoot = await context.Document.GetSyntaxRootAsync(context.CancellationToken)
                                       .ConfigureAwait(false);
+        var semanticModel = await context.Document.GetSemanticModelAsync(context.CancellationToken)
+                                         .ConfigureAwait(false);
 
         foreach (var diagnostic in context.Diagnostics)
         {
@@ -78,6 +80,7 @@ internal class CreateAndAssignFieldFix : DocumentEditorCodeFixProvider
             }
             else if (diagnostic.Id == Descriptors.IDISP004DoNotIgnoreCreated.Id &&
                      syntaxRoot?.FindNode(diagnostic.Location.SourceSpan).FirstAncestorOrSelf<ExpressionStatementSyntax>() is { } statement &&
+                     IgnoredCreation.IsDisposableStatement(statement, semanticModel, context.CancellationToken) &&
                      statement.Ancestors().FirstOrDefault(x => x is ConstructorDeclarationSyntax or AnonymousFunctionExpressionSyntax or LocalFunctionStatementSyntax) is ConstructorDeclarationSyntax { Parent: TypeDeclarationSyntax parent } ctor)
             {
                 context.RegisterCodeFix(

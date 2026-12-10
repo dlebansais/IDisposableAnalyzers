@@ -51,6 +51,7 @@ internal class AddToCompositeDisposableFix : DocumentEditorCodeFixProvider
                 if (syntaxRoot is { } &&
                     syntaxRoot.TryFindNodeOrAncestor(diagnostic, out ExpressionStatementSyntax? statement) &&
                     statement is { Expression: { } expression } &&
+                    IgnoredCreation.IsDisposableStatement(statement, semanticModel, context.CancellationToken) &&
                     !IsAsyncOnly(expression))
                 {
                     if (TryGetField(statement, semanticModel, context.CancellationToken, out var field))

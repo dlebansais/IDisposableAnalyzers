@@ -130,6 +130,7 @@ internal class AddUsingFix : DocumentEditorCodeFixProvider
                      syntaxRoot is { } &&
                      syntaxRoot.TryFindNodeOrAncestor(diagnostic, out ExpressionStatementSyntax? statement) &&
                      statement.Parent is BlockSyntax &&
+                     IgnoredCreation.IsDisposableStatement(statement, semanticModel, context.CancellationToken) &&
                      CanAddUsingToEndOfBlock(statement, semanticModel, context.CancellationToken) &&
                      TryGetAwaitKeyword(statement, statement.Expression, semanticModel, context.CancellationToken, out var awaitKeyword))
             {

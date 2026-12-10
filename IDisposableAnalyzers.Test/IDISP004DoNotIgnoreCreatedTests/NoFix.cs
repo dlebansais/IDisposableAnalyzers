@@ -35,4 +35,32 @@ namespace N
         RoslynAssert.NoFix(Analyzer, CreateAndAssignFieldFix, ExpectedDiagnostic, code);
         RoslynAssert.NoFix(Analyzer, AddToCompositeDisposableFix, ExpectedDiagnostic, code);
     }
+
+    [TestCase("Console.WriteLine(↓File.OpenRead(path).Length);")]
+    [TestCase("Console.WriteLine(↓File.OpenRead(path));")]
+    [TestCase("_ = Math.Abs(↓File.OpenRead(path).Length);")]
+    public static void WhenCreationIsPartOfNonDisposableStatement(string statement)
+    {
+        var code = @"
+namespace N
+{
+    using System;
+    using System.IO;
+    using System.Reactive.Disposables;
+
+    public sealed class C
+    {
+        private readonly CompositeDisposable disposables = new();
+
+        public C(string path)
+        {
+            STATEMENT
+        }
+    }
+}".AssertReplace("STATEMENT", statement);
+
+        RoslynAssert.NoFix(Analyzer, AddUsingFix, ExpectedDiagnostic, code);
+        RoslynAssert.NoFix(Analyzer, CreateAndAssignFieldFix, ExpectedDiagnostic, code);
+        RoslynAssert.NoFix(Analyzer, AddToCompositeDisposableFix, ExpectedDiagnostic, code);
+    }
 }
