@@ -120,7 +120,7 @@ internal class DisposeBeforeAssignFix : DocumentEditorCodeFixProvider
             => node switch
             {
                 StatementSyntax { Parent: BlockSyntax or SwitchSectionSyntax or GlobalStatementSyntax { Parent: CompilationUnitSyntax } } => true,
-                StatementSyntax { Parent: LabeledStatementSyntax } statement => OutermostLabel(statement) is { Parent: BlockSyntax or SwitchSectionSyntax },
+                StatementSyntax { Parent: LabeledStatementSyntax } statement => OutermostLabel(statement) is { Parent: BlockSyntax or SwitchSectionSyntax or GlobalStatementSyntax { Parent: CompilationUnitSyntax } },
                 StatementSyntax { Parent: IfStatementSyntax or ElseClauseSyntax or CommonForEachStatementSyntax or ForStatementSyntax or WhileStatementSyntax or DoStatementSyntax or UsingStatementSyntax or LockStatementSyntax or FixedStatementSyntax } => true,
                 AnonymousFunctionExpressionSyntax => true,
                 ArrowExpressionClauseSyntax { Parent: MethodDeclarationSyntax or LocalFunctionStatementSyntax or AccessorDeclarationSyntax or PropertyDeclarationSyntax or IndexerDeclarationSyntax } => true,
@@ -155,7 +155,7 @@ internal class DisposeBeforeAssignFix : DocumentEditorCodeFixProvider
                                           .WithTrailingTrivia(SyntaxFactory.TriviaList(globalStatement.GetTrailingTrivia().Where(x => x.IsKind(SyntaxKind.EndOfLineTrivia))))));
                 break;
             case StatementSyntax { Parent: LabeledStatementSyntax } statement
-                when OutermostLabel(statement) is { Parent: BlockSyntax or SwitchSectionSyntax } labeled:
+                when OutermostLabel(statement) is { Parent: BlockSyntax or SwitchSectionSyntax or GlobalStatementSyntax { Parent: CompilationUnitSyntax } } labeled:
                 // The dispose call goes between the label and the statement so that a goto to the label runs it too.
                 // It takes only the indentation and the line break of the statement, which keeps its comments.
                 editor.ReplaceNode(
@@ -163,7 +163,16 @@ internal class DisposeBeforeAssignFix : DocumentEditorCodeFixProvider
                     IDisposableFactory.DisposeStatement(disposable, editor.SemanticModel, cancellationToken)
                                       .WithLeadingTrivia(statement.GetLeadingTrivia().Reverse().TakeWhile(x => x.IsKind(SyntaxKind.WhitespaceTrivia)).Reverse())
                                       .WithTrailingTrivia(statement.GetTrailingTrivia().Where(x => x.IsKind(SyntaxKind.EndOfLineTrivia))));
-                editor.InsertAfter(labeled, statement);
+                if (labeled.Parent is GlobalStatementSyntax labeledGlobalStatement)
+                {
+                    // In a top-level program, the statement moves to a global statement of its own.
+                    editor.InsertAfter(labeledGlobalStatement, SyntaxFactory.GlobalStatement(statement));
+                }
+                else
+                {
+                    editor.InsertAfter(labeled, statement);
+                }
+
                 break;
             case StatementSyntax { Parent: IfStatementSyntax or ElseClauseSyntax or CommonForEachStatementSyntax or ForStatementSyntax or WhileStatementSyntax or DoStatementSyntax or UsingStatementSyntax or LockStatementSyntax or FixedStatementSyntax } statement:
                 // An embedded statement without braces: wrap it in a block so that the dispose call runs on the same path.
