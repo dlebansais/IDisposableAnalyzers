@@ -4,6 +4,7 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
+using System.Linq;
 using System.Threading;
 
 using Gu.Roslyn.AnalyzerExtensions;
@@ -235,6 +236,11 @@ internal static partial class Disposable
                 return true;
         }
 
+        if (IsMatchedWithDesignation(usage))
+        {
+            return true;
+        }
+
         if (usage.FirstAncestor<AnonymousFunctionExpressionSyntax>() is { } lambda &&
             !lambda.Contains(declarator))
         {
@@ -248,5 +254,28 @@ internal static partial class Disposable
         }
 
         return ShouldNotDispose(usage, recursion);
+    }
+
+    // Matching the tuple against a pattern that declares a variable, such as pair is (var stream, _), deconstructs it like var (stream, _) = pair.
+    private static bool IsMatchedWithDesignation(ExpressionSyntax usage)
+    {
+        return usage.Parent switch
+        {
+            IsPatternExpressionSyntax { Expression: { } expression, Pattern: { } pattern }
+                when expression == usage
+                => HasDesignation(pattern),
+            SwitchExpressionSyntax { GoverningExpression: { } expression, Arms: { } arms }
+                when expression == usage
+                => arms.Any(x => HasDesignation(x.Pattern)),
+            SwitchStatementSyntax { Expression: { } expression, Sections: { } sections }
+                when expression == usage
+                => sections.Any(x => x.Labels.Any(label => label is CasePatternSwitchLabelSyntax { Pattern: { } pattern } && HasDesignation(pattern))),
+            _ => false,
+        };
+
+        static bool HasDesignation(PatternSyntax pattern)
+        {
+            return pattern.DescendantNodesAndSelf().Any(x => x is SingleVariableDesignationSyntax);
+        }
     }
 }
