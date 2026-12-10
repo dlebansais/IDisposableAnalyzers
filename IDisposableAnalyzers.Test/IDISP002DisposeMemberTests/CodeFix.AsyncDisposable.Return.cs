@@ -130,9 +130,9 @@ internal static partial class CodeFix
         }
 
         [Test]
-        public static void NoFixForFieldInNonAsyncDisposeAsyncReturningAnotherTask()
+        public static void FieldInExpressionBodiedDisposeAsyncReturningAnotherTask()
         {
-            var code = """
+            var before = """
                 namespace N;
 
                 using System;
@@ -148,7 +148,76 @@ internal static partial class CodeFix
                 }
                 """;
 
-            RoslynAssert.NoFix(Analyzer, Fix, ExpectedDiagnostic, code);
+            var after = """
+                namespace N;
+
+                using System;
+                using System.IO;
+                using System.Threading.Tasks;
+
+                public sealed class C : IAsyncDisposable
+                {
+                    private readonly MemoryStream a = new MemoryStream();
+                    private readonly MemoryStream b = new MemoryStream();
+
+                    public async ValueTask DisposeAsync()
+                    {
+                        await this.a.DisposeAsync().ConfigureAwait(false);
+                        await this.b.DisposeAsync().ConfigureAwait(false);
+                    }
+                }
+                """;
+
+            RoslynAssert.CodeFix(Analyzer, Fix, ExpectedDiagnostic, before, after);
+        }
+
+        [Test]
+        public static void FieldInNonAsyncDisposeAsyncReturningAnotherTask()
+        {
+            var before = """
+                namespace N;
+
+                using System;
+                using System.IO;
+                using System.Threading.Tasks;
+
+                public sealed class C : IAsyncDisposable
+                {
+                    private readonly MemoryStream a = new MemoryStream();
+                    ↓private readonly MemoryStream b = new MemoryStream();
+                    private bool disposed;
+
+                    public ValueTask DisposeAsync()
+                    {
+                        this.disposed = true;
+                        return this.disposed ? this.a.DisposeAsync() : default;
+                    }
+                }
+                """;
+
+            var after = """
+                namespace N;
+
+                using System;
+                using System.IO;
+                using System.Threading.Tasks;
+
+                public sealed class C : IAsyncDisposable
+                {
+                    private readonly MemoryStream a = new MemoryStream();
+                    private readonly MemoryStream b = new MemoryStream();
+                    private bool disposed;
+
+                    public async ValueTask DisposeAsync()
+                    {
+                        this.disposed = true;
+                        await (this.disposed ? this.a.DisposeAsync() : default).ConfigureAwait(false);
+                        await this.b.DisposeAsync().ConfigureAwait(false);
+                    }
+                }
+                """;
+
+            RoslynAssert.CodeFix(Analyzer, Fix, ExpectedDiagnostic, before, after);
         }
     }
 }

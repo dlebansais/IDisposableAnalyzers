@@ -92,13 +92,19 @@ internal class DisposeMemberFix : DocumentEditorCodeFixProvider
                                         IDisposableFactory.DisposeAsyncStatement(disposable, method!, editor.SemanticModel, cancellationToken))
                                           .WithAsync(),
                                     { ExpressionBody.Expression: { } expression }
+                                        when old.Modifiers.Any(SyntaxKind.AsyncKeyword)
                                     => old.AsBlockBody(
                                         SyntaxFactory.ExpressionStatement(expression),
                                         IDisposableFactory.DisposeAsyncStatement(disposable, method!, editor.SemanticModel, cancellationToken))
                                           .WithAsync(),
+                                    { ExpressionBody.Expression: { } expression }
+                                    => old.AsBlockBody(
+                                        AwaitStatement(expression),
+                                        IDisposableFactory.DisposeAsyncStatement(disposable, method!, editor.SemanticModel, cancellationToken))
+                                          .WithAsync(),
                                     { Body: { } body }
                                     => old.WithBody(
-                                        WithoutFinalReturn(body).AddStatements(IDisposableFactory.DisposeAsyncStatement(disposable, method!, editor.SemanticModel, cancellationToken)))
+                                        WithAwaitedFinalReturn(body).AddStatements(IDisposableFactory.DisposeAsyncStatement(disposable, method!, editor.SemanticModel, cancellationToken)))
                                           .WithAsync(),
                                     _ => throw new InvalidOperationException("Error generating DisposeAsync"),
                                 };
@@ -216,7 +222,7 @@ internal class DisposeMemberFix : DocumentEditorCodeFixProvider
         }
     }
 
-    // A method that is not async can become async only when it returns a completed task, once, as its last statement.
+    // A method that is not async can become async only when it returns a task once, as its last statement.
     private static bool CanBecomeAsync(MethodDeclarationSyntax method)
     {
         if (method.Modifiers.Any(SyntaxKind.AsyncKeyword))
@@ -226,11 +232,11 @@ internal class DisposeMemberFix : DocumentEditorCodeFixProvider
 
         return method switch
         {
-            { ExpressionBody.Expression: { } expression } => IsCompleted(expression),
+            { ExpressionBody: { } } => true,
             { Body: { } body } => ReturnStatements(body).ToArray() switch
             {
                 { Length: 0 } => true,
-                { Length: 1 } returns => returns[0] == body.Statements.LastOrDefault() && returns[0].Expression is { } expression && IsCompleted(expression),
+                { Length: 1 } returns => returns[0] == body.Statements.LastOrDefault() && returns[0].Expression is not null,
                 _ => false,
             },
             _ => false,
@@ -261,11 +267,36 @@ internal class DisposeMemberFix : DocumentEditorCodeFixProvider
         };
     }
 
-    private static BlockSyntax WithoutFinalReturn(BlockSyntax body)
+    // A final return of a completed task is removed; another task is awaited, as the method becomes async.
+    private static BlockSyntax WithAwaitedFinalReturn(BlockSyntax body)
     {
-        return body.Statements.LastOrDefault() is ReturnStatementSyntax { Expression: { } } finalReturn
-            ? body.WithStatements(body.Statements.Remove(finalReturn))
-            : body;
+        return body.Statements.LastOrDefault() switch
+        {
+            ReturnStatementSyntax { Expression: { } expression } finalReturn
+                when IsCompleted(expression)
+            => body.WithStatements(body.Statements.Remove(finalReturn)),
+            ReturnStatementSyntax { Expression: { } expression } finalReturn
+            => body.ReplaceNode(finalReturn, AwaitStatement(expression).WithTriviaFrom(finalReturn)),
+            _ => body,
+        };
+    }
+
+    private static ExpressionStatementSyntax AwaitStatement(ExpressionSyntax task)
+    {
+        ExpressionSyntax receiver = task.WithoutTrivia() is var bare && bare is InvocationExpressionSyntax or MemberAccessExpressionSyntax or IdentifierNameSyntax or ParenthesizedExpressionSyntax
+            ? bare
+            : SyntaxFactory.ParenthesizedExpression(bare);
+
+        return SyntaxFactory.ExpressionStatement(
+            SyntaxFactory.AwaitExpression(
+                expression: SyntaxFactory.InvocationExpression(
+                    expression: SyntaxFactory.MemberAccessExpression(
+                        kind: SyntaxKind.SimpleMemberAccessExpression,
+                        expression: receiver,
+                        name: SyntaxFactory.IdentifierName("ConfigureAwait")),
+                    argumentList: SyntaxFactory.ArgumentList(
+                        SyntaxFactory.SingletonSeparatedList(
+                            SyntaxFactory.Argument(SyntaxFactory.LiteralExpression(SyntaxKind.FalseLiteralExpression)))))));
     }
 
     private static IEnumerable<ReturnStatementSyntax> ReturnStatements(BlockSyntax body)
