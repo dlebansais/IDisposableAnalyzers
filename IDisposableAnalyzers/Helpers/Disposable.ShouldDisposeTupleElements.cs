@@ -221,7 +221,8 @@ internal static partial class Disposable
             TupleExpressionSyntax tupleExpression
                 => tupleExpression.Arguments,
             InvocationExpressionSyntax { ArgumentList.Arguments: { } invocationArguments } invocation
-                when invocation.IsSymbol(KnownSymbols.Tuple.Create, semanticModel, cancellationToken)
+                when invocation.IsSymbol(KnownSymbols.Tuple.Create, semanticModel, cancellationToken) ||
+                     invocation.IsSymbol(KnownSymbols.ValueTuple.Create, semanticModel, cancellationToken)
                 => invocationArguments,
             BaseObjectCreationExpressionSyntax { ArgumentList.Arguments: { } creationArguments } objectCreation
                 when IsSystemTuple(semanticModel.GetType(objectCreation, cancellationToken))

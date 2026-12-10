@@ -410,6 +410,7 @@ internal static partial class Disposable
         {
             return returnType.TypeArguments.TrySingle(out var typeArg) &&
                    TupleElementTypeOrNull(typeArg, count, position) is { } awaitedElementType &&
+                   !IsTaskFromTypeArgument(method) &&
                    IsAssignableFrom(awaitedElementType, compilation);
         }
 
@@ -418,6 +419,13 @@ internal static partial class Disposable
         return TupleElementTypeOrNull(method.ReturnType, count, position) is { } elementType &&
                (IsNamedAsCreating(method) || !IsTypeArgument(method, method.ReturnType)) &&
                IsMethodCreating(method, elementType, compilation);
+    }
+
+    // A method that returns a task given as a type argument, such as Func<Task<Stream>>.Invoke, returns a task that exists already, unless its name says that it creates it.
+    private static bool IsTaskFromTypeArgument(IMethodSymbol method)
+    {
+        return !IsNamedAsCreating(method) &&
+               IsTypeArgument(method, method.ReturnType);
     }
 
     private static bool IsTypeArgument(IMethodSymbol method, ITypeSymbol type)
@@ -444,6 +452,7 @@ internal static partial class Disposable
             (method.ReturnType == KnownSymbols.TaskOfT || method.ReturnType == KnownSymbols.ValueTaskOfT))
         {
             return returnType.TypeArguments.TrySingle(out var typeArg) &&
+                   !IsTaskFromTypeArgument(method) &&
                    IsAssignableFrom(typeArg, compilation);
         }
 

@@ -31,7 +31,8 @@ internal static class KnownSymbols
     internal static readonly QualifiedType SslStream = Create("System.Net.Security.SslStream");
     internal static readonly QualifiedType NegotiateStream = Create("System.Net.Security.NegotiateStream");
 
-    internal static readonly TupleType Tuple = new();
+    internal static readonly TupleType Tuple = new("System.Tuple");
+    internal static readonly TupleType ValueTuple = new("System.ValueTuple");
     internal static readonly IDisposableType IDisposable = new();
     internal static readonly IAsyncDisposableType IAsyncDisposable = new();
     internal static readonly GCType GC = new();

@@ -208,6 +208,7 @@ internal static partial class Disposable
                 if (method.DeclaringSyntaxReferences.IsEmpty)
                 {
                     return method == KnownSymbols.Tuple.Create ||
+                           method == KnownSymbols.ValueTuple.Create ||
                            IsImmutableCollectionFactory(method);
                 }
 
