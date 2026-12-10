@@ -105,16 +105,14 @@ internal class ReturnValueAnalyzer : DiagnosticAnalyzer
             }
             else
             {
-                if (IsReturnedByPropertyGetter(returnValue))
-                {
-                    context.ReportDiagnostic(Diagnostic.Create(Descriptors.IDISP012PropertyShouldNotReturnCreated, returnValue.GetLocation()));
-                }
-
-                if (!IsDisposableReturnTypeOrIgnored(ReturnType(context), context.Compilation))
-                {
-                    context.ReportDiagnostic(Diagnostic.Create(Descriptors.IDISP005ReturnTypeShouldBeIDisposable, returnValue.GetLocation()));
-                }
+                ReportReturnedCreation(context, returnValue);
             }
+        }
+        else if (Branching(returnValue) is { } branching &&
+                 Disposable.IsCreation(branching, context.SemanticModel, context.CancellationToken))
+        {
+            // A conditional or switch expression has no symbol, but the value of one of its branches is created.
+            ReportReturnedCreation(context, returnValue);
         }
         else if (returnValue is InvocationExpressionSyntax { ArgumentList.Arguments: { } arguments } invocation &&
                  context.ContainingSymbol is { ContainingType: { } containingType })
@@ -180,6 +178,29 @@ internal class ReturnValueAnalyzer : DiagnosticAnalyzer
 
             return false;
         }
+    }
+
+    private static void ReportReturnedCreation(SyntaxNodeAnalysisContext context, ExpressionSyntax returnValue)
+    {
+        if (IsReturnedByPropertyGetter(returnValue))
+        {
+            context.ReportDiagnostic(Diagnostic.Create(Descriptors.IDISP012PropertyShouldNotReturnCreated, returnValue.GetLocation()));
+        }
+
+        if (!IsDisposableReturnTypeOrIgnored(ReturnType(context), context.Compilation))
+        {
+            context.ReportDiagnostic(Diagnostic.Create(Descriptors.IDISP005ReturnTypeShouldBeIDisposable, returnValue.GetLocation()));
+        }
+    }
+
+    private static ExpressionSyntax? Branching(ExpressionSyntax expression)
+    {
+        return expression switch
+        {
+            ParenthesizedExpressionSyntax { Expression: { } inner } => Branching(inner),
+            ConditionalExpressionSyntax or SwitchExpressionSyntax => expression,
+            _ => null,
+        };
     }
 
     private static bool IsInUsing(SyntaxNode node)
