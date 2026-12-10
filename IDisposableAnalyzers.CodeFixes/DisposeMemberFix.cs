@@ -1,9 +1,11 @@
 ﻿namespace IDisposableAnalyzers;
 
 using System;
+using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Composition;
 using System.Diagnostics.CodeAnalysis;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -64,7 +66,8 @@ internal class DisposeMemberFix : DocumentEditorCodeFixProvider
                     switch (method)
                     {
                         case { Identifier.ValueText: "DisposeAsync" }
-                            when IDisposableFactory.MemberAccessContext.Create(disposable, method, semanticModel, context.CancellationToken) is { NotNull: { } }:
+                            when IDisposableFactory.MemberAccessContext.Create(disposable, method, semanticModel, context.CancellationToken) is { NotNull: { } } &&
+                                 CanBecomeAsync(method):
                             context.RegisterCodeFix(
                                 $"{symbol.Name}.DisposeAsync() in {method}",
                                 (editor, cancellationToken) => editor.ReplaceNode(
@@ -78,13 +81,18 @@ internal class DisposeMemberFix : DocumentEditorCodeFixProvider
                                 return old switch
                                 {
                                     { ExpressionBody.Expression: { } expression }
+                                        when IsCompleted(expression)
+                                    => old.AsBlockBody(
+                                        IDisposableFactory.DisposeAsyncStatement(disposable, method!, editor.SemanticModel, cancellationToken))
+                                          .WithAsync(),
+                                    { ExpressionBody.Expression: { } expression }
                                     => old.AsBlockBody(
                                         SyntaxFactory.ExpressionStatement(expression),
                                         IDisposableFactory.DisposeAsyncStatement(disposable, method!, editor.SemanticModel, cancellationToken))
                                           .WithAsync(),
                                     { Body: { } body }
                                     => old.WithBody(
-                                        body.AddStatements(IDisposableFactory.DisposeAsyncStatement(disposable, method!, editor.SemanticModel, cancellationToken)))
+                                        WithoutFinalReturn(body).AddStatements(IDisposableFactory.DisposeAsyncStatement(disposable, method!, editor.SemanticModel, cancellationToken)))
                                           .WithAsync(),
                                     _ => throw new InvalidOperationException("Error generating DisposeAsync"),
                                 };
@@ -200,6 +208,52 @@ internal class DisposeMemberFix : DocumentEditorCodeFixProvider
                 }
             }
         }
+    }
+
+    // A method that is not async can become async only when it returns a completed task, once, as its last statement.
+    private static bool CanBecomeAsync(MethodDeclarationSyntax method)
+    {
+        if (method.Modifiers.Any(SyntaxKind.AsyncKeyword))
+        {
+            return true;
+        }
+
+        return method switch
+        {
+            { ExpressionBody.Expression: { } expression } => IsCompleted(expression),
+            { Body: { } body } => ReturnStatements(body).ToArray() switch
+            {
+                { Length: 0 } => true,
+                { Length: 1 } returns => returns[0] == body.Statements.LastOrDefault() && returns[0].Expression is { } expression && IsCompleted(expression),
+                _ => false,
+            },
+            _ => false,
+        };
+    }
+
+    private static BlockSyntax WithoutFinalReturn(BlockSyntax body)
+    {
+        return body.Statements.LastOrDefault() is ReturnStatementSyntax { Expression: { } } finalReturn
+            ? body.WithStatements(body.Statements.Remove(finalReturn))
+            : body;
+    }
+
+    private static IEnumerable<ReturnStatementSyntax> ReturnStatements(BlockSyntax body)
+    {
+        return body.DescendantNodes(x => x is not (AnonymousFunctionExpressionSyntax or LocalFunctionStatementSyntax))
+                   .OfType<ReturnStatementSyntax>();
+    }
+
+    private static bool IsCompleted(ExpressionSyntax expression)
+    {
+        return expression switch
+        {
+            LiteralExpressionSyntax literal => literal.IsKind(SyntaxKind.DefaultLiteralExpression),
+            DefaultExpressionSyntax => true,
+            MemberAccessExpressionSyntax { Name.Identifier.ValueText: "CompletedTask" } => true,
+            BaseObjectCreationExpressionSyntax { ArgumentList: null or { Arguments.Count: 0 }, Initializer: null } => true,
+            _ => false,
+        };
     }
 
     private static bool TryFindIfDisposing(MethodDeclarationSyntax disposeMethod, [NotNullWhen(true)] out IfStatementSyntax? result)
