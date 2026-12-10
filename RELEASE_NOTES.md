@@ -40,7 +40,7 @@ First release of the fork on Roslyn 5, for Visual Studio 2026 and the .NET 10 SD
   * IDISP001 reports a local assigned from a method declared in source that returns its created receiver, such as `var s = new MemoryStream().Fluent();`.
   * IDISP001 no longer reports a local passed later to any `DisposeWith`, or a value passed to `ImmutableArray.Create`, to a wrapper that copies its collection parameter before storing it, or to such a wrapper held in a `using` local.
   * The dispose member fix no longer writes `?.Dispose()` for a field of a value type. It also writes `this.x.Dispose()` rather than `this.x?.Dispose()` for a member that cannot be null when nullable reference types are enabled in the project: it saw them only when enabled by a `#nullable` directive.
-* **Second review.** Another systematic review found 46 more problems, now fixed and covered by regression tests. Four of them were already fixed and only gained tests.
+* **Second review.** Another systematic review found 51 more problems, now fixed and covered by regression tests. Four of them were already fixed and only gained tests.
   * False positives:
     * `BufferedStream`, `BrotliStream`, `ZLibStream`, `ZipArchive` and `StreamContent` own the stream they are given, like `GZipStream` and `StreamReader` (IDISP001, IDISP004).
     * A created local assigned to an `out` or `ref` parameter, returned inside a collection, or handed off as `x!` is no longer reported by IDISP001. `ValueTask.FromResult` passes its argument through, like `Task.FromResult`.
@@ -49,13 +49,16 @@ First release of the fork on Roslyn 5, for Visual Studio 2026 and the .NET 10 SD
     * IDISP023 no longer reports a type name, such as a P/Invoke class, in a helper called from a finalizer. IDISP021 and IDISP022 no longer count a `Dispose(x)` call on another object, such as `Timer.Dispose(WaitHandle)`.
     * IDISP005 is not reported when an override or an interface, such as `ICloneable.Clone`, imposes the return type.
     * `SslStream` and `NegotiateStream` own their inner stream, unless `leaveInnerStreamOpen` is true. A member of a C# 14 extension block that wraps its receiver takes ownership of it, like a classic extension method.
-    * IDISP003 accepts `x = x ?? Create()`, a guard written `if (x is { }) return;`, a local taken from `Interlocked.Exchange` and then disposed, and a pattern variable of a `switch` that is disposed.
+    * IDISP003 accepts `x = x ?? Create()`, a guard written `if (x is { }) return;`, a local taken from `Interlocked.Exchange` and then disposed, and a pattern variable of a `switch` that is disposed. It also follows a call to a helper of the same object, such as `this.Close();`, that disposes the member before it is reassigned.
+    * IDISP014 accepts an `HttpClient` assigned lazily to a static member with `??=` or `x = x ?? new HttpClient()`.
     * The cleanup of a test fixture is found in every part of a partial class, and the `DisposeAsync` of a fixture counts as the cleanup of a member assigned in `[OneTimeSetUp]`. IDISP025 and IDISP026 are reported once per partial class.
   * Missing diagnostics:
     * IDISP001 reports disposables created in a tuple and deconstructed into locals, and a local initialized with a target-typed conditional or switch expression. IDISP005 and IDISP012 report a created value returned through a conditional or switch expression, and IDISP011 a disposed local returned that way.
     * IDISP007 reports `await using (x.ConfigureAwait(false))` on an injected value. IDISP004 reports a creation discarded by a lambda converted to a `void` delegate, when the method it is passed to is in the same project. IDISP026 finds an explicit `IAsyncDisposable.DisposeAsync`. IDISP023 checks `Dispose(x)` calls on other objects.
     * In top-level statements, IDISP016 and IDISP017 are reported, IDISP004 now runs, and IDISP001 reports a local disposed on one branch only.
     * `await ValueTask.FromResult(x)` is followed back to `x`, like `Task.FromResult`.
+    * `Interlocked.Exchange` and `CompareExchange` assign the member passed by `ref`, so IDISP002, IDISP006 and IDISP008 see it, and IDISP003 reports an `Interlocked.Exchange` that stores a created value and discards the previous one.
+    * IDISP015 reports a method that returns either a member it owns or a new instance, not only an injected member. IDISP001 follows an implicit user-defined conversion that creates a disposable, like an explicit cast.
   * Code fixes:
     * The dispose member fix in a `DisposeAsync` that is not async awaits the task it returned, or drops a final return of a completed task, before it adds the awaited call. A member that implements only `IDisposable` gets a `Dispose()` call instead of a cast to `IAsyncDisposable`.
     * The IDISP017 fix declares a moved `var` local with a non-nullable type when its value is never null.
