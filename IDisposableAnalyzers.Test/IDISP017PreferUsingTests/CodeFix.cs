@@ -332,6 +332,35 @@ namespace N
     }
 
     [Test]
+    public static void NoFixWhenLocalUsedInDeclarationBetweenDeclarationAndTryDisposeInFinally()
+    {
+        var code = @"
+namespace N
+{
+    using System.IO;
+
+    public sealed class C
+    {
+        public int M()
+        {
+            var stream = File.OpenRead(string.Empty);
+            var length = stream.Length;
+            try
+            {
+                return stream.ReadByte() + (int)length;
+            }
+            finally
+            {
+                ↓stream.Dispose();
+            }
+        }
+    }
+}";
+
+        RoslynAssert.NoFix(Analyzer, Fix, ExpectedDiagnostic, code);
+    }
+
+    [Test]
     public static void NoFixWhenTryDisposeInFinallyInNestedBlock()
     {
         var code = @"
