@@ -104,6 +104,8 @@ internal static partial class Disposable
                 => Recursive(parent, recursion),
             { Parent: ParenthesizedExpressionSyntax parent }
                 => Recursive(parent, recursion),
+            { Parent: PostfixUnaryExpressionSyntax { RawKind: (int)SyntaxKind.SuppressNullableWarningExpression } parent }
+                => Recursive(parent, recursion),
             _ => null,
         };
 

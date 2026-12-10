@@ -357,7 +357,10 @@ internal static partial class Disposable
 
             bool InferFromUse()
             {
-                if (candidate.Parent is CastExpressionSyntax { Type: { } castType } &&
+                var use = candidate.Parent is PostfixUnaryExpressionSyntax { RawKind: (int)SyntaxKind.SuppressNullableWarningExpression } suppressed
+                    ? suppressed.Parent
+                    : candidate.Parent;
+                if (use is CastExpressionSyntax { Type: { } castType } &&
                     semanticModel.TryGetType(castType, cancellationToken, out var type))
                 {
                     if (IsAssignableFrom(type, semanticModel.Compilation))

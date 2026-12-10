@@ -136,6 +136,8 @@ internal sealed class RecursiveValues : IEnumerator<ExpressionSyntax>
                 return left || right;
             case CastExpressionSyntax cast:
                 return this.AddRecursiveValues(cast.Expression);
+            case PostfixUnaryExpressionSyntax { RawKind: (int)SyntaxKind.SuppressNullableWarningExpression, Operand: { } operand }:
+                return this.AddRecursiveValues(operand);
             case ConditionalExpressionSyntax { WhenTrue: { }, WhenFalse: { } } conditional:
                 var whenTrue = this.AddRecursiveValues(conditional.WhenTrue);
                 var whenFalse = this.AddRecursiveValues(conditional.WhenFalse);
