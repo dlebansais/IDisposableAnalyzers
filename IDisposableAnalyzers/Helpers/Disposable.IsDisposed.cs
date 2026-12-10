@@ -24,6 +24,7 @@ internal static partial class Disposable
                     IsInNestedAnonymousFunction(invocation, block) ||
                     IsInTypeDeclarationNextToTopLevelStatements(invocation, block) ||
                     IsOutsideLocalFunctionOfExpression(invocation) ||
+                    IsInLocalFunctionNotContainingExpression(invocation, block) ||
                     IsLocalRedeclaredInLoopBefore(invocation, block))
                 {
                     continue;
@@ -139,6 +140,14 @@ internal static partial class Disposable
             // A local function can be called from anywhere in its scope, a statement before its declaration is not known to run before its body.
             return expression.FirstAncestor<LocalFunctionStatementSyntax>() is { } localFunction &&
                    !localFunction.Contains(node);
+        }
+
+        bool IsInLocalFunctionNotContainingExpression(SyntaxNode node, SyntaxNode scope)
+        {
+            // The body of a local function only runs when it is called, its declaration is not known to run before the expression.
+            return node.FirstAncestor<LocalFunctionStatementSyntax>() is { } localFunction &&
+                   scope.Contains(localFunction) &&
+                   !localFunction.Contains(expression);
         }
 
         bool IsLocalRedeclaredInLoopBefore(InvocationExpressionSyntax invocation, SyntaxNode scope)
