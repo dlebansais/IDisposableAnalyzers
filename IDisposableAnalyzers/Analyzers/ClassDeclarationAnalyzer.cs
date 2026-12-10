@@ -1,6 +1,7 @@
 ﻿namespace IDisposableAnalyzers;
 
 using System.Collections.Immutable;
+using System.Threading;
 using Gu.Roslyn.AnalyzerExtensions;
 
 using Microsoft.CodeAnalysis;
@@ -29,6 +30,12 @@ internal class ClassDeclarationAnalyzer : DiagnosticAnalyzer
         }
 
         if (context.ContainingSymbol is not INamedTypeSymbol { IsSealed: false, IsAbstract: false } type)
+        {
+            return;
+        }
+
+        // A partial type is reported once, on its main declaration.
+        if (!IsMainDeclaration(classDeclaration, type, context.CancellationToken))
         {
             return;
         }
@@ -69,6 +76,24 @@ internal class ClassDeclarationAnalyzer : DiagnosticAnalyzer
                     classDeclaration.Identifier.GetLocation(),
                     additionalLocations: new[] { disposeMethod.Locations[0] }));
         }
+    }
+
+    private static bool IsMainDeclaration(TypeDeclarationSyntax classDeclaration, INamedTypeSymbol type, CancellationToken cancellationToken)
+    {
+        SyntaxReference? main = null;
+        foreach (var reference in type.DeclaringSyntaxReferences)
+        {
+            if (reference.GetSyntax(cancellationToken) is TypeDeclarationSyntax { BaseList: not null })
+            {
+                main = reference;
+                break;
+            }
+
+            main ??= reference;
+        }
+
+        return main is null ||
+               (main.SyntaxTree == classDeclaration.SyntaxTree && main.Span == classDeclaration.Span);
     }
 
     private static bool HasDisposeDisposing(INamedTypeSymbol type)
