@@ -155,6 +155,11 @@ internal static partial class Disposable
             constructor.ContainingType == KnownSymbols.DeflateStream ||
             constructor.ContainingType == KnownSymbols.Attachment ||
             constructor.ContainingType == KnownSymbols.GZipStream ||
+            constructor.ContainingType == KnownSymbols.BrotliStream ||
+            constructor.ContainingType == KnownSymbols.ZLibStream ||
+            constructor.ContainingType == KnownSymbols.ZipArchive ||
+            constructor.ContainingType == KnownSymbols.BufferedStream ||
+            constructor.ContainingType == KnownSymbols.StreamContent ||
             constructor.ContainingType == KnownSymbols.StreamMemoryBlockProvider ||
             constructor.ContainingType == KnownSymbols.ECDsaCng)
         {

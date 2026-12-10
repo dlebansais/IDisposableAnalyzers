@@ -19,6 +19,11 @@ internal static class KnownSymbols
     internal static readonly QualifiedType CryptoStream = Create("System.Security.Cryptography.CryptoStream");
     internal static readonly QualifiedType DeflateStream = Create("System.IO.Compression.DeflateStream");
     internal static readonly QualifiedType GZipStream = Create("System.IO.Compression.GZipStream");
+    internal static readonly QualifiedType BrotliStream = Create("System.IO.Compression.BrotliStream");
+    internal static readonly QualifiedType ZLibStream = Create("System.IO.Compression.ZLibStream");
+    internal static readonly QualifiedType ZipArchive = Create("System.IO.Compression.ZipArchive");
+    internal static readonly QualifiedType BufferedStream = Create("System.IO.BufferedStream");
+    internal static readonly QualifiedType StreamContent = Create("System.Net.Http.StreamContent");
     internal static readonly QualifiedType StreamMemoryBlockProvider = Create("System.Reflection.Internal.StreamMemoryBlockProvider");
     internal static readonly QualifiedType ECDsaCng = Create("System.Security.Cryptography.ECDsaCng");
     internal static readonly QualifiedType ConstructorInfo = Create("System.Reflection.ConstructorInfo");
