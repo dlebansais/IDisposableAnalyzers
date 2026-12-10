@@ -95,7 +95,8 @@ internal static partial class Disposable
             }
 
             using var disposeWalker = DisposeWalker.Borrow(declaration, semanticModel, cancellationToken);
-            if (!disposeWalker.Invocations.Any(x => x.IsDisposing(symbol, semanticModel, cancellationToken)))
+            if (!disposeWalker.Invocations.Any(x => !IsInNestedAnonymousFunction(x.Invocation, declaration) &&
+                                                    x.IsDisposing(symbol, semanticModel, cancellationToken)))
             {
                 return false;
             }

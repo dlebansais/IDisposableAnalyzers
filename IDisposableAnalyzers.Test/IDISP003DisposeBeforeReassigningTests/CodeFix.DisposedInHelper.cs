@@ -7,6 +7,8 @@ internal static partial class CodeFix
 {
     [TestCase("this.stream?.Flush();")]
     [TestCase("this.stream?.Dispose();\r\n            this.stream = new MemoryStream();")]
+    [TestCase("_ = System.Threading.Tasks.Task.Run(() => this.stream?.Dispose());")]
+    [TestCase("_ = System.Threading.Tasks.Task.Run(delegate { this.stream?.Dispose(); });")]
     public static void HelperDoesNotLeaveMemberDisposed(string body)
     {
         var code = """
