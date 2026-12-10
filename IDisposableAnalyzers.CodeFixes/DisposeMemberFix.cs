@@ -39,7 +39,9 @@ internal class DisposeMemberFix : DocumentEditorCodeFixProvider
                 semanticModel.TryGetSymbol(member, context.CancellationToken, out ISymbol? symbol) &&
                 FieldOrProperty.TryCreate(symbol, out var disposable))
             {
+                // A cleanup in another part of a partial type can be in another document, which this fix does not edit.
                 if (diagnostic.AdditionalLocations.TrySingle(out var additionalLocation) &&
+                    additionalLocation.SourceTree == syntaxRoot.SyntaxTree &&
                     syntaxRoot.TryFindNodeOrAncestor(additionalLocation, out MethodDeclarationSyntax? method))
                 {
                     // A tuple member is disposed element by element, with a statement for each created element that is not disposed yet.
