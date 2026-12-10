@@ -113,10 +113,7 @@ internal class DisposeBeforeAssignFix : DocumentEditorCodeFixProvider
                     lambda,
                     x => x.PrependStatements(IDisposableFactory.DisposeStatement(disposable, editor.SemanticModel, cancellationToken)));
                 break;
-            case ArgumentListSyntax { Parent: InvocationExpressionSyntax { Parent: ExpressionStatementSyntax { Parent: BlockSyntax _ } invocationStatement } }:
-                editor.InsertBefore(invocationStatement, IDisposableFactory.DisposeStatement(disposable, editor.SemanticModel, cancellationToken));
-                break;
-            case ArgumentListSyntax { Parent: InvocationExpressionSyntax { Parent: ArrowExpressionClauseSyntax _ } invocation }:
+            case ArgumentListSyntax { Parent: InvocationExpressionSyntax invocation }:
                 DisposeBefore(editor, disposable, invocation, cancellationToken);
                 break;
             case ArrowExpressionClauseSyntax { Parent: MethodDeclarationSyntax { ReturnType: PredefinedTypeSyntax { Keyword.ValueText: "void" } } method }:

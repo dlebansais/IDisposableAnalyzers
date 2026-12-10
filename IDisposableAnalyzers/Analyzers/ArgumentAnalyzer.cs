@@ -45,6 +45,40 @@ internal class ArgumentAnalyzer : DiagnosticAnalyzer
                 context.ReportDiagnostic(Diagnostic.Create(Descriptors.IDISP003DisposeBeforeReassigning, argument.GetLocation()));
             }
         }
+        else if (!context.IsExcludedFromAnalysis() &&
+                 context.Node is ArgumentSyntax { Parent: ArgumentListSyntax { Parent: InvocationExpressionSyntax exchange } } location &&
+                 IsDiscardedExchangeOfCreated(location, exchange, context.SemanticModel, context.CancellationToken) &&
+                 context.SemanticModel.TryGetSymbol(location.Expression, context.CancellationToken, out var exchangedSymbol) &&
+                 Disposable.IsAssignedWithCreated(exchangedSymbol, exchange, context.SemanticModel, context.CancellationToken) &&
+                 !Disposable.IsDisposedBefore(exchangedSymbol, exchange, context.SemanticModel, context.CancellationToken))
+        {
+            context.ReportDiagnostic(Diagnostic.Create(Descriptors.IDISP003DisposeBeforeReassigning, location.GetLocation()));
+        }
+    }
+
+    // Interlocked.Exchange(ref location, created) whose result is not used loses the previous value of location, like an assignment.
+    // Interlocked.CompareExchange is not handled, it assigns only when location holds the comparand.
+    private static bool IsDiscardedExchangeOfCreated(ArgumentSyntax location, InvocationExpressionSyntax invocation, SemanticModel semanticModel, CancellationToken cancellationToken)
+    {
+        return location.RefOrOutKeyword.IsKind(SyntaxKind.RefKeyword) &&
+               invocation is { ArgumentList.Arguments: { Count: 2 } arguments } &&
+               arguments[0] == location &&
+               IsDiscarded(invocation) &&
+               semanticModel.TryGetSymbol(invocation, cancellationToken, out var method) &&
+               method is { MetadataName: "Exchange" } &&
+               method.ContainingType == KnownSymbols.Interlocked &&
+               Disposable.IsCreation(arguments[1].Expression, semanticModel, cancellationToken);
+
+        bool IsDiscarded(InvocationExpressionSyntax candidate)
+        {
+            return candidate.Parent switch
+            {
+                ExpressionStatementSyntax => true,
+                AssignmentExpressionSyntax { Left: IdentifierNameSyntax { Identifier.ValueText: "_" } left, Parent: ExpressionStatementSyntax }
+                    => semanticModel.GetSymbolInfo(left, cancellationToken).Symbol is IDiscardSymbol,
+                _ => false,
+            };
+        }
     }
 
     private static bool IsCreation(ArgumentSyntax candidate, SemanticModel semanticModel, CancellationToken cancellationToken)

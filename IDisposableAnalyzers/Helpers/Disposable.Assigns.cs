@@ -76,6 +76,9 @@ internal static partial class Disposable
             => right.Contains(candidate) &&
                recursion.SemanticModel.TryGetSymbol(left, recursion.CancellationToken, out var assignedSymbol) &&
                FieldOrProperty.TryCreate(assignedSymbol, out fieldOrProperty),
+            { }
+            when InterlockedExchangeLocation(candidate, recursion) is { } location
+            => AssignsMember(location, recursion, out fieldOrProperty),
             { Parent: ArgumentSyntax { Parent: ArgumentListSyntax { Parent: InvocationExpressionSyntax _ } } argument }
             => recursion.Target(argument) is { } target &&
                Assigns(target, recursion, out fieldOrProperty) &&
@@ -91,6 +94,26 @@ internal static partial class Disposable
                Assigns(target, recursion, out fieldOrProperty),
             _ => false,
         };
+    }
+
+    // The location of Interlocked.Exchange(ref location, candidate) or Interlocked.CompareExchange(ref location, candidate, comparand), to which candidate is assigned.
+    private static ExpressionSyntax? InterlockedExchangeLocation(ExpressionSyntax candidate, Recursion recursion)
+    {
+        return candidate is { Parent: ArgumentSyntax { Parent: ArgumentListSyntax { Parent: InvocationExpressionSyntax invocation, Arguments: { Count: >= 2 } arguments } } argument } &&
+               arguments[1] == argument &&
+               arguments[0] is { RefKindKeyword.ValueText: "ref", Expression: { } location } &&
+               recursion.SemanticModel.TryGetSymbol(invocation, recursion.CancellationToken, out var method) &&
+               method is { MetadataName: "Exchange" or "CompareExchange" } &&
+               method.ContainingType == KnownSymbols.Interlocked
+                   ? location
+                   : null;
+    }
+
+    private static bool AssignsMember(ExpressionSyntax location, Recursion recursion, out FieldOrProperty fieldOrProperty)
+    {
+        fieldOrProperty = default;
+        return recursion.SemanticModel.TryGetSymbol(location, recursion.CancellationToken, out var assignedSymbol) &&
+               FieldOrProperty.TryCreate(assignedSymbol, out fieldOrProperty);
     }
 
     // items.ToArray(), items.ToList(), [.. items] and the like copy the elements of a collection, so the copy holds what the collection holds.

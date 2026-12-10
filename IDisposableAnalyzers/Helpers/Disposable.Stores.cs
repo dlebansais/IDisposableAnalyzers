@@ -102,7 +102,10 @@ internal static partial class Disposable
                     {
                         switch (parameter.ContainingSymbol)
                         {
-                            case { ContainingType.MetadataName: "Interlocked", MetadataName: "Exchange" }:
+                            // Exchanging into a field or property assigns it, see Assigns.
+                            case { ContainingType.MetadataName: "Interlocked", MetadataName: "Exchange" }
+                                when InterlockedExchangeLocation(candidate, recursion) is not { } location ||
+                                     !AssignsMember(location, recursion, out _):
                             case { ContainingType.MetadataName: "ServiceCollection" }:
                             case { ContainingType.MetadataName: "IServiceCollection" }:
                             case { ContainingType.MetadataName: "ServiceCollectionServiceExtensions" }:
