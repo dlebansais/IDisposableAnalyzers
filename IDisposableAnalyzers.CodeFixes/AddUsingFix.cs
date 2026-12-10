@@ -107,6 +107,15 @@ internal class AddUsingFix : DocumentEditorCodeFixProvider
                             }
 
                             break;
+                        case LocalDeclarationStatementSyntax { Declaration: { }, Parent: GlobalStatementSyntax _ } localDeclaration:
+                            context.RegisterCodeFix(
+                                "using",
+                                (editor, _) => editor.ReplaceNode(
+                                    localDeclaration,
+                                    x => UsingDeclaration(x, awaitKeyword)),
+                                "using",
+                                diagnostic);
+                            break;
                         case LocalDeclarationStatementSyntax { Declaration: { }, Parent: SwitchSectionSyntax _ } localDeclaration
                             when CanAddUsingToEndOfBlock(localDeclaration, semanticModel, context.CancellationToken):
                             context.RegisterCodeFix(
