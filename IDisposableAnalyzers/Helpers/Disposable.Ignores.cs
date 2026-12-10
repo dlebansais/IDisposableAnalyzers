@@ -67,8 +67,8 @@ internal static partial class Disposable
                 => Ignores(expression, recursion),
             { Parent: AwaitExpressionSyntax { Parent: ExpressionStatementSyntax _ } }
                 => true,
-            { Parent: AnonymousFunctionExpressionSyntax _ }
-                => false,
+            { Parent: AnonymousFunctionExpressionSyntax lambda }
+                => DiscardsValue(lambda, recursion),
             { Parent: StatementSyntax _ }
                 => true,
             { Parent: ArrowExpressionClauseSyntax arrow }
@@ -289,6 +289,20 @@ internal static partial class Disposable
 
             return null;
         }
+    }
+
+    private static bool DiscardsValue(AnonymousFunctionExpressionSyntax lambda, Recursion recursion)
+    {
+        // A lambda passed to a method without source, such as Disposable.Create(), is assumed to be handled by that method, as other arguments are.
+        if (lambda.Parent is ArgumentSyntax argument &&
+            (recursion.Target(argument) is not { Declaration: { } } target ||
+             target.Symbol.Type.MetadataName is "TestDelegate" or "AsyncTestDelegate" ||
+             IsNUnitAssertDelegate(target.Symbol)))
+        {
+            return false;
+        }
+
+        return recursion.SemanticModel.GetTypeInfo(lambda, recursion.CancellationToken).ConvertedType is INamedTypeSymbol { DelegateInvokeMethod.ReturnsVoid: true };
     }
 
     // NUnit 4.6 added overloads of Assert.Throws and Assert.ThrowsAsync that take System.Action and System.Func<Task> instead of TestDelegate and AsyncTestDelegate.
