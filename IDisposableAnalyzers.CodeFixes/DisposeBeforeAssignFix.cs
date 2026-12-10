@@ -31,7 +31,15 @@ internal class DisposeBeforeAssignFix : DocumentEditorCodeFixProvider
                                                   .ConfigureAwait(false);
         foreach (var diagnostic in context.Diagnostics)
         {
-            switch (syntaxRoot?.FindNode(diagnostic.Location.SourceSpan))
+            var node = syntaxRoot?.FindNode(diagnostic.Location.SourceSpan);
+
+            // An assignment passed as an argument has the span of the argument.
+            if (node is ArgumentSyntax { Expression: AssignmentExpressionSyntax nested })
+            {
+                node = nested;
+            }
+
+            switch (node)
             {
                 // A member that implements only IAsyncDisposable cannot be disposed synchronously.
                 case AssignmentExpressionSyntax { Left: { } left }
@@ -39,17 +47,19 @@ internal class DisposeBeforeAssignFix : DocumentEditorCodeFixProvider
                 case ArgumentSyntax { Expression: { } expression }
                     when IsAsyncOnly(expression):
                     break;
-                case AssignmentExpressionSyntax { Left: { } left } assignment:
+                case AssignmentExpressionSyntax { Left: { } left } assignment
+                    when InsertionTarget(assignment) is { } target:
                     context.RegisterCodeFix(
                         "Dispose before re-assigning.",
-                        (editor, cancellationToken) => DisposeBefore(editor, left, assignment, cancellationToken),
+                        (editor, cancellationToken) => DisposeBefore(editor, left, target, cancellationToken),
                         "Dispose before re-assigning.",
                         diagnostic);
                     break;
-                case ArgumentSyntax { Expression: { } expression } argument:
+                case ArgumentSyntax { Expression: { } expression } argument
+                    when InsertionTarget(argument) is { } target:
                     context.RegisterCodeFix(
                         "Dispose before re-assigning.",
-                        (editor, cancellationToken) => DisposeBefore(editor, expression, argument, cancellationToken),
+                        (editor, cancellationToken) => DisposeBefore(editor, expression, target, cancellationToken),
                         "Dispose before re-assigning.",
                         diagnostic);
                     break;
@@ -75,18 +85,63 @@ internal class DisposeBeforeAssignFix : DocumentEditorCodeFixProvider
         }
     }
 
+    // Walks up from the assignment to the statement, lambda or expression body that the dispose call goes in.
+    // Returns null when the assignment is not evaluated exactly once each time that node runs, as in a loop condition or a conditional branch, or when the node has no supported shape.
+    private static SyntaxNode? InsertionTarget(SyntaxNode node)
+    {
+        while (node is not (StatementSyntax or AnonymousFunctionExpressionSyntax or ArrowExpressionClauseSyntax))
+        {
+            if (node.Parent is not { } parent ||
+                IsEvaluatedConditionally(node, parent) ||
+                parent is not (ExpressionSyntax or StatementSyntax or ArrowExpressionClauseSyntax or ArgumentSyntax or BaseArgumentListSyntax or EqualsValueClauseSyntax { Parent: VariableDeclaratorSyntax } or VariableDeclaratorSyntax or VariableDeclarationSyntax or InterpolationSyntax or AnonymousObjectMemberDeclaratorSyntax or CollectionElementSyntax))
+            {
+                return null;
+            }
+
+            node = parent;
+        }
+
+        return IsSupported(node) ? node : null;
+
+        static bool IsEvaluatedConditionally(SyntaxNode node, SyntaxNode parent)
+            => parent switch
+            {
+                ConditionalExpressionSyntax conditional => node != conditional.Condition,
+                BinaryExpressionSyntax binary => node == binary.Right && binary.Kind() is SyntaxKind.LogicalAndExpression or SyntaxKind.LogicalOrExpression or SyntaxKind.CoalesceExpression,
+                AssignmentExpressionSyntax assignment => node == assignment.Right && assignment.IsKind(SyntaxKind.CoalesceAssignmentExpression),
+                ConditionalAccessExpressionSyntax conditionalAccess => node == conditionalAccess.WhenNotNull,
+                WhileStatementSyntax or DoStatementSyntax => true,
+                ForStatementSyntax forStatement => node == forStatement.Condition || forStatement.Incrementors.Contains(node),
+                ForEachVariableStatementSyntax forEach => node == forEach.Variable,
+                _ => false,
+            };
+
+        static bool IsSupported(SyntaxNode node)
+            => node switch
+            {
+                StatementSyntax { Parent: BlockSyntax or SwitchSectionSyntax or GlobalStatementSyntax { Parent: CompilationUnitSyntax } } => true,
+                StatementSyntax { Parent: LabeledStatementSyntax } statement => OutermostLabel(statement) is { Parent: BlockSyntax or SwitchSectionSyntax },
+                StatementSyntax { Parent: IfStatementSyntax or ElseClauseSyntax or CommonForEachStatementSyntax or ForStatementSyntax or WhileStatementSyntax or DoStatementSyntax or UsingStatementSyntax or LockStatementSyntax or FixedStatementSyntax } => true,
+                AnonymousFunctionExpressionSyntax => true,
+                ArrowExpressionClauseSyntax { Parent: MethodDeclarationSyntax or LocalFunctionStatementSyntax or AccessorDeclarationSyntax or PropertyDeclarationSyntax or IndexerDeclarationSyntax } => true,
+                _ => false,
+            };
+    }
+
+    private static StatementSyntax OutermostLabel(StatementSyntax statement)
+    {
+        while (statement.Parent is LabeledStatementSyntax labeled)
+        {
+            statement = labeled;
+        }
+
+        return statement;
+    }
+
     private static void DisposeBefore(DocumentEditor editor, ExpressionSyntax disposable, SyntaxNode location, CancellationToken cancellationToken)
     {
         switch (location)
         {
-            case AssignmentExpressionSyntax { Parent: { } }:
-            case ArgumentSyntax { Parent: { } }:
-            case InvocationExpressionSyntax { Parent: { } }:
-            case CastExpressionSyntax { Parent: { } }:
-            case ParenthesizedExpressionSyntax { Parent: { } }:
-            case TupleExpressionSyntax { Parent: AssignmentExpressionSyntax or ArgumentSyntax }:
-                DisposeBefore(editor, disposable, location.Parent, cancellationToken);
-                break;
             case StatementSyntax { Parent: BlockSyntax or SwitchSectionSyntax } statement:
                 editor.InsertBefore(statement, IDisposableFactory.DisposeStatement(disposable, editor.SemanticModel, cancellationToken));
                 break;
@@ -123,9 +178,6 @@ internal class DisposeBeforeAssignFix : DocumentEditorCodeFixProvider
                 editor.ReplaceNode(
                     lambda,
                     x => x.PrependStatements(IDisposableFactory.DisposeStatement(disposable, editor.SemanticModel, cancellationToken)));
-                break;
-            case ArgumentListSyntax { Parent: InvocationExpressionSyntax invocation }:
-                DisposeBefore(editor, disposable, invocation, cancellationToken);
                 break;
             case ArrowExpressionClauseSyntax { Parent: MethodDeclarationSyntax method }
                 when ReturnsNothing(method):
@@ -180,8 +232,7 @@ internal class DisposeBeforeAssignFix : DocumentEditorCodeFixProvider
                                   IDisposableFactory.DisposeStatement(disposable, editor.SemanticModel, cancellationToken),
                                   SyntaxFactory.ReturnStatement(x.ExpressionBody!.Expression))));
                 break;
-            case ArrowExpressionClauseSyntax { Parent: AccessorDeclarationSyntax accessor }
-                when accessor.IsKind(SyntaxKind.SetAccessorDeclaration):
+            case ArrowExpressionClauseSyntax { Parent: AccessorDeclarationSyntax accessor }:
                 editor.ReplaceNode(
                     accessor,
                     x => x.WithExpressionBody(null)
@@ -206,6 +257,21 @@ internal class DisposeBeforeAssignFix : DocumentEditorCodeFixProvider
                                               SyntaxFactory.ReturnStatement(
                                                   x.ExpressionBody!.Expression)))))));
                 break;
+            case ArrowExpressionClauseSyntax { Parent: IndexerDeclarationSyntax indexer }:
+                editor.ReplaceNode(
+                    indexer,
+                    x => x.WithExpressionBody(null)
+                          .WithSemicolonToken(SyntaxFactory.Token(SyntaxKind.None))
+                          .WithAccessorList(
+                              SyntaxFactory.AccessorList(
+                                  SyntaxFactory.SingletonList(
+                                      SyntaxFactory.AccessorDeclaration(
+                                          SyntaxKind.GetAccessorDeclaration,
+                                          SyntaxFactory.Block(
+                                              IDisposableFactory.DisposeStatement(disposable, editor.SemanticModel, cancellationToken),
+                                              SyntaxFactory.ReturnStatement(
+                                                  x.ExpressionBody!.Expression)))))));
+                break;
             default:
                 throw new ArgumentOutOfRangeException($"Dispose before code gen failed for {location.Kind()}, write an issue so we can add support.");
         }
@@ -215,15 +281,5 @@ internal class DisposeBeforeAssignFix : DocumentEditorCodeFixProvider
             => editor.SemanticModel.GetDeclaredSymbol(declaration, cancellationToken) is IMethodSymbol method &&
                (method.ReturnsVoid ||
                 (method.IsAsync && method.ReturnType is INamedTypeSymbol { IsGenericType: false }));
-
-        static StatementSyntax OutermostLabel(StatementSyntax statement)
-        {
-            while (statement.Parent is LabeledStatementSyntax labeled)
-            {
-                statement = labeled;
-            }
-
-            return statement;
-        }
     }
 }
