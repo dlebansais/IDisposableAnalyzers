@@ -91,12 +91,18 @@ internal static class InitializeAndCleanup
         return false;
     }
 
-    // NUnit disposes a fixture that implements IDisposable once, after OneTimeTearDown, so it is a valid cleanup for OneTimeSetUp.
+    // NUnit disposes a fixture that implements IDisposable or IAsyncDisposable once, after OneTimeTearDown, so it is a valid cleanup for OneTimeSetUp.
     internal static bool IsDisposedInFixtureDispose(FieldOrProperty fieldOrProperty, MethodDeclarationSyntax initialize, SemanticModel semanticModel, CancellationToken cancellationToken)
     {
         return Attribute.TryFind(initialize, KnownSymbols.NUnit.OneTimeSetUpAttribute, semanticModel, cancellationToken, out _) &&
-               DisposeMethod.FindFirst(fieldOrProperty.ContainingType, semanticModel.Compilation, Search.TopLevel) is { } dispose &&
-               DisposableMember.IsDisposed(fieldOrProperty, dispose, semanticModel, cancellationToken);
+               (IsDisposedIn(DisposeMethod.FindFirst(fieldOrProperty.ContainingType, semanticModel.Compilation, Search.TopLevel)) ||
+                IsDisposedIn(DisposeMethod.FindDisposeAsync(fieldOrProperty.ContainingType, semanticModel.Compilation, Search.TopLevel)));
+
+        bool IsDisposedIn(IMethodSymbol? dispose)
+        {
+            return dispose is { } &&
+                   DisposableMember.IsDisposed(fieldOrProperty, dispose, semanticModel, cancellationToken);
+        }
     }
 
     internal static MethodDeclarationSyntax? FindCleanup(MethodDeclarationSyntax initialize, SemanticModel semanticModel, CancellationToken cancellationToken)
