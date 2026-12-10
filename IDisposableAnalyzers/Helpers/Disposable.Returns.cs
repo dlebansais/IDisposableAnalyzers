@@ -51,6 +51,14 @@ internal static partial class Disposable
         {
             { Parent: ArgumentSyntax { Parent: TupleExpressionSyntax parent } }
                 => Returns(parent, recursion),
+            { Parent: CollectionElementSyntax { Parent: CollectionExpressionSyntax collectionExpression } }
+                => Returns(collectionExpression, recursion),
+            { Parent: InitializerExpressionSyntax { Parent: ImplicitArrayCreationExpressionSyntax arrayCreation } }
+                => Returns(arrayCreation, recursion),
+            { Parent: InitializerExpressionSyntax { Parent: ArrayCreationExpressionSyntax arrayCreation } }
+                => Returns(arrayCreation, recursion),
+            { Parent: InitializerExpressionSyntax { RawKind: (int)SyntaxKind.CollectionInitializerExpression, Parent: BaseObjectCreationExpressionSyntax objectCreation } }
+                => Returns(objectCreation, recursion),
             { Parent: ReturnStatementSyntax _ }
                 => true,
             { Parent: YieldStatementSyntax _ }

@@ -203,4 +203,33 @@ internal static partial class Valid<T>
 
         RoslynAssert.Valid(Analyzer, Descriptor, code);
     }
+
+    [TestCase("System.Collections.Generic.List<Stream>", "return [first, second];")]
+    [TestCase("Stream[]", "return [first, second];")]
+    [TestCase("System.Collections.Generic.IReadOnlyList<Stream>", "return [first, second];")]
+    [TestCase("System.Collections.Generic.List<Stream>", "return new System.Collections.Generic.List<Stream> { first, second };")]
+    [TestCase("Stream[]", "return new[] { first, second };")]
+    [TestCase("Stream[]", "return new Stream[] { first, second };")]
+    public static void LocalsReturnedInCollection(string returnType, string statement)
+    {
+        var code = """
+            namespace N
+            {
+                using System.IO;
+
+                public static class C
+                {
+                    public static Stream[] M(string a, string b)
+                    {
+                        var first = File.OpenRead(a);
+                        var second = File.OpenRead(b);
+                        return [first, second];
+                    }
+                }
+            }
+            """.AssertReplace("Stream[] M", $"{returnType} M")
+               .AssertReplace("return [first, second];", statement);
+
+        RoslynAssert.Valid(Analyzer, Descriptor, code);
+    }
 }
