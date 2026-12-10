@@ -508,6 +508,12 @@ internal class AddUsingFix : DocumentEditorCodeFixProvider
             count--;
         }
 
+        // The directives can also be closed after the container, they then stay where they are.
+        if (count == 0)
+        {
+            return;
+        }
+
         movedTrivia = SyntaxFactory.TriviaList(keptTrivia.Take(count));
         keptTrivia = SyntaxFactory.TriviaList(keptTrivia.Skip(count));
 
