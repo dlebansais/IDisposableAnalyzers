@@ -125,7 +125,8 @@ internal class DisposeBeforeAssignFix : DocumentEditorCodeFixProvider
             case ArgumentListSyntax { Parent: InvocationExpressionSyntax invocation }:
                 DisposeBefore(editor, disposable, invocation, cancellationToken);
                 break;
-            case ArrowExpressionClauseSyntax { Parent: MethodDeclarationSyntax { ReturnType: PredefinedTypeSyntax { Keyword.ValueText: "void" } } method }:
+            case ArrowExpressionClauseSyntax { Parent: MethodDeclarationSyntax method }
+                when ReturnsNothing(method):
                 editor.ReplaceNode(
                     method,
                     x => x.WithExpressionBody(null)
@@ -145,7 +146,8 @@ internal class DisposeBeforeAssignFix : DocumentEditorCodeFixProvider
                                   IDisposableFactory.DisposeStatement(disposable, editor.SemanticModel, cancellationToken),
                                   SyntaxFactory.ReturnStatement(x.ExpressionBody!.Expression))));
                 break;
-            case ArrowExpressionClauseSyntax { Parent: LocalFunctionStatementSyntax { ReturnType: PredefinedTypeSyntax { Keyword.ValueText: "void" } } localFunction }:
+            case ArrowExpressionClauseSyntax { Parent: LocalFunctionStatementSyntax localFunction }
+                when ReturnsNothing(localFunction):
                 editor.ReplaceNode(
                     localFunction,
                     x => x.WithExpressionBody(null)
@@ -205,6 +207,12 @@ internal class DisposeBeforeAssignFix : DocumentEditorCodeFixProvider
             default:
                 throw new ArgumentOutOfRangeException($"Dispose before code gen failed for {location.Kind()}, write an issue so we can add support.");
         }
+
+        // An async method that returns a non-generic task-like type, such as Task or ValueTask, cannot return a value.
+        bool ReturnsNothing(SyntaxNode declaration)
+            => editor.SemanticModel.GetDeclaredSymbol(declaration, cancellationToken) is IMethodSymbol method &&
+               (method.ReturnsVoid ||
+                (method.IsAsync && method.ReturnType is INamedTypeSymbol { IsGenericType: false }));
 
         static StatementSyntax OutermostLabel(StatementSyntax statement)
         {
