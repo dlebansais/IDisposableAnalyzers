@@ -4,6 +4,7 @@ namespace Gu.Roslyn.AnalyzerExtensions;
 
 using System;
 using System.Linq;
+using System.Runtime.CompilerServices;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
@@ -13,6 +14,9 @@ using Microsoft.CodeAnalysis.CSharp.Syntax;
 /// </summary>
 public static class Scope
 {
+    // IsExecutedBefore is called for many pairs of statements of the same block, scanning the block for a goto each time makes the analysis of a long block cubic.
+    private static readonly ConditionalWeakTable<SyntaxNode, object> GotoCache = new();
+
     /// <summary>
     /// Check if the current scope has a parameter named <paramref name="name"/>.
     /// </summary>
@@ -220,7 +224,8 @@ public static class Scope
             return executedBefore;
         }
 
-        if ((statement.Parent as BlockSyntax)?.ContainsGoto() == true)
+        if (statement.Parent is BlockSyntax block &&
+            ContainsGoto(block))
         {
             return ExecutedBefore.Maybe;
         }
@@ -249,7 +254,7 @@ public static class Scope
             other.Parent is GlobalStatementSyntax { Parent: { } otherParent } &&
             ReferenceEquals(compilationUnit, otherParent))
         {
-            if (compilationUnit.Members.Any(x => x is GlobalStatementSyntax { Statement: GotoStatementSyntax or LabeledStatementSyntax }))
+            if (ContainsGoto(compilationUnit))
             {
                 return ExecutedBefore.Maybe;
             }
@@ -262,7 +267,7 @@ public static class Scope
             other.FirstAncestor<GlobalStatementSyntax>() is { Parent: { } otherTopLevelUnit } &&
             ReferenceEquals(topLevelUnit, otherTopLevelUnit))
         {
-            if (topLevelUnit.Members.Any(x => x is GlobalStatementSyntax { Statement: GotoStatementSyntax or LabeledStatementSyntax }))
+            if (ContainsGoto(topLevelUnit))
             {
                 return ExecutedBefore.Maybe;
             }
@@ -483,6 +488,19 @@ public static class Scope
         }
 
         return ExecutedBefore.Unknown;
+    }
+
+    // A top-level goto or label is a statement of the compilation unit, each in its own GlobalStatementSyntax.
+    private static bool ContainsGoto(SyntaxNode blockOrCompilationUnit)
+    {
+        return (bool)GotoCache.GetValue(
+            blockOrCompilationUnit,
+            x => x switch
+            {
+                BlockSyntax block => block.ContainsGoto(),
+                CompilationUnitSyntax compilationUnit => compilationUnit.Members.Any(member => member is GlobalStatementSyntax { Statement: GotoStatementSyntax or LabeledStatementSyntax }),
+                _ => false,
+            });
     }
 
     /// <summary>

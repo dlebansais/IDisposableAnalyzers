@@ -15,8 +15,11 @@ internal static partial class Disposable
         if (Scope(expression) is { } block)
         {
             using var walker = InvocationWalker.Borrow(block);
-            foreach (var invocation in walker.Invocations)
+
+            // The nearest dispose is visited first, an earlier one is often followed by a reassignment that takes long to find in a long scope.
+            for (var i = walker.Invocations.Count - 1; i >= 0; i--)
             {
+                var invocation = walker.Invocations[i];
                 if (invocation.IsExecutedBefore(expression) == ExecutedBefore.No ||
                     IsInNestedAnonymousFunction(invocation, block) ||
                     IsInTypeDeclarationNextToTopLevelStatements(invocation, block) ||

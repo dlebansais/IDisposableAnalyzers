@@ -113,6 +113,7 @@ internal class DisposeCallAnalyzer : DiagnosticAnalyzer
             }
 
             List<Location>? temp = null;
+            List<ExpressionSyntax>? reassignments = null;
             using var walker = IdentifierNameWalker.Borrow(block);
             foreach (var identifierName in walker.IdentifierNames)
             {
@@ -122,7 +123,7 @@ internal class DisposeCallAnalyzer : DiagnosticAnalyzer
                     LocalSymbolComparer.Equal(local, candidate) &&
                     !IsAssigned(identifierName) &&
                     !IsInNameof(identifierName) &&
-                    !IsReassigned(identifierName, block))
+                    !IsReassigned(identifierName, reassignments ??= ReassignmentsAfterInvocation(block)))
                 {
                     temp ??= new List<Location>();
                     temp.Add(identifierName.GetLocation());
@@ -197,15 +198,17 @@ internal class DisposeCallAnalyzer : DiagnosticAnalyzer
             return null;
         }
 
-        bool IsReassigned(ExpressionSyntax location, SyntaxNode scope)
+        // The reassignments that may run after the dispose call, in source order, computed once for all the uses of the local.
+        List<ExpressionSyntax> ReassignmentsAfterInvocation(SyntaxNode scope)
         {
+            var reassignments = new List<ExpressionSyntax>();
             using var walker = MutationWalker.For(local, context.SemanticModel, context.CancellationToken);
             foreach (var mutation in walker.All())
             {
                 if (mutation.TryFirstAncestorOrSelf(out ExpressionSyntax? expression) &&
-                    IsBetween(expression))
+                    invocation.IsExecutedBefore(expression) != ExecutedBefore.No)
                 {
-                    return true;
+                    reassignments.Add(expression);
                 }
             }
 
@@ -216,19 +219,27 @@ internal class DisposeCallAnalyzer : DiagnosticAnalyzer
                     DeconstructionAssignment(identifierName) is { } assignment &&
                     context.SemanticModel.TryGetSymbol(identifierName, context.CancellationToken, out ILocalSymbol? candidate) &&
                     LocalSymbolComparer.Equal(local, candidate) &&
-                    IsBetween(assignment))
+                    invocation.IsExecutedBefore(assignment) != ExecutedBefore.No)
+                {
+                    reassignments.Add(assignment);
+                }
+            }
+
+            reassignments.Sort((x, y) => x.SpanStart.CompareTo(y.SpanStart));
+            return reassignments;
+        }
+
+        static bool IsReassigned(ExpressionSyntax location, List<ExpressionSyntax> reassignments)
+        {
+            foreach (var reassignment in reassignments)
+            {
+                if (reassignment.IsExecutedBefore(location) != ExecutedBefore.No)
                 {
                     return true;
                 }
             }
 
             return false;
-
-            bool IsBetween(ExpressionSyntax expression)
-            {
-                return invocation.IsExecutedBefore(expression) != ExecutedBefore.No &&
-                       expression.IsExecutedBefore(location) != ExecutedBefore.No;
-            }
         }
     }
 
@@ -240,8 +251,8 @@ internal class DisposeCallAnalyzer : DiagnosticAnalyzer
                declaration is VariableDeclaratorSyntax declarator &&
                declaration.TryFirstAncestor(out LocalDeclarationStatementSyntax? localDeclarationStatement) &&
                invocation.TryFirstAncestor(out ExpressionStatementSyntax? expressionStatement) &&
-               (DeclarationIsAssignment() || IsTrivialTryFinally()) &&
-               !IsMutated();
+               !IsMutated() &&
+               (DeclarationIsAssignment() || IsTrivialTryFinally());
 
         bool DeclarationIsAssignment()
         {
