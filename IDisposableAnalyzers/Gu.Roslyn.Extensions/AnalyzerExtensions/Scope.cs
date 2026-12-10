@@ -244,6 +244,19 @@ public static class Scope
             return statement.SpanStart < other.SpanStart ? ExecutedBefore.Yes : ExecutedBefore.No;
         }
 
+        // Each top-level statement has its own GlobalStatementSyntax, they run in order like the statements of a block.
+        if (statement.Parent is GlobalStatementSyntax { Parent: CompilationUnitSyntax compilationUnit } &&
+            other.Parent is GlobalStatementSyntax { Parent: { } otherParent } &&
+            ReferenceEquals(compilationUnit, otherParent))
+        {
+            if (compilationUnit.Members.Any(x => x is GlobalStatementSyntax { Statement: GotoStatementSyntax or LabeledStatementSyntax }))
+            {
+                return ExecutedBefore.Maybe;
+            }
+
+            return statement.SpanStart < other.SpanStart ? ExecutedBefore.Yes : ExecutedBefore.No;
+        }
+
         if (!statement.SharesAncestor<MemberDeclarationSyntax>(other, out _))
         {
             return ExecutedBefore.Unknown;

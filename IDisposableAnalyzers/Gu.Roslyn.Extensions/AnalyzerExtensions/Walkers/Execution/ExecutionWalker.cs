@@ -4,6 +4,8 @@ namespace Gu.Roslyn.AnalyzerExtensions;
 
 using System;
 using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
+using System.Linq;
 using System.Runtime.CompilerServices;
 using System.Threading;
 
@@ -265,8 +267,7 @@ public abstract class ExecutionWalker<T> : PooledWalker<T>
             throw new ArgumentNullException(nameof(node));
         }
 
-        if (node.FirstAncestorOrSelf<TypeDeclarationSyntax>() is { } containingTypeDeclaration &&
-            semanticModel.TryGetNamedType(containingTypeDeclaration, cancellationToken, out var containingType))
+        if (TryGetContainingType(node, semanticModel, cancellationToken, out var containingType))
         {
             var walker = Borrow(create);
 
@@ -279,6 +280,25 @@ public abstract class ExecutionWalker<T> : PooledWalker<T>
         }
 
         return Borrow(create);
+    }
+
+    private static bool TryGetContainingType(SyntaxNode node, SemanticModel semanticModel, CancellationToken cancellationToken, [NotNullWhen(true)] out INamedTypeSymbol? containingType)
+    {
+        if (node.FirstAncestorOrSelf<TypeDeclarationSyntax>() is { } containingTypeDeclaration)
+        {
+            return semanticModel.TryGetNamedType(containingTypeDeclaration, cancellationToken, out containingType);
+        }
+
+        // Top-level statements have no type declaration, they are members of the generated Program class.
+        if (((node as CompilationUnitSyntax)?.Members.FirstOrDefault(x => x is GlobalStatementSyntax) ?? node.FirstAncestorOrSelf<GlobalStatementSyntax>()) is { } globalStatement &&
+            semanticModel.GetEnclosingSymbol(globalStatement.SpanStart, cancellationToken)?.ContainingType is { } programType)
+        {
+            containingType = programType;
+            return true;
+        }
+
+        containingType = null;
+        return false;
     }
 
     /// <summary>

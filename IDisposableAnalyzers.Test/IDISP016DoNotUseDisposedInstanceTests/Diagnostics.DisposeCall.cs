@@ -3,7 +3,7 @@
 using Gu.Roslyn.Asserts;
 using NUnit.Framework;
 
-internal static class Diagnostics
+internal static partial class Diagnostics
 {
     internal static class DisposeCall
     {

@@ -143,7 +143,7 @@ internal class DisposeCallAnalyzer : DiagnosticAnalyzer
                 return declaration switch
                 {
                     ForEachStatementSyntax x => x.Statement,
-                    _ => declaration.FirstAncestorOrSelf<BlockSyntax>(),
+                    _ => declaration.FirstAncestorOrSelf<BlockSyntax>() ?? declaration.FirstAncestor<GlobalStatementSyntax>()?.Parent,
                 };
             }
 
@@ -245,10 +245,19 @@ internal class DisposeCallAnalyzer : DiagnosticAnalyzer
 
         bool DeclarationIsAssignment()
         {
-            return localDeclarationStatement!.Parent == expressionStatement!.Parent &&
+            return AreSiblings(localDeclarationStatement!, expressionStatement!) &&
                    declarator is { Initializer.Value: { } value } &&
                    Disposable.IsCreation(value, context.SemanticModel, context.CancellationToken) &&
                    !Escapes();
+        }
+
+        // Top-level statements are siblings when they are in the same compilation unit, each in its own GlobalStatementSyntax.
+        static bool AreSiblings(StatementSyntax statement, StatementSyntax other)
+        {
+            return statement.Parent == other.Parent ||
+                   (statement.Parent is GlobalStatementSyntax { Parent: { } parent } &&
+                    other.Parent is GlobalStatementSyntax { Parent: { } otherParent } &&
+                    parent == otherParent);
         }
 
         bool Escapes()

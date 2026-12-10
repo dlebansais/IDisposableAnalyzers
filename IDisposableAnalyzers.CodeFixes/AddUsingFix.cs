@@ -377,6 +377,12 @@ internal class AddUsingFix : DocumentEditorCodeFixProvider
             return TryFindHoisted(block, localDeclarationStatement, expressionStatement, semanticModel, cancellationToken, out _);
         }
 
+        // Top-level statements are not in a block, ReplaceWithUsing does not handle them.
+        if (localDeclarationStatement?.Parent is GlobalStatementSyntax)
+        {
+            return false;
+        }
+
         return true;
     }
 
