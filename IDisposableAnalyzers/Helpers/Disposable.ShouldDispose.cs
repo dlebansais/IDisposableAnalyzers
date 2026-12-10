@@ -94,7 +94,8 @@ internal static partial class Disposable
                 IParameterSymbol { ContainingSymbol.DeclaringSyntaxReferences: { Length: 1 } references }
                     => references[0].GetSyntax(cancellationToken),
                 ILocalSymbol { DeclaringSyntaxReferences: { Length: 1 } references }
-                    => references[0].GetSyntax(cancellationToken).FirstAncestor<BlockSyntax>(),
+                    => (SyntaxNode?)references[0].GetSyntax(cancellationToken).FirstAncestor<BlockSyntax>() ??
+                       references[0].GetSyntax(cancellationToken).FirstAncestor<CompilationUnitSyntax>(),
                 _ => throw new InvalidOperationException("Should never get here."),
             };
         }
