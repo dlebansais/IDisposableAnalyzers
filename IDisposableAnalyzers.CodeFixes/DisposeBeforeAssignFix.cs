@@ -3,6 +3,7 @@
 using System;
 using System.Collections.Immutable;
 using System.Composition;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using Gu.Roslyn.AnalyzerExtensions;
@@ -88,6 +89,15 @@ internal class DisposeBeforeAssignFix : DocumentEditorCodeFixProvider
                 break;
             case StatementSyntax { Parent: BlockSyntax or SwitchSectionSyntax } statement:
                 editor.InsertBefore(statement, IDisposableFactory.DisposeStatement(disposable, editor.SemanticModel, cancellationToken));
+                break;
+            case StatementSyntax { Parent: GlobalStatementSyntax { Parent: CompilationUnitSyntax } globalStatement }:
+                // Explicit trivia keeps the formatter from separating the global statements with blank lines.
+                editor.InsertBefore(
+                    globalStatement,
+                    SyntaxFactory.GlobalStatement(
+                        IDisposableFactory.DisposeStatement(disposable, editor.SemanticModel, cancellationToken)
+                                          .WithLeadingTrivia(SyntaxFactory.TriviaList())
+                                          .WithTrailingTrivia(SyntaxFactory.TriviaList(globalStatement.GetTrailingTrivia().Where(x => x.IsKind(SyntaxKind.EndOfLineTrivia))))));
                 break;
             case StatementSyntax { Parent: IfStatementSyntax or ElseClauseSyntax or CommonForEachStatementSyntax or ForStatementSyntax or WhileStatementSyntax or DoStatementSyntax or UsingStatementSyntax or LockStatementSyntax or FixedStatementSyntax } statement:
                 // An embedded statement without braces: wrap it in a block so that the dispose call runs on the same path.
