@@ -34,6 +34,12 @@ internal class SealFix : DocumentEditorCodeFixProvider
                 continue;
             }
 
+            if (await HasMembersToRewriteInOtherPartsAsync(context.Document, syntaxRoot?.FindNode(diagnostic.Location.SourceSpan), context.CancellationToken).ConfigureAwait(false))
+            {
+                // The fix rewrites only the reported declaration, a virtual or protected member of another part would not compile or would warn.
+                continue;
+            }
+
             if (syntaxRoot?.FindNode(diagnostic.Location.SourceSpan) is ClassDeclarationSyntax classDeclaration)
             {
                 context.RegisterCodeFix(
@@ -69,6 +75,37 @@ internal class SealFix : DocumentEditorCodeFixProvider
 
         var derived = await SymbolFinder.FindDerivedClassesAsync(type, document.Project.Solution, transitive: false, cancellationToken: cancellationToken).ConfigureAwait(false);
         return derived.Any();
+    }
+
+    private static async Task<bool> HasMembersToRewriteInOtherPartsAsync(Document document, SyntaxNode? node, CancellationToken cancellationToken)
+    {
+        if (node is not TypeDeclarationSyntax typeDeclaration ||
+            !typeDeclaration.Modifiers.Any(SyntaxKind.PartialKeyword))
+        {
+            return false;
+        }
+
+        var semanticModel = await document.GetSemanticModelAsync(cancellationToken).ConfigureAwait(false);
+        if (semanticModel?.GetDeclaredSymbol(typeDeclaration, cancellationToken) is not INamedTypeSymbol type)
+        {
+            return false;
+        }
+
+        return type.GetMembers().Any(x => NeedsRewrite(x) && IsInOtherPart(x));
+
+        static bool NeedsRewrite(ISymbol member)
+        {
+            return member is not INamedTypeSymbol &&
+                   !member.IsImplicitlyDeclared &&
+                   !member.IsOverride &&
+                   (member.IsVirtual ||
+                    member.DeclaredAccessibility is Accessibility.Protected or Accessibility.ProtectedOrInternal or Accessibility.ProtectedAndInternal);
+        }
+
+        bool IsInOtherPart(ISymbol member)
+        {
+            return member.DeclaringSyntaxReferences.Any(x => x.SyntaxTree != typeDeclaration.SyntaxTree || !typeDeclaration.Span.Contains(x.Span));
+        }
     }
 
     private static RecordDeclarationSyntax Seal(RecordDeclarationSyntax recordDeclaration)

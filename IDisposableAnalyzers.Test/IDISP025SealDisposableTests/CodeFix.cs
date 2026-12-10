@@ -132,4 +132,79 @@ internal static class CodeFix
             """;
         RoslynAssert.NoFix(Analyzer, Fix, ExpectedDiagnostic, code);
     }
+
+    [TestCase("protected virtual void M() { }")]
+    [TestCase("protected void M() { }")]
+    [TestCase("public virtual void M() { }")]
+    [TestCase("public int P { get; protected set; }")]
+    [TestCase("protected virtual event System.EventHandler? E { add { } remove { } }")]
+    public static void NoFixWhenOtherPartHasMemberToRewrite(string member)
+    {
+        var part1 = """
+            namespace N;
+
+            using System;
+
+            public partial class ↓C : IDisposable
+            {
+                public void Dispose()
+                {
+                }
+            }
+            """;
+
+        var part2 = $$"""
+            namespace N;
+
+            public partial class C
+            {
+                {{member}}
+            }
+            """;
+        RoslynAssert.NoFix(Analyzer, Fix, ExpectedDiagnostic, part1, part2);
+    }
+
+    [Test]
+    public static void PartialWhenOtherPartHasNoMemberToRewrite()
+    {
+        var part1 = """
+            namespace N;
+
+            using System;
+
+            public partial class ↓C : IDisposable
+            {
+                public void Dispose()
+                {
+                }
+            }
+            """;
+
+        var part2 = """
+            namespace N;
+
+            public partial class C
+            {
+                public override string ToString() => string.Empty;
+
+                private void M()
+                {
+                }
+            }
+            """;
+
+        var after1 = """
+            namespace N;
+
+            using System;
+
+            public sealed partial class C : IDisposable
+            {
+                public void Dispose()
+                {
+                }
+            }
+            """;
+        RoslynAssert.CodeFix(Analyzer, Fix, ExpectedDiagnostic, new[] { part1, part2 }, new[] { after1, part2 });
+    }
 }
