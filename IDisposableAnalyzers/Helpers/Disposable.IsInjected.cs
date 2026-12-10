@@ -11,6 +11,13 @@ internal static partial class Disposable
 {
     internal static bool IsCachedOrInjectedOnly(ExpressionSyntax value, ExpressionSyntax location, SemanticModel semanticModel, CancellationToken cancellationToken)
     {
+        // An await using over x.ConfigureAwait(...) disposes x.
+        if (value is InvocationExpressionSyntax { Expression: MemberAccessExpressionSyntax { Expression: { } receiver }, ArgumentList.Arguments.Count: 1 } invocation &&
+            invocation.IsSymbol(KnownSymbols.TaskAsyncEnumerableExtensions.ConfigureAwait, semanticModel, cancellationToken))
+        {
+            return IsCachedOrInjectedOnly(receiver, location, semanticModel, cancellationToken);
+        }
+
         if (semanticModel.TryGetSymbol(value, cancellationToken, out var symbol))
         {
             switch (symbol)
