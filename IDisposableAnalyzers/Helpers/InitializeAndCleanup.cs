@@ -214,6 +214,7 @@ internal static class InitializeAndCleanup
     }
 
     // The single assignment of the member in scope, where Interlocked.Exchange(ref member, value) and Interlocked.CompareExchange(ref member, value, comparand) count as assignments.
+    // An exchange that stores null, such as Interlocked.Exchange(ref member, null)?.Dispose() in a cleanup method or a read with CompareExchange(ref member, null, null), does not.
     private static ExpressionSyntax? SingleAssignment(ISymbol symbol, TypeDeclarationSyntax scope, SemanticModel semanticModel, CancellationToken cancellationToken)
     {
         var exchanges = scope.DescendantNodes()
@@ -232,7 +233,8 @@ internal static class InitializeAndCleanup
         {
             return invocation.ArgumentList is { Arguments.Count: >= 2 } &&
                    semanticModel.TryGetSymbol(invocation, cancellationToken, out var method) &&
-                   InterlockedExchange.TryGetArguments(method, invocation, out var location, out _) &&
+                   InterlockedExchange.TryGetArguments(method, invocation, out var location, out var value) &&
+                   semanticModel.GetConstantValue(value.Expression, cancellationToken) is not { HasValue: true, Value: null } &&
                    semanticModel.TryGetSymbol(location.Expression, cancellationToken, out var locationSymbol) &&
                    SymbolComparer.Equal(locationSymbol, symbol);
         }
