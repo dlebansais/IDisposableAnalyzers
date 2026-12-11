@@ -152,7 +152,7 @@ An entry has the same effect as the attribute on the parameter, or on the proper
 
 Problems in the file are reported as [IDISP027](IDISP027.md) warnings, in the file itself:
 
-* The file is not valid JSON. Comments and trailing commas are accepted.
+* The file is not valid JSON. Comments and trailing commas are accepted. Objects and arrays can be nested at most 64 levels deep.
 * An entry is not an object, has no `symbol`, `type`, `namespace` or `assembly`, or has a value of the wrong type. Such an entry is ignored; the valid entries still apply.
 * An entry matches a constructor or method in another assembly than `assembly`. The entry is applied anyway, so that a file that worked with the first version of this feature, where `assembly` was not checked, keeps working; fix `assembly` to remove the warning.
 

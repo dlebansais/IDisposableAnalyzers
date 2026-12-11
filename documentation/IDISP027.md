@@ -24,7 +24,7 @@ Fix the declaration as the message says.
 
 In the `IDisposableAnalyzers.json` file:
 
-* When the file is not valid JSON, the message gives the first problem found and the warning is at its position. Comments and trailing commas are accepted.
+* When the file is not valid JSON, the message gives the first problem found and the warning is at its position. Comments and trailing commas are accepted. Objects and arrays can be nested at most 64 levels deep.
 * When an entry is not an object, has no `symbol`, `type`, `namespace` or `assembly`, or has a value of the wrong type, fix that entry. `parameter` is an integer, the other properties are strings.
 * When the constructor or method of an entry is in another assembly than `assembly`, write the name of that assembly. The entry is applied until then, as it was in the first version of this feature, which did not check `assembly`.
 

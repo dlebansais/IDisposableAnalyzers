@@ -19,6 +19,21 @@ internal static class ConfigurationProblemTests
     }
 
     [Test]
+    public static void NestingAtTheLimitIsAccepted()
+    {
+        // The root object is the first level.
+        var json = NestedArrays(JsonReader.MaxDepth - 1);
+        Assert.That(Analysis.Diagnostics(Code.Callers, json, library: Code.Types), Is.EqualTo(LibraryWithoutConfiguration));
+    }
+
+    [Test]
+    public static void NestingOverTheLimit()
+    {
+        var json = NestedArrays(JsonReader.MaxDepth);
+        Assert.That(Analysis.Diagnostics(Code.Callers, json, library: Code.Types), Is.EqualTo([.. LibraryWithoutConfiguration, "IDISP027 IDisposableAnalyzers.json(1): The file is not valid JSON: Objects and arrays are nested deeper than 64 levels."]));
+    }
+
+    [Test]
     public static void NotAnObject()
     {
         const string Empty = "";
@@ -71,4 +86,7 @@ internal static class ConfigurationProblemTests
     {
         Assert.That(Analysis.Diagnostics(Code.Callers, Code.Configuration("Library", "0|N.B.B(N.A)|C|N"), library: Code.Types), Is.EqualTo(LibraryWithoutConfiguration));
     }
+
+    // An object with a property whose value is the given number of nested arrays.
+    private static string NestedArrays(int count) => $"{{\"a\":{new string('[', count)}{new string(']', count)}}}";
 }

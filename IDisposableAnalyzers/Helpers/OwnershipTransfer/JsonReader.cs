@@ -15,9 +15,16 @@ using Microsoft.CodeAnalysis.Text;
 /// </summary>
 internal sealed class JsonReader
 {
+    /// <summary>
+    /// The deepest nesting of objects and arrays that is accepted, as in System.Text.Json.
+    /// The reader is recursive: without a limit, a deeply nested text would overflow the stack and end the process.
+    /// </summary>
+    internal const int MaxDepth = 64;
+
     private readonly string text;
     private int position;
     private int errorPosition;
+    private int depth;
 
     private JsonReader(string text)
     {
@@ -81,6 +88,7 @@ internal sealed class JsonReader
     private JsonValue.Object ReadObject()
     {
         var start = this.position;
+        this.EnterNesting();
         this.position++;
         var properties = new List<JsonValue.Property>();
         while (true)
@@ -89,6 +97,7 @@ internal sealed class JsonReader
             if (this.Peek() == '}')
             {
                 this.position++;
+                this.depth--;
                 return new JsonValue.Object(TextSpan.FromBounds(start, this.position), properties);
             }
 
@@ -105,6 +114,7 @@ internal sealed class JsonReader
             if (!this.ReadSeparator('}'))
             {
                 this.position++;
+                this.depth--;
                 return new JsonValue.Object(TextSpan.FromBounds(start, this.position), properties);
             }
         }
@@ -113,6 +123,7 @@ internal sealed class JsonReader
     private JsonValue.Array ReadArray()
     {
         var start = this.position;
+        this.EnterNesting();
         this.position++;
         var items = new List<JsonValue>();
         while (true)
@@ -121,6 +132,7 @@ internal sealed class JsonReader
             if (this.Peek() == ']')
             {
                 this.position++;
+                this.depth--;
                 return new JsonValue.Array(TextSpan.FromBounds(start, this.position), items);
             }
 
@@ -128,9 +140,20 @@ internal sealed class JsonReader
             if (!this.ReadSeparator(']'))
             {
                 this.position++;
+                this.depth--;
                 return new JsonValue.Array(TextSpan.FromBounds(start, this.position), items);
             }
         }
+    }
+
+    private void EnterNesting()
+    {
+        if (this.depth == MaxDepth)
+        {
+            throw this.Error($"Objects and arrays are nested deeper than {MaxDepth} levels");
+        }
+
+        this.depth++;
     }
 
     // True after a comma, false when the closing character is next.
