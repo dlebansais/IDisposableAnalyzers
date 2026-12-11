@@ -1,5 +1,10 @@
 # IDisposableAnalyzers
 
+[![Build status](https://ci.appveyor.com/api/projects/status/ig9dbs6tya2fr9eo?svg=true)](https://ci.appveyor.com/project/dlebansais/idisposableanalyzers)
+[![codecov](https://codecov.io/gh/dlebansais/IDisposableAnalyzers/graph/badge.svg?token=kRL0ekvJ0N)](https://codecov.io/gh/dlebansais/IDisposableAnalyzers)
+[![CodeFactor](https://www.codefactor.io/repository/github/dlebansais/idisposableanalyzers/badge)](https://www.codefactor.io/repository/github/dlebansais/idisposableanalyzers)
+[![NuGet](https://img.shields.io/nuget/v/dlebansais.IDisposableAnalyzers.svg)](https://www.nuget.org/packages/dlebansais.IDisposableAnalyzers)
+
 Roslyn analyzers and code fixes for `IDisposable` and `IAsyncDisposable`: they report created values that are never disposed, members a type should dispose, disposables used after being disposed, and more.
 
 + This is a fork of [DotNetAnalyzers/IDisposableAnalyzers](https://github.com/DotNetAnalyzers/IDisposableAnalyzers), credits to Johan Larsson.
