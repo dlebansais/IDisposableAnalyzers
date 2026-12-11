@@ -421,6 +421,11 @@ internal sealed class AssignedValueWalker : PooledWalker<AssignedValueWalker>
         this.memberWalkers.Clear();
     }
 
+    private static bool IsInObjectInitializer(AssignmentExpressionSyntax assignment)
+    {
+        return assignment.Parent is InitializerExpressionSyntax { RawKind: (int)SyntaxKind.ObjectInitializerExpression, Parent: BaseObjectCreationExpressionSyntax };
+    }
+
     private static AssignedValueWalker BorrowCore(ISymbol symbol, SyntaxNode context, SemanticModel semanticModel, CancellationToken cancellationToken)
     {
         var pooled = Borrow(() => new AssignedValueWalker());
@@ -537,7 +542,10 @@ internal sealed class AssignedValueWalker : PooledWalker<AssignedValueWalker>
                         this.HandleInvoke(method, creation.ArgumentList);
                     }
 
-                    this.VisitObjectCreationExpression(creation);
+                    if (!this.IsMemberOfNewInstance())
+                    {
+                        this.VisitObjectCreationExpression(creation);
+                    }
                 }
 
                 foreach (var ctor in ctorWalker.NonPrivateCtors)
@@ -546,7 +554,12 @@ internal sealed class AssignedValueWalker : PooledWalker<AssignedValueWalker>
                 }
             }
 
-            if (this.CurrentSymbol is IFieldSymbol { IsReadOnly: false } or IPropertySymbol { IsReadOnly: false })
+            if (this.IsMemberOfNewInstance())
+            {
+                // The assignments of other object initializers are to the members of other instances.
+                this.values.RemoveAll(x => x.Parent is AssignmentExpressionSyntax assignment && IsInObjectInitializer(assignment));
+            }
+            else if (this.CurrentSymbol is IFieldSymbol { IsReadOnly: false } or IPropertySymbol { IsReadOnly: false })
             {
                 if (Scope(this.context.Node) is { } and not ConstructorDeclarationSyntax)
                 {
@@ -581,6 +594,14 @@ internal sealed class AssignedValueWalker : PooledWalker<AssignedValueWalker>
             return (SyntaxNode?)location.FirstAncestorOrSelf<AnonymousFunctionExpressionSyntax>() ??
                                 location.FirstAncestorOrSelf<MemberDeclarationSyntax>();
         }
+    }
+
+    // new C { Member = value }: only the initializer of the member and the constructor have assigned the member of the new instance before.
+    private bool IsMemberOfNewInstance()
+    {
+        return this.context.Node is IdentifierNameSyntax { Parent: AssignmentExpressionSyntax assignment } member &&
+               assignment.Left == member &&
+               IsInObjectInitializer(assignment);
     }
 
     private void HandleDeconstruction(TupleExpressionSyntax left, TupleExpressionSyntax right)
