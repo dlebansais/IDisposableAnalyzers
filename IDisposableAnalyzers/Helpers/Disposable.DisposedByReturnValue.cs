@@ -120,6 +120,12 @@ internal static partial class Disposable
                     return true;
                 }
 
+                if (OwnershipTransfer.IsTransferred(target.Symbol, recursion.SemanticModel.Compilation))
+                {
+                    creation = invocation;
+                    return true;
+                }
+
                 break;
         }
 
@@ -180,7 +186,8 @@ internal static partial class Disposable
             return true;
         }
 
-        return DisposedByReturnValue(target, recursion);
+        return DisposedByReturnValue(target, recursion) ||
+               OwnershipTransfer.IsTransferred(target.Symbol, recursion.SemanticModel.Compilation);
 
         bool? EffectiveValue(IParameterSymbol parameter)
         {

@@ -23,6 +23,8 @@ Disposing `IDisposables` that you have not created and do not own can be a bug.
 
 Don't dispose them.
 
+If the method does own the instance passed to the parameter, tell the analyzers so: with a `leaveOpen` or `disposeHandler` parameter for a constructor, or with an entry in the `IDisposableAnalyzers.json` configuration file. See [Ownership transfer](OwnershipTransfer.md).
+
 <!-- start generated config severity -->
 ## Configure severity
 

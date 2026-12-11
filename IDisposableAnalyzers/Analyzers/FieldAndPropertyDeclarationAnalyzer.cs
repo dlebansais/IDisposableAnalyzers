@@ -23,8 +23,12 @@ internal class FieldAndPropertyDeclarationAnalyzer : DiagnosticAnalyzer
     {
         context.ConfigureGeneratedCodeAnalysis(GeneratedCodeAnalysisFlags.None);
         context.EnableConcurrentExecution();
-        context.RegisterSyntaxNodeAction(c => HandleField(c), SyntaxKind.FieldDeclaration);
-        context.RegisterSyntaxNodeAction(c => HandleProperty(c), SyntaxKind.PropertyDeclaration);
+        context.RegisterCompilationStartAction(start =>
+        {
+            OwnershipTransfer.Register(start.Compilation, start.Options, start.CancellationToken);
+            start.RegisterSyntaxNodeAction(c => HandleField(c), SyntaxKind.FieldDeclaration);
+            start.RegisterSyntaxNodeAction(c => HandleProperty(c), SyntaxKind.PropertyDeclaration);
+        });
     }
 
     private static void HandleField(SyntaxNodeAnalysisContext context)

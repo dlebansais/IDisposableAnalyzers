@@ -238,6 +238,15 @@ internal static class Descriptors
         isEnabledByDefault: true,
         description: "Class with no virtual DisposeAsyncCore method should be sealed.");
 
+    internal static readonly DiagnosticDescriptor IDISP027OwnershipTransferConfiguration = Create(
+        id: "IDISP027",
+        title: "Fix the ownership transfer configuration",
+        messageFormat: "{0}",
+        category: AnalyzerCategory.Correctness,
+        defaultSeverity: DiagnosticSeverity.Warning,
+        isEnabledByDefault: true,
+        description: "The IDisposableAnalyzers.json file is not valid JSON, has an invalid entry, or names an assembly that does not contain the constructor or method of an entry.");
+
     /// <summary>
     /// Create a DiagnosticDescriptor, which provides description about a <see cref="Diagnostic" />.
     /// </summary>

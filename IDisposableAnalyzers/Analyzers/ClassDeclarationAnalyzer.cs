@@ -21,7 +21,11 @@ internal class ClassDeclarationAnalyzer : DiagnosticAnalyzer
     {
         context.ConfigureGeneratedCodeAnalysis(GeneratedCodeAnalysisFlags.None);
         context.EnableConcurrentExecution();
-        context.RegisterSyntaxNodeAction(c => Handle(c), SyntaxKind.ClassDeclaration, SyntaxKind.RecordDeclaration);
+        context.RegisterCompilationStartAction(start =>
+        {
+            OwnershipTransfer.Register(start.Compilation, start.Options, start.CancellationToken);
+            start.RegisterSyntaxNodeAction(c => Handle(c), SyntaxKind.ClassDeclaration, SyntaxKind.RecordDeclaration);
+        });
     }
 
     private static void Handle(SyntaxNodeAnalysisContext context)

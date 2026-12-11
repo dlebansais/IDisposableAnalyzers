@@ -20,7 +20,11 @@ internal class FinalizerAnalyzer : DiagnosticAnalyzer
     {
         context.ConfigureGeneratedCodeAnalysis(GeneratedCodeAnalysisFlags.None);
         context.EnableConcurrentExecution();
-        context.RegisterSyntaxNodeAction(c => Handle(c), SyntaxKind.DestructorDeclaration);
+        context.RegisterCompilationStartAction(start =>
+        {
+            OwnershipTransfer.Register(start.Compilation, start.Options, start.CancellationToken);
+            start.RegisterSyntaxNodeAction(c => Handle(c), SyntaxKind.DestructorDeclaration);
+        });
     }
 
     private static void Handle(SyntaxNodeAnalysisContext context)

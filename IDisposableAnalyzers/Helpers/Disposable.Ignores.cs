@@ -132,6 +132,13 @@ internal static partial class Disposable
         {
             if (target.Declaration is null)
             {
+                // The configuration declares that the method takes ownership of the argument, whether its result is used or not.
+                if (parentExpression is InvocationExpressionSyntax &&
+                    OwnershipTransfer.IsTransferred(target.Symbol, recursion.SemanticModel.Compilation))
+                {
+                    return false;
+                }
+
                 if (!Ignores(parentExpression, recursion))
                 {
                     return !DisposedByReturnValue(target, recursion, out _) &&
@@ -179,6 +186,12 @@ internal static partial class Disposable
     // A null parentExpression is the instance under construction, which is not ignored.
     private static bool IgnoresParameter(IParameterSymbol parameter, SyntaxNode declaration, SyntaxNode source, ExpressionSyntax? parentExpression, Recursion recursion)
     {
+        // The configuration declares that the method takes ownership of the argument.
+        if (OwnershipTransfer.IsTransferred(parameter, recursion.SemanticModel.Compilation))
+        {
+            return false;
+        }
+
         if (InitializesPositionalProperty(parameter, recursion.CancellationToken, out var positionalProperty) &&
             !IgnoresAssigned(positionalProperty))
         {

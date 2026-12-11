@@ -1,0 +1,74 @@
+﻿namespace IDisposableAnalyzers.Test.OwnershipTransferTests;
+
+using System;
+using NUnit.Framework;
+
+internal static class ConfigurationProblemTests
+{
+    private const string B = "0|N.B.B(N.A)|B|N";
+
+    private static readonly string[] LibraryWithoutConfiguration = ["IDISP001 10", "IDISP001 17", "IDISP001 25", "IDISP001 33"];
+    private static readonly string[] LibraryWithB = ["IDISP001 17", "IDISP001 25", "IDISP001 33"];
+
+    [Test]
+    public static void NotJson()
+    {
+        const string Brace = "{";
+        const string Json = $"{Brace}";
+        Assert.That(Analysis.Diagnostics(Code.Callers, Json, library: Code.Types), Is.EqualTo([.. LibraryWithoutConfiguration, "IDISP027 IDisposableAnalyzers.json(1): The file is not valid JSON: Expected a property name."]));
+    }
+
+    [Test]
+    public static void NotAnObject()
+    {
+        const string Empty = "";
+        const string Json = $"[{Empty}]";
+        Assert.That(Analysis.Diagnostics(Code.Callers, Json, library: Code.Types), Is.EqualTo([.. LibraryWithoutConfiguration, "IDISP027 IDisposableAnalyzers.json(1): The file must contain a JSON object."]));
+    }
+
+    [Test]
+    public static void OptionsNotAnArray()
+    {
+        const string EmptyObject = "{}";
+        const string Json = $$"""{"ownership_transfer_options": {{EmptyObject}}}""";
+        Assert.That(Analysis.Diagnostics(Code.Callers, Json, library: Code.Types), Is.EqualTo([.. LibraryWithoutConfiguration, "IDISP027 IDisposableAnalyzers.json(1): 'ownership_transfer_options' must be an array."]));
+    }
+
+    [Test]
+    public static void EntryNotAnObject()
+    {
+        Assert.That(Analysis.Diagnostics(Code.Callers, Code.Configuration("    1"), library: Code.Types), Is.EqualTo([.. LibraryWithoutConfiguration, "IDISP027 IDisposableAnalyzers.json(3): An entry of 'ownership_transfer_options' must be an object."]));
+    }
+
+    [TestCase("\"parameter\": 0,", "", "IDISP027 IDisposableAnalyzers.json(3): The entry has no 'symbol'.", "\"symbol\": \"N.B.B(N.A)\",")]
+    [TestCase("\"parameter\": 0,", "\"parameter\": \"0\",", "IDISP027 IDisposableAnalyzers.json(4): 'parameter' must be an integer.", "")]
+    [TestCase("\"parameter\": 0,", "\"parameter\": 1.5,", "IDISP027 IDisposableAnalyzers.json(4): 'parameter' must be an integer.", "")]
+    [TestCase("\"parameter\": 0,", "\"parameter\": null,", "IDISP027 IDisposableAnalyzers.json(4): 'parameter' must be an integer.", "")]
+    [TestCase("\"symbol\": \"N.B.B(N.A)\",", "\"symbol\": null,", "IDISP027 IDisposableAnalyzers.json(5): 'symbol' must be a string.", "")]
+    [TestCase("\"type\": \"B\",", "\"type\": 1,", "IDISP027 IDisposableAnalyzers.json(6): 'type' must be a string.", "")]
+    [TestCase("\"namespace\": \"N\",", "", "IDISP027 IDisposableAnalyzers.json(3): The entry has no 'namespace'.", "")]
+    [TestCase("\"assembly\": \"Library\"", "\"assembly\": []", "IDISP027 IDisposableAnalyzers.json(8): 'assembly' must be a string.", "")]
+    public static void InvalidEntryIsSkipped(string before, string after, string expected, string alsoRemoved)
+    {
+        var entry = Code.Entry(B, "Library").Replace(before, after, StringComparison.Ordinal);
+        if (alsoRemoved.Length > 0)
+        {
+            entry = entry.Replace(alsoRemoved, string.Empty, StringComparison.Ordinal);
+        }
+
+        Assert.That(Analysis.Diagnostics(Code.Callers, Code.Configuration(entry), library: Code.Types), Is.EqualTo([.. LibraryWithoutConfiguration, expected]));
+    }
+
+    [Test]
+    public static void ValidEntryAfterInvalidOneIsApplied()
+    {
+        var json = Code.Configuration($"    1,\n{Code.Entry(B, "Library")}");
+        Assert.That(Analysis.Diagnostics(Code.Callers, json, library: Code.Types), Is.EqualTo([.. LibraryWithB, "IDISP027 IDisposableAnalyzers.json(3): An entry of 'ownership_transfer_options' must be an object."]));
+    }
+
+    [Test]
+    public static void EntryThatMatchesNothingIsNotReported()
+    {
+        Assert.That(Analysis.Diagnostics(Code.Callers, Code.Configuration("Library", "0|N.B.B(N.A)|C|N"), library: Code.Types), Is.EqualTo(LibraryWithoutConfiguration));
+    }
+}

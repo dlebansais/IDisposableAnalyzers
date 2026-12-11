@@ -60,6 +60,7 @@ Remove the original `IDisposableAnalyzers` package if the project references it:
 | [IDISP024](https://github.com/dlebansais/IDisposableAnalyzers/blob/master/documentation/IDISP024.md)| Don't call GC.SuppressFinalize(this) when the type is sealed and has no finalizer
 | [IDISP025](https://github.com/dlebansais/IDisposableAnalyzers/blob/master/documentation/IDISP025.md)| Class with no virtual dispose method should be sealed
 | [IDISP026](https://github.com/dlebansais/IDisposableAnalyzers/blob/master/documentation/IDISP026.md)| Class with no virtual DisposeAsyncCore method should be sealed
+| [IDISP027](https://github.com/dlebansais/IDisposableAnalyzers/blob/master/documentation/IDISP027.md)| Fix the ownership transfer configuration
 | [SyntaxTreeCacheAnalyzer](https://github.com/dlebansais/IDisposableAnalyzers/blob/master/documentation/SyntaxTreeCacheAnalyzer.md)| Controls caching of for example semantic models for syntax trees
 
 ## Configuration
@@ -73,6 +74,10 @@ dotnet_diagnostic.IDISP017.severity = suggestion
 ```
 
 Each rule page also shows how to suppress a single occurrence with `#pragma warning disable` or `[SuppressMessage]`.
+
+### Ownership transfer
+
+By default, a method does not own the disposables passed to it: the caller must dispose them, and the method must not. For constructors and methods that take ownership of their argument, typically in a library you cannot change, an `IDisposableAnalyzers.json` file added to the project declares the parameters that take ownership. See [Ownership transfer](documentation/OwnershipTransfer.md).
 
 ## What this fork changes
 

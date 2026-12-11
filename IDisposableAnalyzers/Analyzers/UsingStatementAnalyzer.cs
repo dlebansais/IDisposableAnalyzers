@@ -17,7 +17,11 @@ internal class UsingStatementAnalyzer : DiagnosticAnalyzer
     {
         context.ConfigureGeneratedCodeAnalysis(GeneratedCodeAnalysisFlags.None);
         context.EnableConcurrentExecution();
-        context.RegisterSyntaxNodeAction(c => Handle(c), SyntaxKind.UsingStatement);
+        context.RegisterCompilationStartAction(start =>
+        {
+            OwnershipTransfer.Register(start.Compilation, start.Options, start.CancellationToken);
+            start.RegisterSyntaxNodeAction(c => Handle(c), SyntaxKind.UsingStatement);
+        });
     }
 
     private static void Handle(SyntaxNodeAnalysisContext context)

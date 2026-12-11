@@ -40,7 +40,7 @@ internal static partial class Disposable
                         => IsCachedOrInjectedOnly(parent, location, semanticModel, cancellationToken),
                     IdentifierNameSyntax { Parent: MemberBindingExpressionSyntax { Parent: ConditionalAccessExpressionSyntax { Parent: ConditionalAccessExpressionSyntax { Expression: { } parent, Parent: ExpressionStatementSyntax _ } } } }
                         => IsCachedOrInjectedOnly(parent, location, semanticModel, cancellationToken),
-                    _ => IsInjectedCore(symbol),
+                    _ => IsInjectedCore(symbol, semanticModel.Compilation),
                 };
             }
 
@@ -56,7 +56,7 @@ internal static partial class Disposable
     {
         if (semanticModel.TryGetSymbol(value, cancellationToken, out var symbol))
         {
-            if (IsInjectedCore(symbol))
+            if (IsInjectedCore(symbol, semanticModel.Compilation))
             {
                 return true;
             }
@@ -80,7 +80,7 @@ internal static partial class Disposable
             if (values.Current is ElementAccessExpressionSyntax elementAccess &&
                 semanticModel.TryGetSymbol(elementAccess.Expression, cancellationToken, out var symbol))
             {
-                if (IsInjectedCore(symbol))
+                if (IsInjectedCore(symbol, semanticModel.Compilation))
                 {
                     return true;
                 }
@@ -94,7 +94,7 @@ internal static partial class Disposable
             }
             else if (semanticModel.TryGetSymbol(values.Current, cancellationToken, out symbol))
             {
-                if (IsInjectedCore(symbol))
+                if (IsInjectedCore(symbol, semanticModel.Compilation))
                 {
                     return true;
                 }
@@ -111,16 +111,17 @@ internal static partial class Disposable
         return IsAnyCachedOrInjected(recursive, semanticModel, cancellationToken);
     }
 
-    private static bool IsInjectedCore(ISymbol symbol)
+    private static bool IsInjectedCore(ISymbol symbol, Compilation compilation)
     {
         if (symbol is ILocalSymbol)
         {
             return false;
         }
 
-        if (symbol is IParameterSymbol)
+        if (symbol is IParameterSymbol parameter)
         {
-            return true;
+            // The configuration declares that the method takes ownership of the instance passed to this parameter.
+            return !OwnershipTransfer.IsTransferred(parameter, compilation);
         }
 
         if (symbol is IFieldSymbol field)

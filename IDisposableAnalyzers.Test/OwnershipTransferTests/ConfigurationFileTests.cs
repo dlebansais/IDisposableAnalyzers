@@ -1,0 +1,209 @@
+﻿namespace IDisposableAnalyzers.Test.OwnershipTransferTests;
+
+using NUnit.Framework;
+
+internal static class ConfigurationFileTests
+{
+    private const string B = "0|N.B.B(N.A)|B|N";
+    private const string DInit = "0|N.D.Init(N.A)|D|N";
+    private const string CallInitReduced = "0|N.D.CallInit(N.A)|Ext|N";
+    private const string CallInitDeclared = "1|N.Ext.CallInit(N.D, N.A)|Ext|N";
+    private const string G = "0|N.G<T>.G(N.A, T)|G|N";
+
+    private static readonly string[] SourceWithoutConfiguration = ["IDISP007 19", "IDISP007 28", "IDISP007 46", "IDISP001 65", "IDISP001 73"];
+    private static readonly string[] SourceWithB = ["IDISP007 28", "IDISP007 46", "IDISP001 65", "IDISP001 73"];
+    private static readonly string[] LibraryWithoutConfiguration = ["IDISP001 10", "IDISP001 17", "IDISP001 25", "IDISP001 33"];
+    private static readonly string[] LibraryWithB = ["IDISP001 17", "IDISP001 25", "IDISP001 33"];
+
+    [Test]
+    public static void WithoutConfiguration()
+    {
+        using var scope = Assert.EnterMultipleScope();
+        Assert.That(Analysis.Diagnostics(Code.Types + Code.Callers, json: null), Is.EqualTo(SourceWithoutConfiguration));
+        Assert.That(Analysis.Diagnostics(Code.Callers, json: null, library: Code.Types), Is.EqualTo(LibraryWithoutConfiguration));
+    }
+
+    [Test]
+    public static void InTheProject()
+    {
+        var json = Code.Configuration("Project", B, DInit, CallInitDeclared, G);
+        Assert.That(Analysis.Diagnostics(Code.Types + Code.Callers, json), Is.Empty);
+    }
+
+    [Test]
+    public static void InALibrary()
+    {
+        var json = Code.Configuration("Library", B, DInit, CallInitReduced, G);
+        Assert.That(Analysis.Diagnostics(Code.Callers, json, library: Code.Types), Is.Empty);
+    }
+
+    [TestCase(B, new[] { "IDISP001 17", "IDISP001 25", "IDISP001 33" })]
+    [TestCase(DInit, new[] { "IDISP001 10", "IDISP001 25", "IDISP001 33" })]
+    [TestCase(CallInitReduced, new[] { "IDISP001 10", "IDISP001 17", "IDISP001 33" })]
+    [TestCase(CallInitDeclared, new[] { "IDISP001 10", "IDISP001 17", "IDISP001 33" })]
+    [TestCase(G, new[] { "IDISP001 10", "IDISP001 17", "IDISP001 25" })]
+    [TestCase("0|N.G<T>.G(N.A,T)|G|N", new[] { "IDISP001 10", "IDISP001 17", "IDISP001 25" })]
+    [TestCase("0|N.B.B(N.A)|B|Root.N", new[] { "IDISP001 17", "IDISP001 25", "IDISP001 33" })]
+    [TestCase("0|N.B.B(N.A)|C|N", new[] { "IDISP001 10", "IDISP001 17", "IDISP001 25", "IDISP001 33" })]
+    [TestCase("1|N.B.B(N.A)|B|N", new[] { "IDISP001 10", "IDISP001 17", "IDISP001 25", "IDISP001 33" })]
+    [TestCase("0|N.B.B(N.B)|B|N", new[] { "IDISP001 10", "IDISP001 17", "IDISP001 25", "IDISP001 33" })]
+    [TestCase("0|N.B.B(N.A)|B|M", new[] { "IDISP001 10", "IDISP001 17", "IDISP001 25", "IDISP001 33" })]
+    public static void OneEntry(string entry, string[] expected)
+    {
+        Assert.That(Analysis.Diagnostics(Code.Callers, Code.Configuration("Library", entry), library: Code.Types), Is.EqualTo(expected));
+    }
+
+    [Test]
+    public static void InTheCallee()
+    {
+        var json = Code.Configuration("Project", B);
+        Assert.That(Analysis.Diagnostics(Code.Types + Code.Callers, json), Is.EqualTo(SourceWithB));
+    }
+
+    [TestCase("Library")]
+    [TestCase("Lib")]
+    [TestCase("")]
+    public static void AssemblyStartsWithConfiguredValue(string assembly)
+    {
+        Assert.That(Analysis.Diagnostics(Code.Callers, Code.Configuration(assembly, B), library: Code.Types), Is.EqualTo(LibraryWithB));
+    }
+
+    [Test]
+    public static void WrongAssemblyIsReportedAndApplied()
+    {
+        var json = Code.Configuration("Wrong", B);
+        var expected = new[]
+        {
+            "IDISP001 17",
+            "IDISP001 25",
+            "IDISP001 33",
+            "IDISP027 IDisposableAnalyzers.json(8): 'N.B.B(N.A)' is in 'Library', which does not start with 'Wrong'. The entry is applied anyway.",
+        };
+        Assert.That(Analysis.Diagnostics(Code.Callers, json, library: Code.Types), Is.EqualTo(expected));
+    }
+
+    [Test]
+    public static void MissingParameterIsTheFirstOne()
+    {
+        const string Entry = """
+                {
+                  "symbol": "N.B.B(N.A)",
+                  "type": "B",
+                  "namespace": "N",
+                  "assembly": "Library"
+                }
+            """;
+        Assert.That(Analysis.Diagnostics(Code.Callers, Code.Configuration(Entry), library: Code.Types), Is.EqualTo(LibraryWithB));
+    }
+
+    // The format documented by the first version of the feature, with the debug_file_path setting that is now ignored.
+    [Test]
+    public static void FirstVersionFormat()
+    {
+        const string DebugFilePath = "C:/Projects/test.txt";
+        const string Json = $$"""
+            {
+              "debug_file_path" :  "{{DebugFilePath}}",
+              "ownership_transfer_options": [
+                {
+                  "parameter": 0,
+                  "symbol": "N.B.B(N.A)",
+                  "type": "B",
+                  "namespace": "N",
+                  "assembly": "Library"
+                },
+                {
+                  "parameter": 0,
+                  "symbol": "N.D.CallInit(N.A)",
+                  "type": "Ext",
+                  "namespace": "N",
+                  "assembly": "Library"
+                }
+              ]
+            }
+            """;
+        Assert.That(Analysis.Diagnostics(Code.Callers, Json, library: Code.Types), Is.EqualTo(new[] { LibraryWithB[0], LibraryWithB[2] }));
+    }
+
+    [Test]
+    public static void CommentsAndTrailingCommas()
+    {
+        const string Comma = ",";
+        const string Json = $$"""
+            // Ownership transfers of the project.
+            {
+              /* The constructor of B disposes its argument. */
+              "ownership_transfer_options": [
+                {
+                  "parameter": 0,
+                  "symbol": "N.B.B(N.A)",
+                  "type": "B",
+                  "namespace": "N",
+                  "assembly": "Library"{{Comma}}
+                }{{Comma}}
+              ]{{Comma}}
+            }
+            """;
+        Assert.That(Analysis.Diagnostics(Code.Callers, Json, library: Code.Types), Is.EqualTo(LibraryWithB));
+    }
+
+    [TestCase("C:/Project/IDisposableAnalyzers.json")]
+    [TestCase("C:/Project/Settings/idisposableanalyzers.JSON")]
+    public static void FileName(string path)
+    {
+        Assert.That(Analysis.Diagnostics(Code.Callers, Code.Configuration("Library", B), library: Code.Types, configurationPath: path), Is.EqualTo(LibraryWithB));
+    }
+
+    [Test]
+    public static void OtherFileName()
+    {
+        Assert.That(Analysis.Diagnostics(Code.Callers, Code.Configuration("Library", B), library: Code.Types, configurationPath: "C:/Project/IDisposableAnalyzer.json"), Is.EqualTo(LibraryWithoutConfiguration));
+    }
+
+    [TestCase("0|N2.H.H(N.A?, int?)|H|N2", true)]
+    [TestCase("0|N2.H.H(N.A, int?)|H|N2", true)]
+    [TestCase("0|N2.H.H(N.A, int)|H|N2", false)]
+    public static void NullableAnnotations(string entry, bool isTransferred)
+    {
+        const string Library = """
+            namespace N2
+            {
+                using System;
+                using N;
+
+                public sealed class H : IDisposable
+                {
+                    private readonly A? a;
+
+                    public H(A? a, int? value)
+                    {
+                        this.a = a;
+                        _ = value;
+                    }
+
+                    public void Dispose() => this.a?.Dispose();
+                }
+            }
+            """;
+        const string Caller = """
+            namespace M
+            {
+                using System;
+                using N;
+                using N2;
+
+                public static class Helper
+                {
+                    public static IDisposable CreateH()
+                    {
+                        A a = new();
+                        H h = new(a, 1);
+                        return h;
+                    }
+                }
+            }
+            """;
+        var expected = isTransferred ? [] : new[] { "IDISP001 11" };
+        Assert.That(Analysis.Diagnostics(Caller, Code.Configuration("Library", entry), library: Code.Types + Library), Is.EqualTo(expected));
+    }
+}

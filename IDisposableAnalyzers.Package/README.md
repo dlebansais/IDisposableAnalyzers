@@ -21,6 +21,8 @@ The severity of each rule can be set in an `.editorconfig` file:
 dotnet_diagnostic.IDISP004.severity = none
 ```
 
+Constructors and methods that take ownership of the disposable passed to them can be declared in an `IDisposableAnalyzers.json` file, see [Ownership transfer](https://github.com/dlebansais/IDisposableAnalyzers/blob/master/documentation/OwnershipTransfer.md).
+
 ## More information
 
 * [Rules and documentation](https://github.com/dlebansais/IDisposableAnalyzers#rules)
