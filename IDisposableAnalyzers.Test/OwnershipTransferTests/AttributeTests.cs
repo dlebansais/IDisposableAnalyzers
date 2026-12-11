@@ -1248,4 +1248,76 @@ internal static class AttributeTests
             """;
         Assert.That(Analysis.Diagnostics(Code + AttributeCode.Attribute, json: null), Is.EqualTo(["IDISP006 11"]));
     }
+
+    // The value that an acquiring parameter receives is lost when the parameter is assigned again, like the initializer of a local.
+    [TestCase("[AcquireOwnership] A? a", "a = new A(); a.Dispose();", new[] { "IDISP003 15" })]
+    [TestCase("[AcquireOwnership] A? a", "a = null;", new[] { "IDISP003 15" })]
+    [TestCase("[AcquireOwnership] A? a", "Create(out a); a.Dispose();", new[] { "IDISP003 15" })]
+    [TestCase("[AcquireOwnership] this A a", "a = new A(); a.Dispose();", new[] { "IDISP003 15" })]
+    [TestCase("[AcquireOwnership] A? a", "a?.Dispose(); a = new A(); a.Dispose();", new string[0])]
+    [TestCase("[AcquireOwnership] A? a", "a?.Dispose(); Create(out a); a.Dispose();", new string[0])]
+    [TestCase("[AcquireOwnership] A? a", "if (a is null) { a = new A(); } a.Dispose();", new string[0])]
+    [TestCase("[AcquireOwnership] A? a", "a = a ?? new A(); a.Dispose();", new string[0])]
+    [TestCase("A? a", "a = new A(); a.Dispose();", new string[0])]
+    public static void ParameterReassigned(string parameter, string statements, string[] expected)
+    {
+        var code = $$"""
+            namespace N
+            {
+                using System;
+                using IDisposableAnalyzers;
+
+                public sealed class A : IDisposable
+                {
+                    public void Dispose() { }
+                }
+
+                public static class U
+                {
+                    public static void M({{parameter}})
+                    {
+                        {{statements}}
+                    }
+
+                    private static void Create(out A a) => a = new A();
+                }
+            }
+
+            """;
+        Assert.That(Analysis.Diagnostics(code + AttributeCode.Attribute, json: null), Is.EqualTo(expected));
+    }
+
+    // A captured parameter of a primary constructor is replaced like a field.
+    [TestCase("a = new A();", new[] { "IDISP003 15" })]
+    [TestCase("a.Dispose(); a = new A();", new string[0])]
+    [TestCase("this.Clear(); a = new A();", new string[0])]
+    public static void PrimaryConstructorParameterReassigned(string statements, string[] expected)
+    {
+        var code = $$"""
+            namespace N
+            {
+                using System;
+                using IDisposableAnalyzers;
+
+                public sealed class A : IDisposable
+                {
+                    public void Dispose() { }
+                }
+
+                public sealed class P([AcquireOwnership] A a) : IDisposable
+                {
+                    public void Reset()
+                    {
+                        {{statements}}
+                    }
+
+                    public void Dispose() => this.Clear();
+
+                    private void Clear() => a.Dispose();
+                }
+            }
+
+            """;
+        Assert.That(Analysis.Diagnostics(code + AttributeCode.Attribute, json: null), Is.EqualTo(expected));
+    }
 }

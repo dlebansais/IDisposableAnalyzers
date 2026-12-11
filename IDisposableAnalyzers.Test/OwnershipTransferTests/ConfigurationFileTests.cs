@@ -842,4 +842,33 @@ internal static class ConfigurationFileTests
         Assert.That(Analysis.Diagnostics(source, json: null), Is.Empty);
         Assert.That(Analysis.Diagnostics(source, Code.Configuration("Project", "0|N.P.P(N.A)|P|N")), Is.EqualTo(["IDISP006 10"]));
     }
+
+    // The value that the parameter receives is lost when the parameter is assigned again.
+    [Test]
+    public static void ParameterReassigned()
+    {
+        const string Source = """
+            namespace N
+            {
+                using System;
+
+                public sealed class A : IDisposable
+                {
+                    public void Dispose() { }
+                }
+
+                public static class U
+                {
+                    public static void M(A a)
+                    {
+                        a = new A();
+                        a.Dispose();
+                    }
+                }
+            }
+            """;
+        using var scope = Assert.EnterMultipleScope();
+        Assert.That(Analysis.Diagnostics(Source, json: null), Is.Empty);
+        Assert.That(Analysis.Diagnostics(Source, Code.Configuration("Project", "0|N.U.M(N.A)|U|N")), Is.EqualTo(["IDISP003 14"]));
+    }
 }

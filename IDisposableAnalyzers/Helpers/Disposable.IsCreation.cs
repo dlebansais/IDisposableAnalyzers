@@ -74,7 +74,9 @@ internal static partial class Disposable
             return false;
         }
 
+        var isAcquiredParameter = IsAcquiredParameter(disposable, semanticModel, cancellationToken);
         if (symbol is IParameterSymbol &&
+            !isAcquiredParameter &&
             disposable.TryFirstAncestor<ArrowExpressionClauseSyntax>(out _))
         {
             assignedSymbol = null;
@@ -96,7 +98,8 @@ internal static partial class Disposable
             assignedValues.RemoveAll(x => IsReturnedBefore(x));
         }
 
-        if (IsStorageOfThis())
+        // The value that a parameter receives is like the initializer of a local.
+        if (isAcquiredParameter || IsStorageOfThis())
         {
             assignedSymbol = symbol;
             return true;
@@ -139,6 +142,12 @@ internal static partial class Disposable
         if (symbol.Kind == SymbolKind.Discard)
         {
             return false;
+        }
+
+        if (symbol is IParameterSymbol parameter &&
+            OwnershipTransfer.IsTransferred(parameter, location, semanticModel, cancellationToken))
+        {
+            return true;
         }
 
         using var walker = AssignedValueWalker.Borrow(symbol, location, semanticModel, cancellationToken);

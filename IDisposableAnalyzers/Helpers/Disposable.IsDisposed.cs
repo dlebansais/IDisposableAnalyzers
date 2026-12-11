@@ -88,7 +88,8 @@ internal static partial class Disposable
         bool IsDisposedByInstanceMethod(InvocationExpressionSyntax invocation)
         {
             // A method of the same instance, such as Close() or Reset(), that disposes the member and does not assign it a new created value.
-            if (symbol is not (IFieldSymbol { IsStatic: false } or IPropertySymbol { IsStatic: false }) ||
+            // A captured parameter of a primary constructor is like a field, the methods of the instance do not see another parameter.
+            if (symbol is not (IFieldSymbol { IsStatic: false } or IPropertySymbol { IsStatic: false } or IParameterSymbol) ||
                 invocation.Expression is not (IdentifierNameSyntax or MemberAccessExpressionSyntax { Expression: ThisExpressionSyntax or BaseExpressionSyntax }) ||
                 semanticModel.GetSymbolSafe(invocation, cancellationToken) is not IMethodSymbol { IsStatic: false } method ||
                 IsOverridable(invocation, method) ||
