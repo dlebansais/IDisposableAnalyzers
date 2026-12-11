@@ -93,4 +93,43 @@ internal static class CodeFixAccessibility
             """;
         RoslynAssert.CodeFix(Analyzer, Fix, ExpectedDiagnostic, beforeCode, afterCode);
     }
+
+    [TestCase("protected internal", "internal set;", "internal", "set;")]
+    [TestCase("internal protected", "internal set;", "internal", "set;")]
+    [TestCase("protected internal", "private protected set;", "internal", "private set;")]
+    [TestCase("protected internal", "protected set;", "internal", "private set;")]
+    [TestCase("private protected", "private set;", "private", "set;")]
+    public static void CombinedProtectedAccessibilityWithAccessor(string before, string setterBefore, string after, string setterAfter)
+    {
+        var beforeCode = $$"""
+            namespace N;
+
+            using System;
+
+            public class ↓C : IDisposable
+            {
+                {{before}} int P { get; {{setterBefore}} }
+
+                public void Dispose()
+                {
+                }
+            }
+            """;
+
+        var afterCode = $$"""
+            namespace N;
+
+            using System;
+
+            public sealed class C : IDisposable
+            {
+                {{after}} int P { get; {{setterAfter}} }
+
+                public void Dispose()
+                {
+                }
+            }
+            """;
+        RoslynAssert.CodeFix(Analyzer, Fix, ExpectedDiagnostic, beforeCode, afterCode);
+    }
 }

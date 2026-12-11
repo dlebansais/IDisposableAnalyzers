@@ -119,6 +119,15 @@ public sealed class SealRewriter : CSharpSyntaxRewriter
             {
                 return node.WithModifiers(node.Modifiers.Remove(modifier));
             }
+
+            // A protected internal property becomes internal: an internal accessor is then as accessible as the property (CS0273).
+            if (parent.Modifiers.Any(SyntaxKind.InternalKeyword) &&
+                !parent.Modifiers.Any(SyntaxKind.ProtectedKeyword) &&
+                node.Modifiers.TrySingle(x => x.IsKind(SyntaxKind.InternalKeyword), out modifier) &&
+                !node.Modifiers.Any(SyntaxKind.ProtectedKeyword))
+            {
+                return node.WithModifiers(node.Modifiers.Remove(modifier));
+            }
         }
 
         return TryUpdate(node.Modifiers, out var modifiers)
