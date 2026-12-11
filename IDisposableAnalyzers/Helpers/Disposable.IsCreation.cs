@@ -215,7 +215,7 @@ internal static partial class Disposable
     {
         return semanticModel.TryGetSymbol(candidate, cancellationToken, out var symbol) &&
                symbol is IParameterSymbol parameter &&
-               OwnershipTransfer.IsTransferred(parameter, semanticModel.Compilation);
+               OwnershipTransfer.IsTransferred(parameter, candidate, semanticModel, cancellationToken);
     }
 
     // A collection expression has no natural type: the collection it creates has the type it is converted to.

@@ -167,6 +167,36 @@ internal static class AttributeTests
         Assert.That(diagnostics.Where(x => x.StartsWith("IDISP027", StringComparison.Ordinal)), Is.EqualTo(new[] { expected }));
     }
 
+    [Test]
+    public static void RefReceiverOfExtensionBlock()
+    {
+        const string Code = """
+            namespace N
+            {
+                using System;
+                using IDisposableAnalyzers;
+
+                public struct S : IDisposable
+                {
+                    public void Dispose() { }
+                }
+
+                public static class Ext
+                {
+                    extension(
+                        [AcquireOwnership] ref S s)
+                    {
+                        public void Close() { }
+                    }
+                }
+            }
+
+            """;
+        Assert.That(
+            Analysis.Diagnostics(Code + AttributeCode.Attribute, json: null, messages: true),
+            Is.EqualTo(["IDISP027 14: A ref parameter passes its value both ways: [AcquireOwnership] is ignored."]));
+    }
+
     // The parameter of an indexer is in its accessors and in the calls, without a method that has it.
     [TestCase("[AcquireOwnership] ", new string[0], new string[0])]
     [TestCase("", new[] { "IDISP007 17" }, new[] { "IDISP001 9", "IDISP001 15" })]
@@ -372,6 +402,98 @@ internal static class AttributeTests
         Assert.That(Analysis.Diagnostics(Caller, json: null, library: withoutAttribute + AttributeCode.Attribute), Is.EqualTo(["IDISP001 10", "IDISP001 18", "IDISP004 27", "IDISP001 33"]));
         Assert.That(Analysis.Diagnostics(Caller, json: null, library: Library + AttributeCode.Attribute), Is.EqualTo(["IDISP001 33"]));
         Assert.That(Analysis.Diagnostics(Library + AttributeCode.Attribute, json: null), Is.Empty);
+    }
+
+    // The attribute on the receiver parameter of an extension block applies to its methods, in every form of call.
+    [Test]
+    public static void ExtensionBlockReceiver()
+    {
+        const string Library = """
+            namespace N
+            {
+                using System;
+                using IDisposableAnalyzers;
+
+                public sealed class A : IDisposable
+                {
+                    public void Dispose() { }
+                }
+
+                public sealed class D : IDisposable
+                {
+                    private A? a;
+
+                    public void Init([AcquireOwnership] A a)
+                    {
+                        this.a?.Dispose();
+                        this.a = a;
+                    }
+
+                    public void Dispose() => this.a?.Dispose();
+                }
+
+                public static class Ext
+                {
+                    extension([AcquireOwnership] A a)
+                    {
+                        public void MoveTo(D d) => d.Init(a);
+
+                        public void Close() => a.Dispose();
+                    }
+                }
+            }
+
+            """;
+        const string Caller = """
+            namespace M
+            {
+                using System;
+                using N;
+
+                public static class Helper
+                {
+                    public static IDisposable Local()
+                    {
+                        A a = new();
+                        D d = new();
+                        a.MoveTo(d);
+                        return d;
+                    }
+
+                    public static IDisposable ConditionalAccess(bool condition)
+                    {
+                        A? a = condition ? new A() : null;
+                        D d = new();
+                        a?.MoveTo(d);
+                        return d;
+                    }
+
+                    public static void Created()
+                    {
+                        new A().Close();
+                    }
+
+                    public static IDisposable Static()
+                    {
+                        A a = new();
+                        D d = new();
+                        Ext.MoveTo(a, d);
+                        return d;
+                    }
+
+                    public static void CreatedStatic()
+                    {
+                        Ext.Close(new A());
+                    }
+                }
+            }
+            """;
+        var withoutAttribute = Library.Replace("extension([AcquireOwnership] ", "extension(", StringComparison.Ordinal);
+        using var scope = Assert.EnterMultipleScope();
+        Assert.That(Analysis.Diagnostics(Caller, json: null, library: withoutAttribute + AttributeCode.Attribute), Is.EqualTo(["IDISP001 10", "IDISP001 18", "IDISP004 26", "IDISP001 31", "IDISP004 39"]));
+        Assert.That(Analysis.Diagnostics(withoutAttribute + AttributeCode.Attribute, json: null), Is.EqualTo(["IDISP007 30"]));
+        Assert.That(Analysis.Diagnostics(Caller, json: null, library: Library + AttributeCode.Attribute), Is.Empty);
+        Assert.That(Analysis.Diagnostics(Library + AttributeCode.Attribute + Caller, json: null), Is.Empty);
     }
 
     [Test]

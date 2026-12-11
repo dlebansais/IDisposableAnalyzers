@@ -40,7 +40,7 @@ internal static partial class Disposable
                         => IsCachedOrInjectedOnly(parent, location, semanticModel, cancellationToken),
                     IdentifierNameSyntax { Parent: MemberBindingExpressionSyntax { Parent: ConditionalAccessExpressionSyntax { Parent: ConditionalAccessExpressionSyntax { Expression: { } parent, Parent: ExpressionStatementSyntax _ } } } }
                         => IsCachedOrInjectedOnly(parent, location, semanticModel, cancellationToken),
-                    _ => IsInjectedCore(symbol, semanticModel.Compilation),
+                    _ => IsInjectedCore(symbol, value, semanticModel, cancellationToken),
                 };
             }
 
@@ -56,7 +56,7 @@ internal static partial class Disposable
     {
         if (semanticModel.TryGetSymbol(value, cancellationToken, out var symbol))
         {
-            if (IsInjectedCore(symbol, semanticModel.Compilation))
+            if (IsInjectedCore(symbol, value, semanticModel, cancellationToken))
             {
                 return true;
             }
@@ -80,7 +80,7 @@ internal static partial class Disposable
             if (values.Current is ElementAccessExpressionSyntax elementAccess &&
                 semanticModel.TryGetSymbol(elementAccess.Expression, cancellationToken, out var symbol))
             {
-                if (IsInjectedCore(symbol, semanticModel.Compilation))
+                if (IsInjectedCore(symbol, values.Current, semanticModel, cancellationToken))
                 {
                     return true;
                 }
@@ -94,7 +94,7 @@ internal static partial class Disposable
             }
             else if (semanticModel.TryGetSymbol(values.Current, cancellationToken, out symbol))
             {
-                if (IsInjectedCore(symbol, semanticModel.Compilation))
+                if (IsInjectedCore(symbol, values.Current, semanticModel, cancellationToken))
                 {
                     return true;
                 }
@@ -111,7 +111,7 @@ internal static partial class Disposable
         return IsAnyCachedOrInjected(recursive, semanticModel, cancellationToken);
     }
 
-    private static bool IsInjectedCore(ISymbol symbol, Compilation compilation)
+    private static bool IsInjectedCore(ISymbol symbol, ExpressionSyntax location, SemanticModel semanticModel, CancellationToken cancellationToken)
     {
         if (symbol is ILocalSymbol)
         {
@@ -121,7 +121,7 @@ internal static partial class Disposable
         if (symbol is IParameterSymbol parameter)
         {
             // The configuration declares that the method takes ownership of the instance passed to this parameter.
-            return !OwnershipTransfer.IsTransferred(parameter, compilation);
+            return !OwnershipTransfer.IsTransferred(parameter, location, semanticModel, cancellationToken);
         }
 
         if (symbol is IFieldSymbol field)
@@ -145,7 +145,7 @@ internal static partial class Disposable
         {
             // The instance acquires ownership of the values assigned to the property.
             if (property.SetMethod is { Parameters: { Length: > 0 } setterParameters } &&
-                OwnershipTransfer.IsTransferred(setterParameters[setterParameters.Length - 1], compilation))
+                OwnershipTransfer.IsTransferred(setterParameters[setterParameters.Length - 1], semanticModel.Compilation))
             {
                 return false;
             }

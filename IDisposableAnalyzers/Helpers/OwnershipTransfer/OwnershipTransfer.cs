@@ -5,7 +5,11 @@ using System.Linq;
 using System.Runtime.CompilerServices;
 using System.Threading;
 
+using Gu.Roslyn.AnalyzerExtensions;
+
 using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
+using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Microsoft.CodeAnalysis.Diagnostics;
 
 /// <summary>
@@ -42,6 +46,34 @@ internal static class OwnershipTransfer
     }
 
     /// <summary>
+    /// Gets whether the parameter acquires ownership of the instance passed to it.
+    /// The parameter of an extension block is shared by its members: the one that contains the location tells which entries of the configuration apply.
+    /// </summary>
+    internal static bool IsTransferred(IParameterSymbol parameter, SyntaxNode? location, SemanticModel semanticModel, CancellationToken cancellationToken)
+    {
+        return parameter.ContainingSymbol is INamedTypeSymbol { IsExtension: true } &&
+               location is not null &&
+               ExtensionBlockMethod(location, semanticModel, cancellationToken) is { } method &&
+               Receiver(method) is { } receiver
+                   ? IsTransferred(receiver, semanticModel.Compilation)
+                   : IsTransferred(parameter, semanticModel.Compilation);
+    }
+
+    /// <summary>
+    /// Gets the parameter that receives the instance on which an extension method is called, null for a method that is not an extension.
+    /// The receiver of a method of an extension block is the first parameter of the static method that implements it, with the attributes of the parameter of the block.
+    /// </summary>
+    internal static IParameterSymbol? Receiver(IMethodSymbol method)
+    {
+        return method switch
+        {
+            { ReducedFrom.Parameters: { Length: > 0 } parameters } => parameters[0],
+            { IsStatic: false, OriginalDefinition.AssociatedExtensionImplementation.Parameters: { Length: > 0 } parameters } => parameters[0],
+            _ => null,
+        };
+    }
+
+    /// <summary>
     /// Gets whether the attribute is the AcquireOwnership attribute.
     /// It is matched by name: each project that uses it has its own internal copy, added by the package, and the 4.x versions had a public one in the IDisposableAnalyzers.Attributes assembly.
     /// </summary>
@@ -53,7 +85,7 @@ internal static class OwnershipTransfer
     /// <summary>
     /// Gets the forms of a constructor, method or indexer that an entry can name, with the index of the parameter in each:
     /// an extension method called on its receiver and as declared, a member of a generic type or a generic method as used and as declared,
-    /// and the indexer of a parameter of its accessors.
+    /// and the indexer of a parameter of its accessors. A member of an extension block has the forms of the static method that implements it.
     /// </summary>
     internal static IEnumerable<(int Ordinal, ISymbol Member)> Forms(IParameterSymbol parameter)
     {
@@ -70,14 +102,37 @@ internal static class OwnershipTransfer
                 {
                     yield return (candidate.Ordinal + 1, declared);
                 }
-                else if (method.IsExtensionMethod &&
-                         candidate.Ordinal > 0 &&
-                         method.ReduceExtensionMethod(method.Parameters[0].Type) is { } reduced)
+                else if (method.AssociatedExtensionImplementation is { } implementation)
+                {
+                    var ordinal = method.IsStatic ? candidate.Ordinal : candidate.Ordinal + 1;
+                    yield return (ordinal, implementation);
+                    if (Reduced(implementation, ordinal) is { } reducedImplementation)
+                    {
+                        yield return (ordinal - 1, reducedImplementation);
+                    }
+                }
+                else if (Reduced(method, candidate.Ordinal) is { } reduced)
                 {
                     yield return (candidate.Ordinal - 1, reduced);
                 }
             }
         }
+
+        // The form of an extension method called on its receiver, which has no parameter for the receiver.
+        static IMethodSymbol? Reduced(IMethodSymbol method, int ordinal)
+        {
+            return method.IsExtensionMethod && ordinal > 0
+                ? method.ReduceExtensionMethod(method.Parameters[0].Type)
+                : null;
+        }
+    }
+
+    // The method or accessor of an extension block that is or contains the location.
+    private static IMethodSymbol? ExtensionBlockMethod(SyntaxNode location, SemanticModel semanticModel, CancellationToken cancellationToken)
+    {
+        return location.FirstAncestorOrSelf<SyntaxNode>(x => x is BaseMethodDeclarationSyntax or AccessorDeclarationSyntax) is { } declaration
+            ? semanticModel.SemanticModelFor(declaration)?.GetDeclaredSymbol(declaration, cancellationToken) as IMethodSymbol
+            : null;
     }
 
     private static bool HasAttribute(IParameterSymbol parameter)

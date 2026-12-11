@@ -270,6 +270,205 @@ internal static class ConfigurationFileTests
         Assert.That(Analysis.Diagnostics(Caller, Code.Configuration("Library", Entry), library: Code.Types + Library), Is.Empty);
     }
 
+    // A method of an extension block has the forms of an extension method: as declared, with its receiver, or as called on the receiver.
+    [TestCase("1|N.Ext.Init(N.D, N.A)|Ext|N", new[] { "IDISP001 26", "IDISP004 34", "IDISP001 39", "IDISP001 45" })]
+    [TestCase("0|N.D.Init(N.A)|Ext|N", new[] { "IDISP001 26", "IDISP004 34", "IDISP001 39", "IDISP001 45" })]
+    [TestCase("1|N.Ext.Init<T, U>(N.G<T>, N.A, U)|Ext|N", new[] { "IDISP001 10", "IDISP001 18", "IDISP004 34", "IDISP001 39", "IDISP001 45" })]
+    [TestCase("0|N.G<T>.Init<T, U>(N.A, U)|Ext|N", new[] { "IDISP001 10", "IDISP001 18", "IDISP004 34", "IDISP001 39", "IDISP001 45" })]
+    [TestCase("0|N.Ext.Close(N.A)|Ext|N", new[] { "IDISP001 10", "IDISP001 18", "IDISP001 26", "IDISP001 45" })]
+    [TestCase("0|N.Ext.Create(N.A)|Ext|N", new[] { "IDISP001 10", "IDISP001 18", "IDISP001 26", "IDISP004 34", "IDISP001 39" })]
+    [TestCase("0|N.Ext.Init(N.D, N.A)|Ext|N", new[] { "IDISP001 10", "IDISP001 18", "IDISP001 26", "IDISP004 34", "IDISP001 39", "IDISP001 45" })]
+    public static void ExtensionBlockMethod(string entry, string[] expected)
+    {
+        const string Library = """
+            namespace N
+            {
+                using System;
+
+                public sealed class A : IDisposable
+                {
+                    public void Dispose() { }
+                }
+
+                public sealed class D
+                {
+                }
+
+                public sealed class G<T>
+                {
+                }
+
+                public static class Ext
+                {
+                    extension(D d)
+                    {
+                        public void Init(A a) { }
+
+                        public static int Create(A a) => 1;
+                    }
+
+                    extension<T>(G<T> g)
+                    {
+                        public void Init<U>(A a, U value) { }
+                    }
+
+                    extension(A a)
+                    {
+                        public void Close() { }
+                    }
+                }
+            }
+            """;
+        const string Caller = """
+            namespace M
+            {
+                using N;
+
+                public static class Helper
+                {
+                    public static void Method()
+                    {
+                        D d = new();
+                        A a = new();
+                        d.Init(a);
+                        d?.Init(a);
+                    }
+
+                    public static void StaticForm()
+                    {
+                        D d = new();
+                        A a = new();
+                        Ext.Init(d, a);
+                    }
+
+                    public static void Generic()
+                    {
+                        G<int> g = new();
+
+                        A a = new();
+                        g.Init(a, string.Empty);
+                        Ext.Init(g, a, string.Empty);
+                    }
+
+                    public static void Receiver()
+                    {
+                        // The receiver is the first parameter of the form as declared.
+                        new A().Close();
+                    }
+
+                    public static void StaticReceiver()
+                    {
+                        A a = new();
+                        Ext.Close(a);
+                    }
+
+                    public static int StaticMethod()
+                    {
+                        A a = new();
+                        return D.Create(a);
+                    }
+                }
+            }
+            """;
+        Assert.That(Analysis.Diagnostics(Caller, Code.Configuration("Library", entry), library: Library), Is.EqualTo(expected));
+    }
+
+    // The receiver parameter is shared by the methods of the block, but an entry names one of them.
+    [Test]
+    public static void ExtensionBlockReceiverInTheCallee()
+    {
+        const string Source = """
+            namespace N
+            {
+                using System;
+
+                public sealed class A : IDisposable
+                {
+                    public void Dispose() { }
+                }
+
+                public static class Ext
+                {
+                    extension(A a)
+                    {
+                        public void Close()
+                        {
+                            a.Dispose();
+                        }
+
+                        public void Abort() => a.Dispose();
+
+                        public void Detach() { }
+
+                        public int Value
+                        {
+                            get
+                            {
+                                a.Dispose();
+                                return 1;
+                            }
+                        }
+                    }
+                }
+
+                public static class Helper
+                {
+                    public static void Method() => new A().Close();
+
+                    public static void StaticForm()
+                    {
+                        A a = new();
+                        Ext.Detach(a);
+                    }
+
+                    public static void OtherMethod()
+                    {
+                        A a = new();
+                        a.Abort();
+                    }
+                }
+            }
+            """;
+        using var scope = Assert.EnterMultipleScope();
+        Assert.That(Analysis.Diagnostics(Source, json: null), Is.EqualTo(["IDISP007 16", "IDISP007 19", "IDISP007 27", "IDISP004 36", "IDISP001 40", "IDISP001 46"]));
+        Assert.That(Analysis.Diagnostics(Source, Code.Configuration("Project", "0|N.Ext.Close(N.A)|Ext|N", "0|N.Ext.Detach(N.A)|Ext|N")), Is.EqualTo(["IDISP007 19", "IDISP007 27", "IDISP001 46"]));
+    }
+
+    // The value of a setter of an extension block: the entry names the static method that implements it.
+    [Test]
+    public static void ExtensionBlockSetter()
+    {
+        const string Source = """
+            namespace N
+            {
+                using System;
+
+                public sealed class A : IDisposable
+                {
+                    public void Dispose() { }
+                }
+
+                public sealed class D
+                {
+                }
+
+                public static class Ext
+                {
+                    extension(D d)
+                    {
+                        public A Content
+                        {
+                            set => value.Dispose();
+                        }
+                    }
+                }
+            }
+            """;
+        using var scope = Assert.EnterMultipleScope();
+        Assert.That(Analysis.Diagnostics(Source, json: null), Is.EqualTo(["IDISP007 20"]));
+        Assert.That(Analysis.Diagnostics(Source, Code.Configuration("Project", "1|N.Ext.set_Content(N.D, N.A)|Ext|N")), Is.Empty);
+    }
+
     // An indexer has no method: the entry names the indexer, for the caller and in its accessors.
     [Test]
     public static void IndexerParameter()

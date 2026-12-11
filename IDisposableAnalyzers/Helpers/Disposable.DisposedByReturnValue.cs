@@ -137,13 +137,19 @@ internal static partial class Disposable
                     return true;
                 }
 
-                if (OwnershipTransfer.IsTransferred(target.Symbol, recursion.SemanticModel.Compilation))
+                if (OwnershipTransfer.IsTransferred(target.Symbol, target.Declaration, recursion.SemanticModel, recursion.CancellationToken))
                 {
                     creation = invocation;
                     return true;
                 }
 
                 break;
+
+            // The receiver in the static form of a call to a method of an extension block declared in source: the parameter belongs to the block.
+            case { Symbol.ContainingSymbol: INamedTypeSymbol { IsExtension: true }, Source.Parent: ArgumentListSyntax { Parent: InvocationExpressionSyntax invocation } }
+                when OwnershipTransfer.IsTransferred(target.Symbol, target.Declaration, recursion.SemanticModel, recursion.CancellationToken):
+                creation = invocation;
+                return true;
         }
 
         creation = null;

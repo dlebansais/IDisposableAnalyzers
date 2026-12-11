@@ -129,8 +129,8 @@ internal static partial class Disposable
     {
         return InvocationOn(candidate) is { } invocation &&
                recursion.SemanticModel.TryGetSymbol(invocation, recursion.CancellationToken, out var method) &&
-               method is { ReducedFrom.Parameters: { Length: > 0 } parameters } &&
-               OwnershipTransfer.IsTransferred(parameters[0], recursion.SemanticModel.Compilation);
+               OwnershipTransfer.Receiver(method) is { } receiver &&
+               OwnershipTransfer.IsTransferred(receiver, recursion.SemanticModel.Compilation);
     }
 
     // The invocation x.M() or x?.M() of which the candidate x is the receiver.
@@ -230,7 +230,7 @@ internal static partial class Disposable
     private static bool IgnoresParameter(IParameterSymbol parameter, SyntaxNode declaration, SyntaxNode source, ExpressionSyntax? parentExpression, Recursion recursion)
     {
         // The configuration declares that the method takes ownership of the argument.
-        if (OwnershipTransfer.IsTransferred(parameter, recursion.SemanticModel.Compilation))
+        if (OwnershipTransfer.IsTransferred(parameter, declaration, recursion.SemanticModel, recursion.CancellationToken))
         {
             return false;
         }
