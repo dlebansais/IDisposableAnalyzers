@@ -1,7 +1,7 @@
 ﻿<?xml version="1.0" encoding="utf-8"?>
 <PackageManifest Version="2.0.0" xmlns="http://schemas.microsoft.com/developer/vsx-schema/2011" xmlns:d="http://schemas.microsoft.com/developer/vsx-schema-design/2011">
   <Metadata>
-    <Identity Id="IDisposableAnalyzers.Vsix.416b84e3-1209-4931-b87f-23a070f39c2d" Version="5.0.0" Language="en-US" Publisher="C-Sharp-V"/>
+    <Identity Id="IDisposableAnalyzers.Vsix.416b84e3-1209-4931-b87f-23a070f39c2d" Version="5.0.1" Language="en-US" Publisher="C-Sharp-V"/>
     <DisplayName>IDisposableAnalyzers</DisplayName>
     <Description xml:space="preserve">Analyzers and fixes for IDisposable and IAsyncDisposable (fork of DotNetAnalyzers/IDisposableAnalyzers).</Description>
   </Metadata>

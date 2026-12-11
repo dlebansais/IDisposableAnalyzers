@@ -1,3 +1,26 @@
+#### 5.0.1
+
+A review of the ownership transfer features added in 5.0.0. All the problems it found are fixed, with regression tests. Code that uses `[AcquireOwnership]` or an `IDisposableAnalyzers.json` file can get new diagnostics.
+
+* **Crash.** Deeply nested JSON in `IDisposableAnalyzers.json` no longer overflows the stack, which stopped the compiler or the IDE. Objects and arrays can be nested at most 64 levels deep, and IDISP027 reports a deeper file.
+* **Ownership transfer**, declared by the attribute or by an entry of the file. See [Ownership transfer](documentation/OwnershipTransfer.md).
+  * A transfer declared on an interface member, or on a virtual or abstract member, also applies to its implementations and overrides.
+  * It works for the members of C# 14 extension blocks and the receiver of a block, for an extension method called with `?.`, for the parameters of an indexer, and for the constructors of types that are not disposable.
+  * A positional parameter of a record that acquires ownership also applies to its property, so IDISP007 is no longer reported when the record disposes it.
+  * IDISP002 and IDISP006 check an auto-property that acquires ownership, and a primary constructor parameter that acquires ownership and is stored by the type.
+  * IDISP003 reports a parameter that acquires ownership and is assigned again before it is disposed, and IDISP016 one that is used after it is disposed.
+* **The `IDisposableAnalyzers.json` file.**
+  * An entry on an `out` or `ref` parameter is ignored and reported by IDISP027, like the attribute.
+  * The `.set` form of an entry also matches an `init` accessor.
+  * A `//` comment ends at a lone carriage return, a byte order mark is only accepted at the start of the file, and a misspelled literal has a clearer message.
+* **The .NET ownership flags**, such as `leaveOpen`.
+  * A flag can be any constant, such as a `const` field, and not only `true` or `false`.
+  * The flag is read when an extension method is called on its receiver, and IDISP004 no longer reports a value created in a call that acquires it through a flag.
+  * `TarWriter`, `HttpMessageInvoker`, `ResourceReader`, `ResourceWriter`, `XmlTextReader`, `XmlTextWriter` and the `XmlDictionaryReader` factory methods own what they are given without a flag.
+  * A `CryptoStream` never disposes its `ICryptoTransform`, so IDISP001 and IDISP004 report a transform created for it.
+* IDISP003 is no longer reported for an object initializer, such as `new P { Content = new A() }`, written inside the type it creates.
+* **Package.** The `install.ps1` and `uninstall.ps1` scripts, only used by `packages.config` projects, are removed.
+
 #### 5.0.0
 
 First release of the fork on Roslyn 5, for Visual Studio 2026 and the .NET 10 SDK.

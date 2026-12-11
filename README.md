@@ -23,7 +23,7 @@ dotnet add package dlebansais.IDisposableAnalyzers
 or in the project file:
 
 ```xml
-<PackageReference Include="dlebansais.IDisposableAnalyzers" Version="5.0.0" PrivateAssets="all" />
+<PackageReference Include="dlebansais.IDisposableAnalyzers" Version="5.0.1" PrivateAssets="all" />
 ```
 
 Remove the original `IDisposableAnalyzers` package if the project references it: both packages report the same rules, so every diagnostic would appear twice.
