@@ -224,4 +224,32 @@ internal static class ConfigurationFileTests
         var expected = isTransferred ? [] : new[] { "IDISP001 11" };
         Assert.That(Analysis.Diagnostics(Caller, Code.Configuration("Library", entry), library: Code.Types + Library), Is.EqualTo(expected));
     }
+
+    // The compiler displays an init accessor as N.P.Content.init, and the documented form of a setter also names it.
+    [TestCase("0|N.P.Content.set|P|N")]
+    [TestCase("0|N.P.Content.init|P|N")]
+    public static void SetterEntryMatchesInitAccessor(string entry)
+    {
+        const string Source = """
+            namespace N
+            {
+                using System;
+
+                public sealed class A : IDisposable
+                {
+                    public void Dispose() { }
+                }
+
+                public sealed class P : IDisposable
+                {
+                    public A? Content { get; init; }
+
+                    public void Dispose() => this.Content?.Dispose();
+                }
+            }
+            """;
+        using var scope = Assert.EnterMultipleScope();
+        Assert.That(Analysis.Diagnostics(Source, json: null), Is.EqualTo(["IDISP007 14"]));
+        Assert.That(Analysis.Diagnostics(Source, Code.Configuration("Project", entry)), Is.Empty);
+    }
 }

@@ -146,7 +146,7 @@ An entry has the same effect as the attribute on the parameter, or on the proper
 * A reference type can be written without the `?` of a nullable annotation: `Foo.B.B(Foo.A)` also matches `B(A? a)`. A nullable value type keeps its `?`: `int?` and `int` are different parameters.
 * For a member of a generic type or a generic method, write the declaration, not a use: `Foo.G<T>.G(Foo.A, T)`.
 * An extension method can be written as declared, with its receiver as the first parameter (`Foo.Ext.Init(Foo.D, Foo.A)`, `"parameter": 1`), or as called on the receiver (`Foo.D.Init(Foo.A)`, `"parameter": 0`). In both cases `type` is the static class that declares the method: `Ext`.
-* The setter of a property is written `Foo.B.Content.set`, with `"parameter": 0` for its value.
+* The setter of a property is written `Foo.B.Content.set`, with `"parameter": 0` for its value. This form also names an `init` accessor, which can be written `Foo.B.Content.init` too.
 
 ### Checking the configuration
 

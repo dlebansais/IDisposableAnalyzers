@@ -85,7 +85,13 @@ internal sealed class OwnershipTransferOption
 
         static string Normalize(string text) => text.Replace(", ", ",");
 
-        static bool IsSymbolMatch(string symbol, ISymbol member) => symbol == Normalize(member.ToDisplayString()) ||
-                                                                     symbol == Normalize(member.ToDisplayString(WithoutNullableReferenceTypeModifier));
+        // The documented form of a setter, N.C.P.set, also names an init accessor, which the compiler displays as N.C.P.init.
+        static bool IsSymbolMatch(string symbol, ISymbol member) => IsDisplayMatch(symbol, member) ||
+                                                                     (member is IMethodSymbol { MethodKind: MethodKind.PropertySet, IsInitOnly: true } &&
+                                                                      symbol.EndsWith(".set", StringComparison.Ordinal) &&
+                                                                      IsDisplayMatch($"{symbol.Substring(0, symbol.Length - ".set".Length)}.init", member));
+
+        static bool IsDisplayMatch(string symbol, ISymbol member) => symbol == Normalize(member.ToDisplayString()) ||
+                                                                      symbol == Normalize(member.ToDisplayString(WithoutNullableReferenceTypeModifier));
     }
 }
