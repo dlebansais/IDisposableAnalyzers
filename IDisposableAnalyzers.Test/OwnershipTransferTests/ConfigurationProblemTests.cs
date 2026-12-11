@@ -18,6 +18,15 @@ internal static class ConfigurationProblemTests
         Assert.That(Analysis.Diagnostics(Code.Callers, Json, library: Code.Types), Is.EqualTo([.. LibraryWithoutConfiguration, "IDISP027 IDisposableAnalyzers.json(1): The file is not valid JSON: Expected a property name."]));
     }
 
+    [TestCase("tru", "true")]
+    [TestCase("fals", "false")]
+    [TestCase("nul", "null")]
+    public static void MisspelledLiteral(string literal, string expected)
+    {
+        var json = $$"""{"ownership_transfer_options":{{literal}}}""";
+        Assert.That(Analysis.Diagnostics(Code.Callers, json, library: Code.Types), Is.EqualTo([.. LibraryWithoutConfiguration, $"IDISP027 IDisposableAnalyzers.json(1): The file is not valid JSON: Invalid literal, expected '{expected}'."]));
+    }
+
     // A byte order mark is not JSON whitespace: it is accepted at the start of the file only.
     [Test]
     public static void ByteOrderMarkInsideTheText()

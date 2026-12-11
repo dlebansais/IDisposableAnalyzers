@@ -314,7 +314,7 @@ internal sealed class JsonReader
     {
         if (string.CompareOrdinal(this.text, this.position, literal, 0, literal.Length) != 0)
         {
-            throw this.Error($"Unexpected character '{this.text[this.position]}'");
+            throw this.Error($"Invalid literal, expected '{literal}'");
         }
 
         var start = this.position;
