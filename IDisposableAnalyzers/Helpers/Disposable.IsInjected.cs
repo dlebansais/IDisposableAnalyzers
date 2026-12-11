@@ -143,6 +143,13 @@ internal static partial class Disposable
 
         if (symbol is IPropertySymbol property)
         {
+            // The instance acquires ownership of the values assigned to the property.
+            if (property.SetMethod is { Parameters: { Length: > 0 } setterParameters } &&
+                OwnershipTransfer.IsTransferred(setterParameters[setterParameters.Length - 1], compilation))
+            {
+                return false;
+            }
+
             if (property.IsStatic ||
                 property.IsVirtual ||
                 property.IsAbstract)

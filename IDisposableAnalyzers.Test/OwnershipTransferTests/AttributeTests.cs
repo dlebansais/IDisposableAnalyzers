@@ -1,0 +1,245 @@
+﻿namespace IDisposableAnalyzers.Test.OwnershipTransferTests;
+
+using System;
+using System.Linq;
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
+using NUnit.Framework;
+
+internal static class AttributeTests
+{
+    private const string OwnerTypes = """
+        namespace N
+        {
+            using System;
+            using IDisposableAnalyzers;
+
+            public sealed class A : IDisposable
+            {
+                public void Dispose() { }
+            }
+
+            public sealed class Overwrites : IDisposable
+            {
+                private A? content;
+
+                [AcquireOwnership]
+                public A? Content
+                {
+                    get => this.content;
+                    set => this.content = value;
+                }
+
+                public void Dispose() => this.content?.Dispose();
+            }
+
+            public sealed class NeverDisposes
+            {
+                private A? content;
+
+                [AcquireOwnership]
+                public A? Content
+                {
+                    get => this.content;
+                    set
+                    {
+                        this.content?.Dispose();
+                        this.content = value;
+                    }
+                }
+            }
+
+            public sealed class Auto : IDisposable
+            {
+                [AcquireOwnership]
+                public A? Content { get; set; }
+
+                public void Dispose() => this.Content?.Dispose();
+            }
+
+            public sealed class Ctor : IDisposable
+            {
+                private readonly A a;
+
+                public Ctor([AcquireOwnership] A a)
+                {
+                    this.a = a;
+                }
+
+                public void Dispose() { }
+            }
+        }
+
+        """;
+
+    private static readonly string[] SourceWithoutAttribute = ["IDISP007 20", "IDISP007 29", "IDISP007 47", "IDISP007 52", "IDISP001 86", "IDISP001 94"];
+    private static readonly string[] LibraryWithoutAttribute = ["IDISP001 10", "IDISP001 17", "IDISP001 25"];
+    private static readonly string[] DInitReplaces = ["IDISP003 27"];
+    private static readonly string[] OwnerDiagnostics = ["IDISP003 19", "IDISP006 27", "IDISP002 51"];
+    private static readonly string[] SetterConfigured = ["IDISP007 20", "IDISP007 29", "IDISP001 86", "IDISP001 94"];
+
+    [Test]
+    public static void WithoutAttribute()
+    {
+        var types = AttributeCode.Types.Replace("[AcquireOwnership] ", string.Empty, StringComparison.Ordinal)
+                                       .Replace("[AcquireOwnership]", "// No attribute.", StringComparison.Ordinal);
+        using var scope = Assert.EnterMultipleScope();
+        Assert.That(Analysis.Diagnostics(types + AttributeCode.Attribute + AttributeCode.Callers, json: null), Is.EqualTo(SourceWithoutAttribute));
+        Assert.That(Analysis.Diagnostics(AttributeCode.Callers, json: null, library: types + AttributeCode.Attribute), Is.EqualTo(LibraryWithoutAttribute));
+    }
+
+    [Test]
+    public static void InTheProject()
+    {
+        // D.Init acquires ownership of its argument, so it must dispose the instance it replaces.
+        Assert.That(Analysis.Diagnostics(AttributeCode.Types + AttributeCode.Attribute + AttributeCode.Callers, json: null), Is.EqualTo(DInitReplaces));
+    }
+
+    // The attribute is internal in the library, as the package adds it.
+    [Test]
+    public static void InALibrary()
+    {
+        Assert.That(Analysis.Diagnostics(AttributeCode.Callers, json: null, library: AttributeCode.Types + AttributeCode.Attribute), Is.Empty);
+    }
+
+    // The 4.x versions had a public attribute in the IDisposableAnalyzers.Attributes assembly; the project also has its own copy.
+    [Test]
+    public static void PublicAttributeOfTheFirstVersion()
+    {
+        var publicAttribute = AttributeCode.Attribute.Replace("internal sealed class", "public sealed class", StringComparison.Ordinal);
+        Assert.That(Analysis.Diagnostics(AttributeCode.Attribute + AttributeCode.Callers, json: null, library: AttributeCode.Types + publicAttribute), Is.Empty);
+    }
+
+    [Test]
+    public static void Owner()
+    {
+        Assert.That(Analysis.Diagnostics(OwnerTypes + AttributeCode.Attribute, json: null), Is.EqualTo(OwnerDiagnostics));
+    }
+
+    // A setter that acquires ownership disposes the value it replaces. Replacing an auto-property of another instance is not reported, with or without the attribute.
+    [TestCase("Overwrites")]
+    [TestCase("Auto")]
+    public static void CallerReplacesProperty(string type)
+    {
+        var caller = $$"""
+            namespace M
+            {
+                using System;
+                using N;
+
+                public static class Helper
+                {
+                    public static IDisposable Create()
+                    {
+                        var owner = new {{type}}();
+                        owner.Content = new A();
+                        owner.Content = new A();
+                        return owner;
+                    }
+                }
+            }
+            """;
+        Assert.That(Analysis.Diagnostics(caller, json: null, library: OwnerTypes + AttributeCode.Attribute), Is.Empty);
+    }
+
+    [TestCase("out", "IDISP027 9: The caller acquires ownership of the value of an out parameter: remove [AcquireOwnership].")]
+    [TestCase("ref", "IDISP027 9: A ref parameter passes its value both ways: [AcquireOwnership] is ignored.")]
+    public static void OutAndRefParameters(string modifier, string expected)
+    {
+        var code = $$"""
+            namespace N
+            {
+                using System;
+                using IDisposableAnalyzers;
+
+                public static class C
+                {
+                    public static void M(
+                        [AcquireOwnership] {{modifier}} IDisposable disposable)
+                    {
+                        disposable = new System.IO.MemoryStream();
+                    }
+                }
+            }
+
+            """;
+        var diagnostics = Analysis.Diagnostics(code + AttributeCode.Attribute, json: null, messages: true);
+        Assert.That(diagnostics.Where(x => x.StartsWith("IDISP027", StringComparison.Ordinal)), Is.EqualTo(new[] { expected }));
+    }
+
+    [Test]
+    public static void SetterInTheConfiguration()
+    {
+        var types = AttributeCode.Types.Replace("[AcquireOwnership] ", string.Empty, StringComparison.Ordinal)
+                                       .Replace("[AcquireOwnership]", "// No attribute.", StringComparison.Ordinal);
+        var json = Code.Configuration("Project", "0|N.P.Content.set|P|N");
+        Assert.That(Analysis.Diagnostics(types + AttributeCode.Attribute + AttributeCode.Callers, json), Is.EqualTo(SetterConfigured));
+    }
+
+    // The file is added to projects of any language version from C# 7.3, the first one of .NET Standard 2.0 projects.
+    [Test]
+    public static void AttributeCompilesWithCSharp73()
+    {
+        var compilation = CSharpCompilation.Create(
+            "Old",
+            [CSharpSyntaxTree.ParseText(AttributeCode.Attribute, new CSharpParseOptions(LanguageVersion.CSharp7_3))],
+            Gu.Roslyn.Asserts.Settings.Default.MetadataReferences,
+            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
+        Assert.That(compilation.GetDiagnostics().Select(x => x.ToString()), Is.Empty);
+    }
+
+    // The sample of documentation/OwnershipTransfer.md.
+    [Test]
+    public static void DocumentationSample()
+    {
+        const string Code = """
+            namespace N
+            {
+                using System;
+                using System.IO;
+                using IDisposableAnalyzers;
+
+                public sealed class Reader : IDisposable
+                {
+                    private readonly Stream stream;
+                    private Stream? log;
+
+                    public Reader([AcquireOwnership] Stream stream)
+                    {
+                        this.stream = stream;
+                    }
+
+                    [AcquireOwnership]
+                    public Stream? Log
+                    {
+                        get => this.log;
+                        set
+                        {
+                            this.log?.Dispose();
+                            this.log = value;
+                        }
+                    }
+
+                    public void Dispose()
+                    {
+                        this.stream.Dispose();
+                        this.log?.Dispose();
+                    }
+                }
+
+                public static class Caller
+                {
+                    public static Reader Open(string path)
+                    {
+                        var reader = new Reader(File.OpenRead(path));
+                        reader.Log = File.Create(path + ".log");
+                        reader.Log = File.Create(path + ".2.log");
+                        return reader;
+                    }
+                }
+            }
+
+            """;
+        Assert.That(Analysis.Diagnostics(Code + AttributeCode.Attribute, json: null), Is.Empty);
+    }
+}

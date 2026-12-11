@@ -5,17 +5,88 @@ By default, the analyzers assume that a method does not own the disposables pass
 * In the method, disposing a parameter, or a member assigned from a parameter, is reported by [IDISP007](IDISP007.md).
 * In the caller, a disposable passed to the method still has to be disposed, or [IDISP001](IDISP001.md) and [IDISP004](IDISP004.md) report it.
 
-Some constructors and methods take ownership of what they are given instead: they dispose it themselves, usually when the object that received it is disposed. This page explains how the analyzers learn about them.
+Some constructors and methods acquire ownership of what they are given instead: they dispose it themselves, usually when the object that received it is disposed. This page explains how the analyzers learn about them.
+
+A method that returns a disposable, directly or through an `out` parameter, always transfers ownership to its caller: an object that keeps a reference to the instance it returns should expose it as a property instead. Ownership transfer is therefore only declared for what a method or an object receives.
 
 ## Built-in conventions
 
-A constructor with a `leaveOpen` or a `disposeHandler` parameter takes ownership of its disposable argument when `leaveOpen` is `false` or `disposeHandler` is `true`, respectively. See this [StreamReader constructor](https://learn.microsoft.com/en-us/dotnet/api/system.io.streamreader.-ctor#system-io-streamreader-ctor(system-io-stream-system-text-encoding-system-boolean-system-int32-system-boolean)) and this [HttpClient constructor](https://learn.microsoft.com/en-us/dotnet/api/system.net.http.httpclient.-ctor#system-net-http-httpclient-ctor(system-net-http-httpmessagehandler-system-boolean)) for examples. When you write such a type, following this convention is enough.
+A constructor with a `leaveOpen` or a `disposeHandler` parameter acquires ownership of its disposable argument when `leaveOpen` is `false` or `disposeHandler` is `true`, respectively. See this [StreamReader constructor](https://learn.microsoft.com/en-us/dotnet/api/system.io.streamreader.-ctor#system-io-streamreader-ctor(system-io-stream-system-text-encoding-system-boolean-system-int32-system-boolean)) and this [HttpClient constructor](https://learn.microsoft.com/en-us/dotnet/api/system.net.http.httpclient.-ctor#system-net-http-httpclient-ctor(system-net-http-httpmessagehandler-system-boolean)) for examples.
 
-The analyzers also know the types of .NET that take ownership of a stream or a handler, such as `StreamReader`, `GZipStream` or `HttpClient`.
+The analyzers also know the types of .NET that acquire ownership of a stream or a handler, such as `StreamReader`, `GZipStream` or `HttpClient`.
+
+## The AcquireOwnership attribute
+
+In code you write, mark what acquires ownership with the `[IDisposableAnalyzers.AcquireOwnership]` attribute. It means: whoever receives the disposable through this parameter or property acquires ownership of it.
+
+```csharp
+using IDisposableAnalyzers;
+
+public sealed class Reader : IDisposable
+{
+    private readonly Stream stream;
+    private Stream? log;
+
+    public Reader([AcquireOwnership] Stream stream)
+    {
+        this.stream = stream;
+    }
+
+    [AcquireOwnership]
+    public Stream? Log
+    {
+        get => this.log;
+        set
+        {
+            this.log?.Dispose();
+            this.log = value;
+        }
+    }
+
+    public void Dispose()
+    {
+        this.stream.Dispose();
+        this.log?.Dispose();
+    }
+}
+```
+
+| Target | Who acquires ownership
+| :-- | :--
+| A parameter of a constructor or method | The constructor or method: it disposes the argument, now or later.
+| The `this` parameter of an extension method | The extension method, as for any other parameter.
+| A property | The instance: assigning the property hands the value over. It is the counterpart of a constructor parameter for a disposable that can be replaced.
+
+With the attribute:
+
+* In the caller, the disposable passed to the parameter or assigned to the property no longer needs to be disposed. When it is passed to a constructor, it is disposed with the new instance, and IDISP001 and IDISP004 apply to that instance instead.
+* In the method or type that acquires ownership, the value is handled like a value it created: disposing it is not reported by IDISP007, and the rules for created values apply. A member assigned from it must be disposed ([IDISP002](IDISP002.md)), by a disposable type ([IDISP006](IDISP006.md)), and a setter or method that replaces it must dispose the previous value first ([IDISP003](IDISP003.md)). A setter that acquires ownership disposes the value it replaces, so the caller that assigns the property again does not have to.
+
+On an `out` or a `ref` parameter the attribute is ignored and reported by [IDISP027](IDISP027.md): the value of an `out` parameter goes to the caller, and a `ref` parameter passes its value both ways.
+
+### Where the attribute comes from
+
+The package adds the source of the attribute to every project that references it, as an `internal` class: there is no assembly to reference and no dependency for the users of your library. The attribute is kept in the compiled assembly, so the analyzers see it in every project that uses your library.
+
+A library that wants to declare ownership transfers for its users, without being analyzed itself, sets `IDisposableAnalyzersAnalysis` to `false`:
+
+```xml
+<PropertyGroup>
+  <IDisposableAnalyzersAnalysis>false</IDisposableAnalyzersAnalysis>
+</PropertyGroup>
+
+<ItemGroup>
+  <PackageReference Include="dlebansais.IDisposableAnalyzers" Version="5.0.0" PrivateAssets="all" />
+</ItemGroup>
+```
+
+`ExcludeAssets="analyzers"` on the package reference does not work for this: the .NET SDK loads the analyzers of a package even when they are excluded.
+
+Setting `IDisposableAnalyzersAttributes` to `false` removes the source of the attribute from the project. This is needed when a project sees the attribute of another project through `InternalsVisibleTo`, which the compiler reports as warning CS0436. The source is also left out automatically when the project references the `IDisposableAnalyzers.Attributes` assembly of the 4.x versions, whose attribute has the same name and keeps working.
 
 ## Configuration file
 
-For other constructors and methods, typically in a library whose source you cannot change, a configuration file declares which parameters take ownership. The declaration applies to every call of the constructor or method in the project.
+For constructors, methods and properties whose source you cannot change, typically in a library, a configuration file declares which parameters acquire ownership. The declaration applies to every call of the constructor or method in the project.
 
 Create a file called `IDisposableAnalyzers.json`, for example next to the project file:
 
@@ -45,16 +116,13 @@ Each entry of `ownership_transfer_options` describes one parameter:
 
 | Property    | Value
 | :--         | :--
-| `parameter` | The index of the parameter that takes ownership, `0` for the first one. When it is missing, the first parameter is used.
-| `symbol`    | The constructor or method, with the namespace of every type: `Foo.B.B(Foo.A)` for a constructor of `Foo.B` that takes a `Foo.A`, `Foo.B.Init(Foo.A, int)` for a method.
+| `parameter` | The index of the parameter that acquires ownership, `0` for the first one. When it is missing, the first parameter is used.
+| `symbol`    | The constructor or method, with the namespace of every type: `Foo.B.B(Foo.A)` for a constructor of `Foo.B` that takes a `Foo.A`, `Foo.B.Init(Foo.A, int)` for a method, `Foo.B.Content.set` for the setter of the `Content` property.
 | `type`      | The name of the type that declares the constructor or method, without namespace.
 | `namespace` | The namespace of that type.
 | `assembly`  | The name of the assembly that contains the type, without the `.dll` extension. The start of the name is enough.
 
-With this entry:
-
-* In the caller, `new B(a)` takes ownership of `a`, which no longer needs to be disposed: it is disposed with the new `B` instance, and IDISP001 and IDISP004 apply to that instance instead.
-* In the constructor, when its source is in the project, the parameter is no longer injected: `B` may dispose it without IDISP007.
+An entry has the same effect as the attribute on the parameter, or on the property for a setter.
 
 ### Writing `symbol`
 
@@ -65,6 +133,7 @@ With this entry:
 * A reference type can be written without the `?` of a nullable annotation: `Foo.B.B(Foo.A)` also matches `B(A? a)`. A nullable value type keeps its `?`: `int?` and `int` are different parameters.
 * For a member of a generic type or a generic method, write the declaration, not a use: `Foo.G<T>.G(Foo.A, T)`.
 * An extension method can be written as declared, with its receiver as the first parameter (`Foo.Ext.Init(Foo.D, Foo.A)`, `"parameter": 1`), or as called on the receiver (`Foo.D.Init(Foo.A)`, `"parameter": 0`). In both cases `type` is the static class that declares the method: `Ext`.
+* The setter of a property is written `Foo.B.Content.set`, with `"parameter": 0` for its value.
 
 ### Checking the configuration
 
@@ -78,9 +147,12 @@ An entry that matches nothing is not reported, because the same file may be shar
 
 Only the first file named `IDisposableAnalyzers.json` (in any case and in any folder) among the additional files of a project is read.
 
-### Compatibility with the first version
+## Compatibility with the first version
 
-Files written for the first version of this feature, in the 4.x versions of [dlebansais.IDisposableAnalyzers](https://www.nuget.org/packages/dlebansais.IDisposableAnalyzers/), keep working without change:
+Code and files written for the first version of this feature, in the 4.x versions of [dlebansais.IDisposableAnalyzers](https://www.nuget.org/packages/dlebansais.IDisposableAnalyzers/), keep working without change:
 
-* Every entry that matched before still matches. `namespace` keeps its tolerant comparison: the configured value only has to end with the last segment of the real namespace.
+* The attribute of the `dlebansais.IDisposableAnalyzers.Attributes` package is recognized. That package is no longer needed and can be removed.
+* Every entry of the configuration file that matched before still matches. `namespace` keeps its tolerant comparison: the configured value only has to end with the last segment of the real namespace.
 * The `debug_file_path` setting is accepted and ignored: analyzers must not write files, and the problems it helped to find are now reported as IDISP027 warnings.
+
+One thing is new: a method or type that acquires ownership is now checked like one that created the value, so it can get IDISP002, IDISP003 or IDISP006 warnings it did not get before, when it does not dispose what it acquired.

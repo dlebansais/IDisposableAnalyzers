@@ -6,11 +6,13 @@ using System.Linq;
 using System.Threading;
 
 using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
+using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Microsoft.CodeAnalysis.Diagnostics;
 using Microsoft.CodeAnalysis.Text;
 
 [DiagnosticAnalyzer(LanguageNames.CSharp)]
-internal class OwnershipTransferConfigurationAnalyzer : DiagnosticAnalyzer
+internal class OwnershipTransferAnalyzer : DiagnosticAnalyzer
 {
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics { get; } = ImmutableArray.Create(
         Descriptors.IDISP027OwnershipTransferConfiguration);
@@ -20,6 +22,28 @@ internal class OwnershipTransferConfigurationAnalyzer : DiagnosticAnalyzer
         context.ConfigureGeneratedCodeAnalysis(GeneratedCodeAnalysisFlags.None);
         context.EnableConcurrentExecution();
         context.RegisterAdditionalFileAction(c => Handle(c));
+        context.RegisterSyntaxNodeAction(c => HandleParameter(c), SyntaxKind.Parameter);
+    }
+
+    // The value of an out parameter goes to the caller, and a ref parameter passes it both ways: the attribute is ignored on both.
+    private static void HandleParameter(SyntaxNodeAnalysisContext context)
+    {
+        if (context.Node is ParameterSyntax { AttributeLists.Count: > 0 } parameterSyntax &&
+            context.SemanticModel.GetDeclaredSymbol(parameterSyntax, context.CancellationToken) is { RefKind: RefKind.Out or RefKind.Ref } parameter)
+        {
+            foreach (var attribute in parameter.GetAttributes())
+            {
+                if (OwnershipTransfer.IsAcquireOwnership(attribute) &&
+                    attribute.ApplicationSyntaxReference is { } reference &&
+                    parameterSyntax.Span.Contains(reference.Span))
+                {
+                    var message = parameter.RefKind == RefKind.Out
+                        ? "The caller acquires ownership of the value of an out parameter: remove [AcquireOwnership]."
+                        : "A ref parameter passes its value both ways: [AcquireOwnership] is ignored.";
+                    context.ReportDiagnostic(Diagnostic.Create(Descriptors.IDISP027OwnershipTransferConfiguration, reference.GetSyntax(context.CancellationToken).GetLocation(), message));
+                }
+            }
+        }
     }
 
     private static void Handle(AdditionalFileAnalysisContext context)

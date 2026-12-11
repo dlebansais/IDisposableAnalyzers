@@ -32,6 +32,13 @@
     <None Include="README.md" Pack="true" PackagePath="" />
   </ItemGroup>
 
+  <!-- The source of the attribute is added to the projects that reference the package, and the targets file can remove it, or the analyzers. -->
+  <ItemGroup>
+    <Compile Remove="Attributes\**" />
+    <None Include="Attributes\AcquireOwnershipAttribute.cs" Pack="true" PackagePath="contentFiles/cs/any/IDisposableAnalyzers/" BuildAction="Compile" PackageCopyToOutput="false" />
+    <None Include="build\dlebansais.IDisposableAnalyzers.targets" Pack="true" PackagePath="build/;buildTransitive/" />
+  </ItemGroup>
+
   <!-- The analyzer and its code fixes are packed as analyzers, not as library references. -->
   <Target Name="AddAnalyzersToPackage">
     <ItemGroup>

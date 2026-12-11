@@ -21,7 +21,7 @@ The severity of each rule can be set in an `.editorconfig` file:
 dotnet_diagnostic.IDISP004.severity = none
 ```
 
-Constructors and methods that take ownership of the disposable passed to them can be declared in an `IDisposableAnalyzers.json` file, see [Ownership transfer](https://github.com/dlebansais/IDisposableAnalyzers/blob/master/documentation/OwnershipTransfer.md).
+Parameters and properties that acquire ownership of the disposable passed to them are marked with the `[AcquireOwnership]` attribute, which the package adds to the project, or declared in an `IDisposableAnalyzers.json` file for code you cannot change. A library can use the attribute without being analyzed by setting `IDisposableAnalyzersAnalysis` to `false`. See [Ownership transfer](https://github.com/dlebansais/IDisposableAnalyzers/blob/master/documentation/OwnershipTransfer.md).
 
 ## More information
 

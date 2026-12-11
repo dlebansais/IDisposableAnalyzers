@@ -1,6 +1,7 @@
 ﻿namespace IDisposableAnalyzers;
 
 using System.Collections.Generic;
+using System.Linq;
 using System.Runtime.CompilerServices;
 using System.Threading;
 
@@ -8,7 +9,7 @@ using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.Diagnostics;
 
 /// <summary>
-/// The parameters that the IDisposableAnalyzers.json file of the project declares as taking ownership of the instance passed to them.
+/// The parameters that acquire ownership of the instance passed to them, declared with the AcquireOwnership attribute or in the IDisposableAnalyzers.json file of the project.
 /// </summary>
 internal static class OwnershipTransfer
 {
@@ -25,28 +26,22 @@ internal static class OwnershipTransfer
     }
 
     /// <summary>
-    /// Gets whether an entry of the configuration matches the parameter, also when only its assembly differs.
+    /// Gets whether the parameter acquires ownership of the instance passed to it: it has the AcquireOwnership attribute, it is the value of a property setter with the attribute,
+    /// or an entry of the configuration matches it, also when only its assembly differs.
     /// </summary>
     internal static bool IsTransferred(IParameterSymbol parameter, Compilation compilation)
     {
-        if (!Configurations.TryGetValue(compilation, out var configuration) ||
-            configuration.Options.Count == 0)
-        {
-            return false;
-        }
+        return HasAttribute(parameter) ||
+               IsConfigured(parameter, compilation);
+    }
 
-        foreach (var (ordinal, member) in Forms(parameter))
-        {
-            foreach (var option in configuration.Options)
-            {
-                if (option.Match(ordinal, member) != OwnershipTransferOption.MatchKind.None)
-                {
-                    return true;
-                }
-            }
-        }
-
-        return false;
+    /// <summary>
+    /// Gets whether the attribute is the AcquireOwnership attribute.
+    /// It is matched by name: each project that uses it has its own internal copy, added by the package, and the 4.x versions had a public one in the IDisposableAnalyzers.Attributes assembly.
+    /// </summary>
+    internal static bool IsAcquireOwnership(AttributeData attribute)
+    {
+        return attribute.AttributeClass is { Name: "AcquireOwnershipAttribute", ContainingNamespace: { Name: "IDisposableAnalyzers", ContainingNamespace.IsGlobalNamespace: true } };
     }
 
     /// <summary>
@@ -72,14 +67,71 @@ internal static class OwnershipTransfer
                 }
             }
         }
+    }
 
-        static IEnumerable<IParameterSymbol> Distinct(IParameterSymbol first, IParameterSymbol second)
+    // An out or ref parameter does not acquire ownership: the value of an out parameter goes to the caller, a ref parameter passes it both ways.
+    private static bool HasAttribute(IParameterSymbol parameter)
+    {
+        if (parameter.RefKind is RefKind.Out or RefKind.Ref)
         {
-            yield return first;
-            if (!SymbolEqualityComparer.Default.Equals(first, second))
+            return false;
+        }
+
+        foreach (var candidate in Distinct(parameter, parameter.OriginalDefinition))
+        {
+            if (candidate.GetAttributes().Any(x => IsAcquireOwnership(x)))
             {
-                yield return second;
+                return true;
             }
+
+            switch (candidate.ContainingSymbol)
+            {
+                // A reduced extension method has no parameter for the receiver: the declared parameter after it has the attributes.
+                case IMethodSymbol { ReducedFrom: { } declared }
+                    when candidate.Ordinal + 1 < declared.Parameters.Length &&
+                         declared.Parameters[candidate.Ordinal + 1].GetAttributes().Any(x => IsAcquireOwnership(x)):
+                    return true;
+
+                // The value of a setter, the last parameter after those of an indexer.
+                case IMethodSymbol { MethodKind: MethodKind.PropertySet, AssociatedSymbol: IPropertySymbol property } setter
+                    when candidate.Ordinal == setter.Parameters.Length - 1 &&
+                         (property.GetAttributes().Any(x => IsAcquireOwnership(x)) ||
+                          property.OriginalDefinition.GetAttributes().Any(x => IsAcquireOwnership(x))):
+                    return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static bool IsConfigured(IParameterSymbol parameter, Compilation compilation)
+    {
+        if (!Configurations.TryGetValue(compilation, out var configuration) ||
+            configuration.Options.Count == 0)
+        {
+            return false;
+        }
+
+        foreach (var (ordinal, member) in Forms(parameter))
+        {
+            foreach (var option in configuration.Options)
+            {
+                if (option.Match(ordinal, member) != OwnershipTransferOption.MatchKind.None)
+                {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
+    private static IEnumerable<IParameterSymbol> Distinct(IParameterSymbol first, IParameterSymbol second)
+    {
+        yield return first;
+        if (!SymbolEqualityComparer.Default.Equals(first, second))
+        {
+            yield return second;
         }
     }
 }

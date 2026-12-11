@@ -11,6 +11,7 @@ internal static class ConfigurationFileTests
     private const string G = "0|N.G<T>.G(N.A, T)|G|N";
 
     private static readonly string[] SourceWithoutConfiguration = ["IDISP007 19", "IDISP007 28", "IDISP007 46", "IDISP001 65", "IDISP001 73"];
+    private static readonly string[] DInitReplaces = ["IDISP003 26"];
     private static readonly string[] SourceWithB = ["IDISP007 28", "IDISP007 46", "IDISP001 65", "IDISP001 73"];
     private static readonly string[] LibraryWithoutConfiguration = ["IDISP001 10", "IDISP001 17", "IDISP001 25", "IDISP001 33"];
     private static readonly string[] LibraryWithB = ["IDISP001 17", "IDISP001 25", "IDISP001 33"];
@@ -26,8 +27,9 @@ internal static class ConfigurationFileTests
     [Test]
     public static void InTheProject()
     {
+        // D.Init acquires ownership of its argument, so it must dispose the instance it replaces.
         var json = Code.Configuration("Project", B, DInit, CallInitDeclared, G);
-        Assert.That(Analysis.Diagnostics(Code.Types + Code.Callers, json), Is.Empty);
+        Assert.That(Analysis.Diagnostics(Code.Types + Code.Callers, json), Is.EqualTo(DInitReplaces));
     }
 
     [Test]

@@ -29,7 +29,7 @@ internal static class Analysis
         .ToImmutableArray();
 
     // The diagnostics of all analyzers, as "ID line" for the code and "ID file(line): message" for an additional file.
-    internal static IReadOnlyList<string> Diagnostics(string code, string? json, string? library = null, string configurationPath = ConfigurationPath)
+    internal static IReadOnlyList<string> Diagnostics(string code, string? json, string? library = null, string configurationPath = ConfigurationPath, bool messages = false)
     {
         var references = Settings.Default.MetadataReferences?.ToList() ?? [];
         if (library is not null)
@@ -53,16 +53,16 @@ internal static class Analysis
                                      .GetResult();
         return diagnostics.OrderBy(x => x.Location.GetLineSpan().Path, StringComparer.Ordinal)
                           .ThenBy(x => x.Location.GetLineSpan().StartLinePosition)
-                          .Select(x => Format(x))
+                          .Select(x => Format(x, messages))
                           .ToArray();
     }
 
-    private static string Format(Diagnostic diagnostic)
+    private static string Format(Diagnostic diagnostic, bool messages)
     {
         var span = diagnostic.Location.GetLineSpan();
         var line = span.StartLinePosition.Line + 1;
         return span.Path == "C.cs"
-            ? $"{diagnostic.Id} {line}"
+            ? messages ? $"{diagnostic.Id} {line}: {diagnostic.GetMessage(System.Globalization.CultureInfo.InvariantCulture)}" : $"{diagnostic.Id} {line}"
             : $"{diagnostic.Id} {Path.GetFileName(span.Path)}({line}): {diagnostic.GetMessage(System.Globalization.CultureInfo.InvariantCulture)}";
     }
 

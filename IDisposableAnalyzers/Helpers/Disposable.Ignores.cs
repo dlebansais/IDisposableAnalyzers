@@ -97,6 +97,9 @@ internal static partial class Disposable
             { }
                 when recursion.Operand(candidate) is { } operand
                 => Ignores(operand, recursion),
+            { }
+                when IsReceiverAcquiredByExtension(candidate, recursion)
+                => false,
             { Parent: MemberAccessExpressionSyntax _ }
                 => WrappedAndIgnored(),
             { Parent: ConditionalAccessExpressionSyntax _ }
@@ -118,6 +121,16 @@ internal static partial class Disposable
 
             return true;
         }
+    }
+
+    // The receiver of an extension method is its first parameter, which may acquire ownership.
+    private static bool IsReceiverAcquiredByExtension(ExpressionSyntax candidate, Recursion recursion)
+    {
+        return candidate is { Parent: MemberAccessExpressionSyntax { Parent: InvocationExpressionSyntax invocation } memberAccess } &&
+               memberAccess.Expression == candidate &&
+               recursion.SemanticModel.TryGetSymbol(invocation, recursion.CancellationToken, out var method) &&
+               method is { ReducedFrom.Parameters: { Length: > 0 } parameters } &&
+               OwnershipTransfer.IsTransferred(parameters[0], recursion.SemanticModel.Compilation);
     }
 
     private static bool Ignores(Target<ArgumentSyntax, IParameterSymbol, SyntaxNode> target, Recursion recursion)

@@ -1,0 +1,24 @@
+<Project>
+  <!--
+    The package adds the source of the AcquireOwnership attribute to the project.
+    It is left out when IDisposableAnalyzersAttributes is false, or when the project references the IDisposableAnalyzers.Attributes assembly of the 4.x versions, which defines the same attribute.
+  -->
+  <Target Name="RemoveIDisposableAnalyzersAttributes" BeforeTargets="CoreCompile">
+    <ItemGroup>
+      <_IDisposableAnalyzersAttributesReference Include="@(ReferencePath)" Condition="'%(Filename)' == 'IDisposableAnalyzers.Attributes'" />
+    </ItemGroup>
+    <PropertyGroup>
+      <_IDisposableAnalyzersRemoveAttributes Condition="'$(IDisposableAnalyzersAttributes)' == 'false' or '@(_IDisposableAnalyzersAttributesReference)' != ''">true</_IDisposableAnalyzersRemoveAttributes>
+    </PropertyGroup>
+    <ItemGroup Condition="'$(_IDisposableAnalyzersRemoveAttributes)' == 'true'">
+      <Compile Remove="@(Compile)" Condition="'%(Compile.NuGetPackageId)' == 'dlebansais.IDisposableAnalyzers'" />
+    </ItemGroup>
+  </Target>
+
+  <!-- NuGet does not remove the analyzers of a package referenced with ExcludeAssets="analyzers": when IDisposableAnalyzersAnalysis is false, only the attribute is used. -->
+  <Target Name="RemoveIDisposableAnalyzersAnalyzers" BeforeTargets="CoreCompile" Condition="'$(IDisposableAnalyzersAnalysis)' == 'false'">
+    <ItemGroup>
+      <Analyzer Remove="@(Analyzer)" Condition="'%(Analyzer.NuGetPackageId)' == 'dlebansais.IDisposableAnalyzers'" />
+    </ItemGroup>
+  </Target>
+</Project>

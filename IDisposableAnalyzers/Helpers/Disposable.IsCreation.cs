@@ -39,6 +39,13 @@ internal static partial class Disposable
             property.TryGetSetter(cancellationToken, out var setter) &&
             (setter.ExpressionBody != null || setter.Body != null))
         {
+            // A setter that acquires ownership of the value disposes the previous one itself.
+            if (OwnershipTransfer.IsTransferred(property.SetMethod.Parameters[property.SetMethod.Parameters.Length - 1], semanticModel.Compilation))
+            {
+                assignedSymbol = null;
+                return false;
+            }
+
             using var assignedSymbols = PooledSet<ISymbol>.Borrow();
             using (var pooledAssigned = AssignmentExecutionWalker.Borrow(setter, SearchScope.Recursive, semanticModel, cancellationToken))
             {
@@ -154,7 +161,8 @@ internal static partial class Disposable
 
         if (candidate is IdentifierNameSyntax { Identifier.ValueText: "value" } &&
             candidate.FirstAncestor<AccessorDeclarationSyntax>() is { } accessor &&
-            accessor.IsKind(SyntaxKind.SetAccessorDeclaration))
+            accessor.IsKind(SyntaxKind.SetAccessorDeclaration) &&
+            !IsAcquiredParameter(candidate, semanticModel, cancellationToken))
         {
             return false;
         }
@@ -201,6 +209,13 @@ internal static partial class Disposable
         }
 
         return false;
+    }
+
+    private static bool IsAcquiredParameter(ExpressionSyntax candidate, SemanticModel semanticModel, CancellationToken cancellationToken)
+    {
+        return semanticModel.TryGetSymbol(candidate, cancellationToken, out var symbol) &&
+               symbol is IParameterSymbol parameter &&
+               OwnershipTransfer.IsTransferred(parameter, semanticModel.Compilation);
     }
 
     // A collection expression has no natural type: the collection it creates has the type it is converted to.
@@ -326,7 +341,8 @@ internal static partial class Disposable
         {
             return symbol switch
             {
-                IParameterSymbol _ => false,
+                // A parameter that acquires ownership is, for the method, like a value it created.
+                IParameterSymbol parameter => OwnershipTransfer.IsTransferred(parameter, semanticModel.Compilation),
                 ILocalSymbol _ => false,
                 IFieldSymbol _ => false,
                 IPropertySymbol { ContainingType.MetadataName: "PasswordBox", MetadataName: "SecurePassword" } => true,

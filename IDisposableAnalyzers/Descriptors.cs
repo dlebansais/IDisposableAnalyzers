@@ -240,12 +240,12 @@ internal static class Descriptors
 
     internal static readonly DiagnosticDescriptor IDISP027OwnershipTransferConfiguration = Create(
         id: "IDISP027",
-        title: "Fix the ownership transfer configuration",
+        title: "Fix the ownership transfer declaration",
         messageFormat: "{0}",
         category: AnalyzerCategory.Correctness,
         defaultSeverity: DiagnosticSeverity.Warning,
         isEnabledByDefault: true,
-        description: "The IDisposableAnalyzers.json file is not valid JSON, has an invalid entry, or names an assembly that does not contain the constructor or method of an entry.");
+        description: "The IDisposableAnalyzers.json file is not valid JSON, has an invalid entry, or names an assembly that does not contain the constructor or method of an entry; or the AcquireOwnership attribute is on an out or ref parameter, where it is ignored.");
 
     /// <summary>
     /// Create a DiagnosticDescriptor, which provides description about a <see cref="Diagnostic" />.

@@ -162,6 +162,11 @@ internal static partial class Disposable
             return true;
         }
 
+        if (IsReceiverAcquiredByExtension(usage, recursion))
+        {
+            return true;
+        }
+
         return false;
 
         // Assigning to an out or ref parameter hands the instance to the caller, like returning it.

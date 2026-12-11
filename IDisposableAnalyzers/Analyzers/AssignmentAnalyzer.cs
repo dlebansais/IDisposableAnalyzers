@@ -225,9 +225,12 @@ internal class AssignmentAnalyzer : DiagnosticAnalyzer
 
     private static bool IsReassignedWithCreated(AssignmentExpressionSyntax assignment, ExpressionSyntax left, SyntaxNodeAnalysisContext context)
     {
+        // The caller of the setter disposes the previous value, unless the setter acquires ownership of the value.
         if (assignment.Right is IdentifierNameSyntax { Identifier.ValueText: "value" } &&
             assignment.FirstAncestor<AccessorDeclarationSyntax>() is { } accessor &&
-            accessor.IsKind(SyntaxKind.SetAccessorDeclaration))
+            accessor.IsKind(SyntaxKind.SetAccessorDeclaration) &&
+            !(context.SemanticModel.GetSymbolSafe(assignment.Right, context.CancellationToken) is IParameterSymbol value &&
+              OwnershipTransfer.IsTransferred(value, context.Compilation)))
         {
             return false;
         }
