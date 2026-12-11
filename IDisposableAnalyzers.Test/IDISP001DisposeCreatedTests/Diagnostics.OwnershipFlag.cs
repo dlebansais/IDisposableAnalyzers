@@ -42,6 +42,35 @@ internal static partial class Diagnostics
             RoslynAssert.Diagnostics(Analyzer, ExpectedDiagnostic, code);
         }
 
+        [TestCase("LeaveOpenTrue")]
+        [TestCase("!false")]
+        [TestCase("flag")]
+        [TestCase("ReadOnlyFalse")]
+        public static void LocalNotOwnedThroughConstantOrUnknownFlag(string leaveOpen)
+        {
+            var code = """
+                namespace N
+                {
+                    using System;
+
+                    public static class C
+                    {
+                        private const bool LeaveOpenTrue = true;
+                        public static readonly bool ReadOnlyFalse = false;
+
+                        public static void M(bool flag)
+                        {
+                            ↓var inner = System.IO.File.OpenRead(string.Empty);
+                            using var wrapper = new System.IO.StreamReader(inner, System.Text.Encoding.UTF8, true, 1024, LEAVEOPEN);
+                            GC.KeepAlive(wrapper);
+                        }
+                    }
+                }
+                """.AssertReplace("LEAVEOPEN", leaveOpen);
+
+            RoslynAssert.Diagnostics(Analyzer, ExpectedDiagnostic, code);
+        }
+
         [TestCase("((System.Xml.IXmlTextWriterInitializer)writer).SetOutput(stream, System.Text.Encoding.UTF8, ownsStream: false)")]
         [TestCase("resources.AddResource(\"a\", stream, closeAfterWrite: false)")]
         [TestCase("resources.AddResource(\"a\", stream)")]

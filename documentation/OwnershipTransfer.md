@@ -11,7 +11,7 @@ A method that returns a disposable, directly or through an `out` parameter, alwa
 
 ## Built-in conventions
 
-.NET decides who disposes with a `bool` parameter in several constructors and methods. The analyzers read its value, a `true` or `false` literal or the default value of the parameter, and know that the constructor or method acquires ownership of its disposable argument:
+.NET decides who disposes with a `bool` parameter in several constructors and methods. The analyzers read its value, a constant such as `true`, `false` or a `const` field, or the default value of the parameter, and know that the constructor or method acquires ownership of its disposable argument:
 
 | Parameter | Acquires ownership when | Examples
 | :-- | :-- | :--
@@ -22,7 +22,7 @@ A method that returns a disposable, directly or through an `out` parameter, alwa
 | `ownsStream` | `true` | `XmlDictionaryWriter.CreateTextWriter`, `JsonReaderWriterFactory.CreateJsonWriter`, `IXmlTextWriterInitializer.SetOutput`
 | `closeAfterWrite` | `true` | `ResourceWriter.AddResource`
 
-When the argument is not a literal, the analyzers cannot know its value, and assume that the caller keeps ownership.
+When the argument is not a constant, such as a variable or a `static readonly` field, the analyzers cannot know its value, and assume that the caller keeps ownership.
 
 The parameter is recognized by its name, in any constructor or method, so a type of your own or of a library that follows the same convention is handled the same way.
 

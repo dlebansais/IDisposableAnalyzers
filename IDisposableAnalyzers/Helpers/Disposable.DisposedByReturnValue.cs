@@ -6,7 +6,6 @@ using System.Threading;
 using Gu.Roslyn.AnalyzerExtensions;
 
 using Microsoft.CodeAnalysis;
-using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 
 internal static partial class Disposable
@@ -113,7 +112,7 @@ internal static partial class Disposable
                     return true;
                 }
 
-                if (OwnershipFlag(method, invocation.ArgumentList) is { } owns)
+                if (OwnershipFlag(method, invocation.ArgumentList, recursion) is { } owns)
                 {
                     if (owns)
                     {
@@ -173,7 +172,7 @@ internal static partial class Disposable
             return OwnershipTransfer.IsTransferred(target.Symbol, recursion.SemanticModel.Compilation);
         }
 
-        if (OwnershipFlag(constructor, argumentList) is { } owns)
+        if (OwnershipFlag(constructor, argumentList, recursion) is { } owns)
         {
             return owns;
         }
@@ -209,30 +208,27 @@ internal static partial class Disposable
                OwnershipTransfer.IsTransferred(target.Symbol, recursion.SemanticModel.Compilation);
     }
 
-    // A flag of the .NET conventions decides whether the constructor or method acquires ownership of its disposable argument: null when there is no flag, false when its value is not a literal.
-    private static bool? OwnershipFlag(IMethodSymbol method, ArgumentListSyntax argumentList)
+    // A flag of the .NET conventions decides whether the constructor or method acquires ownership of its disposable argument: null when there is no flag, false when its value is not a constant.
+    private static bool? OwnershipFlag(IMethodSymbol method, ArgumentListSyntax argumentList, Recursion recursion)
     {
         foreach (var parameter in method.Parameters)
         {
             if (parameter.Type.SpecialType == SpecialType.System_Boolean &&
                 IsOwnershipFlag(parameter.Name, out var ownsWhen))
             {
-                return EffectiveValue(parameter, argumentList) == ownsWhen;
+                return EffectiveValue(parameter) == ownsWhen;
             }
         }
 
         return null;
 
-        static bool? EffectiveValue(IParameterSymbol parameter, ArgumentListSyntax argumentList)
+        bool? EffectiveValue(IParameterSymbol parameter)
         {
             if (argumentList.TryFind(parameter, out var argument))
             {
-                return argument.Expression switch
-                {
-                    LiteralExpressionSyntax { RawKind: (int)SyntaxKind.FalseLiteralExpression } => false,
-                    LiteralExpressionSyntax { RawKind: (int)SyntaxKind.TrueLiteralExpression } => true,
-                    _ => null,
-                };
+                return recursion.SemanticModel.TryGetConstantValue(argument.Expression, recursion.CancellationToken, out bool value)
+                    ? value
+                    : null;
             }
 
             return parameter.HasExplicitDefaultValue ? parameter.ExplicitDefaultValue as bool? : null;
