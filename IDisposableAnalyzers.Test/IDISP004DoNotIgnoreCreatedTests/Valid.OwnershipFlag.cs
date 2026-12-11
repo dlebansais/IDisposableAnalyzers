@@ -37,6 +37,7 @@ internal static partial class Valid
     [TestCase("new System.Net.Http.HttpMessageInvoker(new System.Net.Http.HttpClientHandler())")]
     [TestCase("new System.Resources.ResourceWriter(System.IO.File.OpenRead(string.Empty))")]
     [TestCase("System.Xml.XmlDictionaryReader.CreateBinaryReader(System.IO.File.OpenRead(string.Empty), System.Xml.XmlDictionaryReaderQuotas.Max)")]
+    [TestCase("new System.Security.Cryptography.CryptoStream(System.IO.File.OpenRead(string.Empty), transform, System.Security.Cryptography.CryptoStreamMode.Read)")]
     public static void InlineOwnedThroughOwnershipFlag(string expression)
     {
         var code = """
@@ -48,7 +49,7 @@ internal static partial class Valid
                 {
                     private const bool LeaveOpenFalse = false;
 
-                    public static void M()
+                    public static void M(System.Security.Cryptography.ICryptoTransform transform)
                     {
                         using var wrapper = EXPRESSION;
                         GC.KeepAlive(wrapper);

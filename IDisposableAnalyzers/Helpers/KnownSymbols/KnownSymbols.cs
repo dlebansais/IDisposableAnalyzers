@@ -17,6 +17,7 @@ internal static class KnownSymbols
     internal static readonly QualifiedType File = new("System.IO.File");
     internal static readonly QualifiedType FileInfo = new("System.IO.FileInfo");
     internal static readonly QualifiedType CryptoStream = Create("System.Security.Cryptography.CryptoStream");
+    internal static readonly QualifiedType ICryptoTransform = Create("System.Security.Cryptography.ICryptoTransform");
     internal static readonly QualifiedType DeflateStream = Create("System.IO.Compression.DeflateStream");
     internal static readonly QualifiedType GZipStream = Create("System.IO.Compression.GZipStream");
     internal static readonly QualifiedType BrotliStream = Create("System.IO.Compression.BrotliStream");

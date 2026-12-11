@@ -173,6 +173,13 @@ internal static partial class Disposable
             return OwnershipTransfer.IsTransferred(target.Symbol, recursion.SemanticModel.Compilation);
         }
 
+        // CryptoStream owns its stream, but never disposes its transform.
+        if (constructor.ContainingType == KnownSymbols.CryptoStream &&
+            target.Symbol.Type == KnownSymbols.ICryptoTransform)
+        {
+            return false;
+        }
+
         if (OwnershipFlag(constructor, argumentList, recursion) is { } owns)
         {
             return owns;

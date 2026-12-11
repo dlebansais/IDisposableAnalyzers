@@ -77,6 +77,32 @@ internal static partial class Diagnostics
             RoslynAssert.Diagnostics(Analyzer, ExpectedDiagnostic, code);
         }
 
+        [TestCase("System.Security.Cryptography.SHA256.Create()", "new System.Security.Cryptography.CryptoStream(System.IO.Stream.Null, inner, System.Security.Cryptography.CryptoStreamMode.Write)")]
+        [TestCase("System.Security.Cryptography.SHA256.Create()", "new System.Security.Cryptography.CryptoStream(System.IO.Stream.Null, inner, System.Security.Cryptography.CryptoStreamMode.Write, leaveOpen: false)")]
+        [TestCase("System.Security.Cryptography.SHA256.Create()", "new System.Security.Cryptography.CryptoStream(System.IO.Stream.Null, inner, System.Security.Cryptography.CryptoStreamMode.Write, leaveOpen: true)")]
+        [TestCase("new System.Security.Cryptography.FromBase64Transform()", "new System.Security.Cryptography.CryptoStream(System.IO.Stream.Null, inner, System.Security.Cryptography.CryptoStreamMode.Write)")]
+        public static void TransformNotOwnedByCryptoStream(string creation, string expression)
+        {
+            var code = """
+                namespace N
+                {
+                    using System;
+
+                    public static class C
+                    {
+                        public static void M()
+                        {
+                            ↓var inner = CREATION;
+                            using var wrapper = EXPRESSION;
+                            GC.KeepAlive(wrapper);
+                        }
+                    }
+                }
+                """.AssertReplace("CREATION", creation).AssertReplace("EXPRESSION", expression);
+
+            RoslynAssert.Diagnostics(Analyzer, ExpectedDiagnostic, code);
+        }
+
         [TestCase("((System.Xml.IXmlTextWriterInitializer)writer).SetOutput(stream, System.Text.Encoding.UTF8, ownsStream: false)")]
         [TestCase("resources.AddResource(\"a\", stream, closeAfterWrite: false)")]
         [TestCase("resources.AddResource(\"a\", stream)")]

@@ -26,7 +26,7 @@ When the argument is not a constant, such as a variable or a `static readonly` f
 
 The parameter is recognized by its name, in any constructor or method, so a type of your own or of a library that follows the same convention is handled the same way. It applies to the arguments of the call, and to the receiver of an extension method such as `stream.Wrap(leaveOpen: true)`.
 
-The analyzers also know the .NET constructors and methods without such a parameter that acquire ownership: the types that wrap a stream or a handler, such as `StreamReader`, `GZipStream`, `TarWriter`, `ResourceWriter`, `XmlTextReader` or `HttpClient`; the readers and writers created by `XmlDictionaryReader`, `XmlDictionaryWriter` and `JsonReaderWriterFactory`, which own their stream; and `WebSocketStream.Create` with a close timeout, which owns its WebSocket.
+The analyzers also know the .NET constructors and methods without such a parameter that acquire ownership: the types that wrap a stream or a handler, such as `StreamReader`, `GZipStream`, `TarWriter`, `ResourceWriter`, `XmlTextReader` or `HttpClient`; the readers and writers created by `XmlDictionaryReader`, `XmlDictionaryWriter` and `JsonReaderWriterFactory`, which own their stream; and `WebSocketStream.Create` with a close timeout, which owns its WebSocket. `CryptoStream` owns its stream, but never its `ICryptoTransform`, whatever the value of `leaveOpen`.
 
 ## The AcquireOwnership attribute
 

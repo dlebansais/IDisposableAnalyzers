@@ -13,6 +13,8 @@ internal static partial class Diagnostics
         [TestCase("new System.Net.Sockets.NetworkStream(↓new System.Net.Sockets.Socket(System.Net.Sockets.SocketType.Stream, System.Net.Sockets.ProtocolType.Tcp))")]
         [TestCase("System.Xml.XmlDictionaryWriter.CreateTextWriter(↓System.IO.File.OpenRead(string.Empty), System.Text.Encoding.UTF8, ownsStream: false)")]
         [TestCase("System.Text.Encoding.CreateTranscodingStream(↓System.IO.File.OpenRead(string.Empty), System.Text.Encoding.UTF8, System.Text.Encoding.Unicode, leaveOpen: true)")]
+        [TestCase("new System.Security.Cryptography.CryptoStream(System.IO.Stream.Null, ↓System.Security.Cryptography.SHA256.Create(), System.Security.Cryptography.CryptoStreamMode.Write)")]
+        [TestCase("new System.Security.Cryptography.CryptoStream(System.IO.Stream.Null, ↓new System.Security.Cryptography.FromBase64Transform(), System.Security.Cryptography.CryptoStreamMode.Write, leaveOpen: false)")]
         public static void InlineNotOwned(string expression)
         {
             var code = """
