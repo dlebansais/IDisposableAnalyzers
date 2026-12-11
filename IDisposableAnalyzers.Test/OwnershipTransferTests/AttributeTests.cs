@@ -289,6 +289,91 @@ internal static class AttributeTests
         Assert.That(Analysis.Diagnostics(Registry + AttributeCode.Attribute + Caller, json: null), Is.Empty);
     }
 
+    // The receiver of an extension method that acquires ownership, called with ?. instead of a dot.
+    [Test]
+    public static void ConditionalAccessReceiver()
+    {
+        const string Library = """
+            namespace N
+            {
+                using System;
+                using IDisposableAnalyzers;
+
+                public sealed class A : IDisposable
+                {
+                    public void Dispose() { }
+                }
+
+                public sealed class D : IDisposable
+                {
+                    private A? a;
+
+                    public void Init([AcquireOwnership] A a)
+                    {
+                        this.a?.Dispose();
+                        this.a = a;
+                    }
+
+                    public void Dispose() => this.a?.Dispose();
+                }
+
+                public static class Ext
+                {
+                    public static int MoveTo([AcquireOwnership] this A a, D d)
+                    {
+                        d.Init(a);
+                        return 1;
+                    }
+                }
+            }
+
+            """;
+        const string Caller = """
+            namespace M
+            {
+                using System;
+                using N;
+
+                public static class Helper
+                {
+                    public static IDisposable Local(bool condition)
+                    {
+                        A? a = condition ? new A() : null;
+                        D d = new();
+                        a?.MoveTo(d);
+                        return d;
+                    }
+
+                    public static IDisposable Chained(bool condition)
+                    {
+                        A? a = condition ? new A() : null;
+                        D d = new();
+                        _ = a?.MoveTo(d).ToString();
+                        return d;
+                    }
+
+                    public static IDisposable Created()
+                    {
+                        D d = new();
+                        new A()?.MoveTo(d);
+                        return d;
+                    }
+
+                    public static string? OtherReceiver(bool condition)
+                    {
+                        A? a = condition ? new A() : null;
+                        return a?.ToString();
+                    }
+                }
+            }
+            """;
+        var withoutAttribute = Library.Replace("[AcquireOwnership] this", "this", StringComparison.Ordinal);
+        using var scope = Assert.EnterMultipleScope();
+        Assert.That(Analysis.Diagnostics(Caller, json: null, library: withoutAttribute + AttributeCode.Attribute), Is.EqualTo(["IDISP001 10", "IDISP001 18", "IDISP004 27", "IDISP001 33"]));
+        Assert.That(Analysis.Diagnostics(Caller, json: null, library: Library + AttributeCode.Attribute), Is.EqualTo(["IDISP001 33"]));
+        Assert.That(Analysis.Diagnostics(Library + AttributeCode.Attribute, json: null), Is.Empty);
+    }
+
     [Test]
     public static void SetterInTheConfiguration()
     {

@@ -67,7 +67,7 @@ public sealed class Reader : IDisposable
 | Target | Who acquires ownership
 | :-- | :--
 | A parameter of a constructor or method | The constructor or method: it disposes the argument, now or later.
-| The `this` parameter of an extension method | The extension method, as for any other parameter.
+| The `this` parameter of an extension method | The extension method, as for any other parameter, whether it is called with `.` or `?.`.
 | A parameter of an indexer | The instance: it disposes the argument, now or later.
 | A property | The instance: assigning the property hands the value over. It is the counterpart of a constructor parameter for a disposable that can be replaced.
 

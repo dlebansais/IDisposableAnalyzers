@@ -225,6 +225,51 @@ internal static class ConfigurationFileTests
         Assert.That(Analysis.Diagnostics(Caller, Code.Configuration("Library", entry), library: Code.Types + Library), Is.EqualTo(expected));
     }
 
+    // The receiver of an extension method that acquires ownership, called with a dot or with ?.
+    [Test]
+    public static void ReceiverOfExtensionMethod()
+    {
+        const string Entry = "0|N.Mover.MoveTo(N.A, N.D)|Mover|N";
+        const string Library = """
+            namespace N
+            {
+                public static class Mover
+                {
+                    public static void MoveTo(this A a, D d) => d.Init(a);
+                }
+            }
+            """;
+        const string Caller = """
+            namespace M
+            {
+                using System;
+                using N;
+
+                public static class Helper
+                {
+                    public static IDisposable Dot()
+                    {
+                        A a = new();
+                        D d = new();
+                        a.MoveTo(d);
+                        return d;
+                    }
+
+                    public static IDisposable ConditionalAccess(bool condition)
+                    {
+                        A? a = condition ? new A() : null;
+                        D d = new();
+                        a?.MoveTo(d);
+                        return d;
+                    }
+                }
+            }
+            """;
+        using var scope = Assert.EnterMultipleScope();
+        Assert.That(Analysis.Diagnostics(Caller, json: null, library: Code.Types + Library), Is.EqualTo(["IDISP001 10", "IDISP001 18"]));
+        Assert.That(Analysis.Diagnostics(Caller, Code.Configuration("Library", Entry), library: Code.Types + Library), Is.Empty);
+    }
+
     // An indexer has no method: the entry names the indexer, for the caller and in its accessors.
     [Test]
     public static void IndexerParameter()

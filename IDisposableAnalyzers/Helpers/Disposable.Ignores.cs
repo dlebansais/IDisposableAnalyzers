@@ -127,11 +127,28 @@ internal static partial class Disposable
     // The receiver of an extension method is its first parameter, which may acquire ownership.
     private static bool IsReceiverAcquiredByExtension(ExpressionSyntax candidate, Recursion recursion)
     {
-        return candidate is { Parent: MemberAccessExpressionSyntax { Parent: InvocationExpressionSyntax invocation } memberAccess } &&
-               memberAccess.Expression == candidate &&
+        return InvocationOn(candidate) is { } invocation &&
                recursion.SemanticModel.TryGetSymbol(invocation, recursion.CancellationToken, out var method) &&
                method is { ReducedFrom.Parameters: { Length: > 0 } parameters } &&
                OwnershipTransfer.IsTransferred(parameters[0], recursion.SemanticModel.Compilation);
+    }
+
+    // The invocation x.M() or x?.M() of which the candidate x is the receiver.
+    private static InvocationExpressionSyntax? InvocationOn(ExpressionSyntax candidate)
+    {
+        return candidate.Parent switch
+        {
+            MemberAccessExpressionSyntax { Parent: InvocationExpressionSyntax invocation } memberAccess
+                when memberAccess.Expression == candidate
+                => invocation,
+
+            // The binding of the receiver is the first one, before those of a nested ?. in an argument, as in x?.M(y?.N()).
+            ConditionalAccessExpressionSyntax conditionalAccess
+                when conditionalAccess.Expression == candidate &&
+                     conditionalAccess.WhenNotNull.DescendantNodesAndSelf().FirstOrDefault(x => x is MemberBindingExpressionSyntax or ElementBindingExpressionSyntax) is MemberBindingExpressionSyntax { Parent: InvocationExpressionSyntax invocation }
+                => invocation,
+            _ => null,
+        };
     }
 
     // An indexer has no method to call: the parameter that receives an argument is a parameter of the indexer.
