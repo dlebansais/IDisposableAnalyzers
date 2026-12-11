@@ -64,9 +64,21 @@ internal class OwnershipTransferAnalyzer : DiagnosticAnalyzer
 
         foreach (var option in configuration.Options)
         {
-            if (AssembliesOfNearMatches(option, context.Compilation, context.CancellationToken) is { Length: > 0 } assemblies)
+            var matches = Matches(option, context.Compilation, context.CancellationToken);
+            if (AssembliesOfNearMatches(matches) is { Length: > 0 } assemblies)
             {
                 Report($"'{option.Symbol}' is in {string.Join(", ", assemblies.Select(x => $"'{x}'"))}, which does not start with '{option.Assembly}'. The entry is applied anyway.", option.AssemblySpan);
+            }
+
+            // As for the attribute, an entry on an out or ref parameter is ignored.
+            switch (RefKindOfMatchedParameter(option, matches))
+            {
+                case RefKind.Out:
+                    Report($"Parameter {option.Parameter} of '{option.Symbol}' is an out parameter, whose value the caller acquires: the entry is ignored.", option.Span);
+                    break;
+                case RefKind.Ref:
+                    Report($"Parameter {option.Parameter} of '{option.Symbol}' is a ref parameter, which passes its value both ways: the entry is ignored.", option.Span);
+                    break;
             }
         }
 
@@ -77,13 +89,46 @@ internal class OwnershipTransferAnalyzer : DiagnosticAnalyzer
         }
     }
 
-    // The assemblies of the members that match everything but the assembly, empty when one matches fully.
-    private static string[]? AssembliesOfNearMatches(OwnershipTransferOption option, Compilation compilation, CancellationToken cancellationToken)
+    // The assemblies of the members that match everything but the assembly, null when one matches fully.
+    private static string[]? AssembliesOfNearMatches(List<(ISymbol Member, OwnershipTransferOption.MatchKind Kind)> matches)
     {
-        var assemblies = new SortedSet<string>(System.StringComparer.Ordinal);
-        var hasFullMatch = false;
+        if (matches.Any(x => x.Kind == OwnershipTransferOption.MatchKind.Full))
+        {
+            return null;
+        }
+
+        return matches.Select(x => x.Member.ContainingAssembly.Name)
+                      .Distinct()
+                      .OrderBy(x => x, System.StringComparer.Ordinal)
+                      .ToArray();
+    }
+
+    // The kind of the first out or ref parameter that the entry names, None when there is none.
+    private static RefKind RefKindOfMatchedParameter(OwnershipTransferOption option, List<(ISymbol Member, OwnershipTransferOption.MatchKind Kind)> matches)
+    {
+        foreach (var (member, _) in matches)
+        {
+            var parameters = member switch
+            {
+                IMethodSymbol method => method.Parameters,
+                IPropertySymbol property => property.Parameters,
+                _ => ImmutableArray<IParameterSymbol>.Empty,
+            };
+            if (parameters[option.Parameter].RefKind is RefKind.Out or RefKind.Ref)
+            {
+                return parameters[option.Parameter].RefKind;
+            }
+        }
+
+        return RefKind.None;
+    }
+
+    // The constructors, methods and indexers that the entry matches, fully or but for the assembly.
+    private static List<(ISymbol Member, OwnershipTransferOption.MatchKind Kind)> Matches(OwnershipTransferOption option, Compilation compilation, CancellationToken cancellationToken)
+    {
+        var matches = new List<(ISymbol Member, OwnershipTransferOption.MatchKind Kind)>();
         VisitNamespace(compilation.GlobalNamespace);
-        return hasFullMatch ? null : assemblies.ToArray();
+        return matches;
 
         void VisitNamespace(INamespaceSymbol ns)
         {
@@ -137,14 +182,9 @@ internal class OwnershipTransferAnalyzer : DiagnosticAnalyzer
             if (option.Parameter >= 0 &&
                 option.Parameter < parameterCount)
             {
-                switch (option.Match(option.Parameter, member))
+                if (option.Match(option.Parameter, member) is var kind and not OwnershipTransferOption.MatchKind.None)
                 {
-                    case OwnershipTransferOption.MatchKind.Full:
-                        hasFullMatch = true;
-                        break;
-                    case OwnershipTransferOption.MatchKind.AllButAssembly:
-                        assemblies.Add(member.ContainingAssembly.Name);
-                        break;
+                    matches.Add((member, kind));
                 }
             }
         }

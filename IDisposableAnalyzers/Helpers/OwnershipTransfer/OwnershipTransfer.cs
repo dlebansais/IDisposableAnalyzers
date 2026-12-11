@@ -27,10 +27,16 @@ internal static class OwnershipTransfer
 
     /// <summary>
     /// Gets whether the parameter acquires ownership of the instance passed to it: it has the AcquireOwnership attribute, it is the value of a property setter with the attribute,
-    /// or an entry of the configuration matches it, also when only its assembly differs.
+    /// or an entry of the configuration matches it, also when only its assembly differs. An out or ref parameter never does.
     /// </summary>
     internal static bool IsTransferred(IParameterSymbol parameter, Compilation compilation)
     {
+        // An out or ref parameter does not acquire ownership: the value of an out parameter goes to the caller, a ref parameter passes it both ways.
+        if (parameter.RefKind is RefKind.Out or RefKind.Ref)
+        {
+            return false;
+        }
+
         return HasAttribute(parameter) ||
                IsConfigured(parameter, compilation);
     }
@@ -69,14 +75,8 @@ internal static class OwnershipTransfer
         }
     }
 
-    // An out or ref parameter does not acquire ownership: the value of an out parameter goes to the caller, a ref parameter passes it both ways.
     private static bool HasAttribute(IParameterSymbol parameter)
     {
-        if (parameter.RefKind is RefKind.Out or RefKind.Ref)
-        {
-            return false;
-        }
-
         foreach (var candidate in Distinct(parameter, parameter.OriginalDefinition))
         {
             if (candidate.GetAttributes().Any(x => IsAcquireOwnership(x)))

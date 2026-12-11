@@ -106,6 +106,70 @@ internal static class ConfigurationProblemTests
         Assert.That(Analysis.Diagnostics(Code.Callers, Code.Configuration("Library", "0|N.B.B(N.A)|C|N"), library: Code.Types), Is.EqualTo(LibraryWithoutConfiguration));
     }
 
+    // As for the attribute, an entry on an out or ref parameter is ignored and reported.
+    [TestCase("0|N.L.Swap(ref N.A)|L|N", "IDISP027 IDisposableAnalyzers.json(3): Parameter 0 of 'N.L.Swap(ref N.A)' is a ref parameter, which passes its value both ways: the entry is ignored.")]
+    [TestCase("0|N.L.Create(out N.A)|L|N", "IDISP027 IDisposableAnalyzers.json(3): Parameter 0 of 'N.L.Create(out N.A)' is an out parameter, whose value the caller acquires: the entry is ignored.")]
+    public static void EntryOnOutOrRefParameterIsIgnoredInTheCallee(string entry, string expected)
+    {
+        const string Source = """
+            namespace N
+            {
+                using System;
+
+                public sealed class A : IDisposable
+                {
+                    public void Dispose() { }
+                }
+
+                public static class L
+                {
+                    public static void Swap(ref A a) => a.Dispose();
+
+                    public static void Create(out A created) => created = new();
+                }
+            }
+            """;
+        var withoutConfiguration = Analysis.Diagnostics(Source, json: null);
+        using var scope = Assert.EnterMultipleScope();
+        Assert.That(withoutConfiguration, Is.EqualTo(["IDISP007 12"]));
+        Assert.That(Analysis.Diagnostics(Source, Code.Configuration("Project", entry)), Is.EqualTo([.. withoutConfiguration, expected]));
+    }
+
+    [Test]
+    public static void EntryOnRefParameterIsIgnoredInTheCaller()
+    {
+        const string Library = """
+            namespace N
+            {
+                public static class L
+                {
+                    public static void Swap(ref A a) { }
+                }
+            }
+            """;
+        const string Caller = """
+            namespace M
+            {
+                using N;
+
+                public static class Helper
+                {
+                    public static void Run()
+                    {
+                        A a = new();
+                        L.Swap(ref a);
+                    }
+                }
+            }
+            """;
+        var withoutConfiguration = Analysis.Diagnostics(Caller, json: null, library: Code.Types + Library);
+        using var scope = Assert.EnterMultipleScope();
+        Assert.That(withoutConfiguration, Does.Contain("IDISP001 9"));
+        Assert.That(
+            Analysis.Diagnostics(Caller, Code.Configuration("Library", "0|N.L.Swap(ref N.A)|L|N"), library: Code.Types + Library),
+            Is.EqualTo([.. withoutConfiguration, "IDISP027 IDisposableAnalyzers.json(3): Parameter 0 of 'N.L.Swap(ref N.A)' is a ref parameter, which passes its value both ways: the entry is ignored."]));
+    }
+
     // An object with a property whose value is the given number of nested arrays.
     private static string NestedArrays(int count) => $"{{\"a\":{new string('[', count)}{new string(']', count)}}}";
 }

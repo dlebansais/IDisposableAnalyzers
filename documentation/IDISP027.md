@@ -12,7 +12,7 @@
 
 ## Description
 
-The IDisposableAnalyzers.json file is not valid JSON, has an invalid entry, or names an assembly that does not contain the constructor or method of an entry; or the AcquireOwnership attribute is on an out or ref parameter, where it is ignored.
+The IDisposableAnalyzers.json file is not valid JSON, has an invalid entry, or names an assembly that does not contain the constructor or method of an entry; or the AcquireOwnership attribute or an entry is on an out or ref parameter, where it is ignored.
 
 ## Motivation
 
@@ -30,7 +30,7 @@ In the `IDisposableAnalyzers.json` file:
 
 The format of the file is described in [Ownership transfer](OwnershipTransfer.md#configuration-file).
 
-On an `out` or `ref` parameter, remove the `AcquireOwnership` attribute: the value of an `out` parameter goes to the caller, which acquires ownership of it anyway, and a `ref` parameter passes its value both ways.
+On an `out` or `ref` parameter, remove the `AcquireOwnership` attribute, or the entry of the `IDisposableAnalyzers.json` file: the value of an `out` parameter goes to the caller, which acquires ownership of it anyway, and a `ref` parameter passes its value both ways.
 
 <!-- start generated config severity -->
 ## Configure severity
