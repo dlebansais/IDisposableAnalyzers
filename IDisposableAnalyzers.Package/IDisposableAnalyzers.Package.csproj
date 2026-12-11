@@ -5,7 +5,8 @@
     <PackageId>dlebansais.IDisposableAnalyzers</PackageId>
     <IncludeBuildOutput>false</IncludeBuildOutput>
     <SuppressDependenciesWhenPacking>true</SuppressDependenciesWhenPacking>
-    <GeneratePackageOnBuild>true</GeneratePackageOnBuild>
+    <!-- dotnet build creates the package. dotnet pack sets _IsPacking: without GeneratePackageOnBuild, Pack builds first instead of packing the files of an earlier build. -->
+    <GeneratePackageOnBuild Condition="'$(_IsPacking)' != 'true'">true</GeneratePackageOnBuild>
     <TargetsForTfmSpecificContentInPackage>$(TargetsForTfmSpecificContentInPackage);AddAnalyzersToPackage</TargetsForTfmSpecificContentInPackage>
   </PropertyGroup>
 
