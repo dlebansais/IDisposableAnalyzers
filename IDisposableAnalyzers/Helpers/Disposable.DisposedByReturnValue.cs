@@ -112,7 +112,7 @@ internal static partial class Disposable
                     return true;
                 }
 
-                if (OwnershipFlag(method, invocation.ArgumentList, recursion) is { } owns)
+                if (OwnershipFlag(invocation, recursion) is { } owns)
                 {
                     if (owns)
                     {
@@ -146,7 +146,8 @@ internal static partial class Disposable
 
             // The receiver in the static form of a call to a method of an extension block declared in source: the parameter belongs to the block.
             case { Symbol.ContainingSymbol: INamedTypeSymbol { IsExtension: true }, Source.Parent: ArgumentListSyntax { Parent: InvocationExpressionSyntax invocation } }
-                when OwnershipTransfer.IsTransferred(target.Symbol, target.Declaration, recursion.SemanticModel, recursion.CancellationToken):
+                when OwnershipFlag(invocation, recursion) is true ||
+                     OwnershipTransfer.IsTransferred(target.Symbol, target.Declaration, recursion.SemanticModel, recursion.CancellationToken):
                 creation = invocation;
                 return true;
         }
@@ -206,6 +207,31 @@ internal static partial class Disposable
 
         return DisposedByReturnValue(target, recursion) ||
                OwnershipTransfer.IsTransferred(target.Symbol, recursion.SemanticModel.Compilation);
+    }
+
+    // The parameters of the symbol that the invocation binds to match its arguments, in the reduced and in the static form of a call to an extension method.
+    private static bool? OwnershipFlag(InvocationExpressionSyntax invocation, Recursion recursion)
+    {
+        return recursion.SemanticModel.TryGetSymbol(invocation, recursion.CancellationToken, out var method)
+            ? OwnershipFlag(method, invocation.ArgumentList, recursion)
+            : null;
+    }
+
+    // The flag of an extension method applies to its receiver, as to its arguments. The target is the receiver, or the invocation when the receiver is not next to it as in x?.M1().M2().
+    private static bool? OwnershipFlagOfReceiver(SyntaxNode source, ISymbol symbol, Recursion recursion)
+    {
+        return symbol switch
+        {
+            IParameterSymbol { Ordinal: 0, ContainingSymbol: IMethodSymbol { IsExtensionMethod: true } }
+                when source is ExpressionSyntax receiver &&
+                     InvocationOn(receiver) is { } invocation
+                => OwnershipFlag(invocation, recursion),
+            IMethodSymbol method
+                when source is InvocationExpressionSyntax invocation &&
+                     OwnershipTransfer.Receiver(method) is { }
+                => OwnershipFlag(invocation, recursion),
+            _ => null,
+        };
     }
 
     // A flag of the .NET conventions decides whether the constructor or method acquires ownership of its disposable argument: null when there is no flag, false when its value is not a constant.
@@ -272,21 +298,21 @@ internal static partial class Disposable
                closeTimeout.Type == KnownSymbols.TimeSpan;
     }
 
-    // AuthenticatedStream types such as SslStream and NegotiateStream name the parameter leaveInnerStreamOpen.
-    private static bool TryFindLeaveOpenParameter(IMethodSymbol method, [NotNullWhen(true)] out IParameterSymbol? parameter)
-        => method.TryFindParameter("leaveOpen", out parameter) ||
-           method.TryFindParameter("leaveInnerStreamOpen", out parameter);
-
     private static bool DisposedByReturnValue<TSource, TSymbol, TNode>(Target<TSource, TSymbol, TNode> target, Recursion recursion)
         where TSource : SyntaxNode
         where TSymbol : ISymbol
         where TNode : SyntaxNode
     {
+        if (OwnershipFlagOfReceiver(target.Source, target.Symbol, recursion) is { } owns)
+        {
+            return owns;
+        }
+
         switch (target.Symbol)
         {
             case IParameterSymbol { ContainingSymbol: IMethodSymbol method }
-                when LeavesOpen(method) is { } leavesOpen:
-                return !leavesOpen;
+                when IsGuReactiveExtension(method):
+                return true;
             case IMethodSymbol { ReturnsVoid: true }:
             case IMethodSymbol { ReturnType.MetadataName: "Task" }:
                 return false;
@@ -350,26 +376,10 @@ internal static partial class Disposable
             return walker.IsMemberDisposed(parameter);
         }
 
-        bool? LeavesOpen(IMethodSymbol method)
+        static bool IsGuReactiveExtension(IMethodSymbol method)
         {
-            if (TryFindLeaveOpenParameter(method, out var leaveOpenParameter))
-            {
-                if (target.Source is InvocationExpressionSyntax { Parent: MemberAccessExpressionSyntax { Parent: InvocationExpressionSyntax parent } } &&
-                    parent.TryFindArgument(leaveOpenParameter, out var leaveOpenArgument))
-                {
-                    return leaveOpenArgument.Expression is LiteralExpressionSyntax { Token.ValueText: "true" };
-                }
-
-                return leaveOpenParameter.HasExplicitDefaultValue &&
-                       leaveOpenParameter.ExplicitDefaultValue is true;
-            }
-
-            return method switch
-            {
-                { IsExtensionMethod: true, ContainingType.ContainingNamespace: { MetadataName: "Reactive", ContainingNamespace.MetadataName: "Gu" } } => false,
-                { IsExtensionMethod: true, ContainingType.ContainingNamespace: { MetadataName: "Reactive", ContainingNamespace: { MetadataName: "Wpf", ContainingNamespace.MetadataName: "Gu" } } } => false,
-                _ => null,
-            };
+            return method is { IsExtensionMethod: true, ContainingType.ContainingNamespace: { MetadataName: "Reactive", ContainingNamespace.MetadataName: "Gu" } }
+                          or { IsExtensionMethod: true, ContainingType.ContainingNamespace: { MetadataName: "Reactive", ContainingNamespace: { MetadataName: "Wpf", ContainingNamespace.MetadataName: "Gu" } } };
         }
     }
 }

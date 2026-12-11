@@ -24,7 +24,7 @@ A method that returns a disposable, directly or through an `out` parameter, alwa
 
 When the argument is not a constant, such as a variable or a `static readonly` field, the analyzers cannot know its value, and assume that the caller keeps ownership.
 
-The parameter is recognized by its name, in any constructor or method, so a type of your own or of a library that follows the same convention is handled the same way.
+The parameter is recognized by its name, in any constructor or method, so a type of your own or of a library that follows the same convention is handled the same way. It applies to the arguments of the call, and to the receiver of an extension method such as `stream.Wrap(leaveOpen: true)`.
 
 The analyzers also know the .NET constructors and methods without such a parameter that acquire ownership: the types that wrap a stream or a handler, such as `StreamReader`, `GZipStream` or `HttpClient`; the `XmlDictionaryWriter` and `JsonReaderWriterFactory` writers, which own their stream; and `WebSocketStream.Create` with a close timeout, which owns its WebSocket.
 
