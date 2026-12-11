@@ -194,13 +194,19 @@ internal static partial class Disposable
             constructor.ContainingType == KnownSymbols.StreamMemoryBlockProvider ||
             constructor.ContainingType == KnownSymbols.ECDsaCng ||
             constructor.ContainingType == KnownSymbols.SslStream ||
-            constructor.ContainingType == KnownSymbols.NegotiateStream)
+            constructor.ContainingType == KnownSymbols.NegotiateStream ||
+            constructor.ContainingType == KnownSymbols.TarWriter ||
+            constructor.ContainingType == KnownSymbols.ResourceReader ||
+            constructor.ContainingType == KnownSymbols.ResourceWriter ||
+            constructor.ContainingType == KnownSymbols.XmlTextReader ||
+            constructor.ContainingType == KnownSymbols.XmlTextWriter)
         {
             return true;
         }
 
+        // HttpClient derives from HttpMessageInvoker.
         if (target.Symbol.Type.IsAssignableTo(KnownSymbols.HttpMessageHandler, recursion.SemanticModel.Compilation) &&
-            constructor.ContainingType.IsAssignableTo(KnownSymbols.HttpClient, recursion.SemanticModel.Compilation))
+            constructor.ContainingType.IsAssignableTo(KnownSymbols.HttpMessageInvoker, recursion.SemanticModel.Compilation))
         {
             return true;
         }
@@ -282,14 +288,15 @@ internal static partial class Disposable
         }
     }
 
-    // The overloads without the flag: the writers of XmlDictionaryWriter and JsonReaderWriterFactory own their stream, and WebSocketStream.Create with a close timeout owns its WebSocket.
+    // The overloads without the flag: the readers and writers of XmlDictionaryReader, XmlDictionaryWriter and JsonReaderWriterFactory own the stream, reader or writer that is their first argument, and WebSocketStream.Create with a close timeout owns its WebSocket.
     private static bool OwnsByDefault(IMethodSymbol method, IParameterSymbol parameter)
     {
-        if (method.ContainingType == KnownSymbols.XmlDictionaryWriter ||
+        if (method.ContainingType == KnownSymbols.XmlDictionaryReader ||
+            method.ContainingType == KnownSymbols.XmlDictionaryWriter ||
             method.ContainingType == KnownSymbols.JsonReaderWriterFactory)
         {
             return method.Name.StartsWith("Create", System.StringComparison.Ordinal) &&
-                   parameter.Type == KnownSymbols.Stream;
+                   parameter.Ordinal == 0;
         }
 
         return method.ContainingType == KnownSymbols.WebSocketStream &&

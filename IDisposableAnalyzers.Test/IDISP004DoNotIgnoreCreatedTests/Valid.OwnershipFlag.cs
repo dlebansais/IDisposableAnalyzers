@@ -33,6 +33,10 @@ internal static partial class Valid
     [TestCase("System.Xml.XmlDictionaryWriter.CreateTextWriter(System.IO.File.OpenRead(string.Empty))")]
     [TestCase("new System.IO.StreamReader(System.IO.File.OpenRead(string.Empty), System.Text.Encoding.UTF8, true, 1024, LeaveOpenFalse)")]
     [TestCase("System.Text.Encoding.CreateTranscodingStream(System.IO.File.OpenRead(string.Empty), System.Text.Encoding.UTF8, System.Text.Encoding.Unicode)")]
+    [TestCase("new System.Formats.Tar.TarWriter(System.IO.File.OpenRead(string.Empty))")]
+    [TestCase("new System.Net.Http.HttpMessageInvoker(new System.Net.Http.HttpClientHandler())")]
+    [TestCase("new System.Resources.ResourceWriter(System.IO.File.OpenRead(string.Empty))")]
+    [TestCase("System.Xml.XmlDictionaryReader.CreateBinaryReader(System.IO.File.OpenRead(string.Empty), System.Xml.XmlDictionaryReaderQuotas.Max)")]
     public static void InlineOwnedThroughOwnershipFlag(string expression)
     {
         var code = """

@@ -34,6 +34,12 @@ internal static class KnownSymbols
     internal static readonly QualifiedType TimeSpan = Create("System.TimeSpan");
     internal static readonly QualifiedType WebSocketStream = Create("System.Net.WebSockets.WebSocketStream");
     internal static readonly QualifiedType XmlDictionaryWriter = Create("System.Xml.XmlDictionaryWriter");
+    internal static readonly QualifiedType XmlDictionaryReader = Create("System.Xml.XmlDictionaryReader");
+    internal static readonly QualifiedType XmlTextReader = Create("System.Xml.XmlTextReader");
+    internal static readonly QualifiedType XmlTextWriter = Create("System.Xml.XmlTextWriter");
+    internal static readonly QualifiedType ResourceReader = Create("System.Resources.ResourceReader");
+    internal static readonly QualifiedType ResourceWriter = Create("System.Resources.ResourceWriter");
+    internal static readonly QualifiedType TarWriter = Create("System.Formats.Tar.TarWriter");
     internal static readonly QualifiedType JsonReaderWriterFactory = Create("System.Runtime.Serialization.Json.JsonReaderWriterFactory");
 
     internal static readonly TupleType Tuple = new("System.Tuple");
@@ -78,6 +84,7 @@ internal static class KnownSymbols
     internal static readonly QualifiedType Interlocked = new("System.Threading.Interlocked");
     internal static readonly QualifiedType INotifyCompletion = new("System.Runtime.CompilerServices.INotifyCompletion");
     internal static readonly QualifiedType HttpClient = new("System.Net.Http.HttpClient");
+    internal static readonly QualifiedType HttpMessageInvoker = new("System.Net.Http.HttpMessageInvoker");
     internal static readonly QualifiedType HttpMessageHandler = new("System.Net.Http.HttpMessageHandler");
     internal static readonly HttpResponseType HttpResponse = new();
     internal static readonly HttpResponseMessageType HttpResponseMessage = new();
