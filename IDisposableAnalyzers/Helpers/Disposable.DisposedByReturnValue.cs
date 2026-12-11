@@ -113,6 +113,23 @@ internal static partial class Disposable
                     return true;
                 }
 
+                if (OwnershipFlag(method, invocation.ArgumentList) is { } owns)
+                {
+                    if (owns)
+                    {
+                        creation = invocation;
+                        return true;
+                    }
+
+                    break;
+                }
+
+                if (OwnsByDefault(method, target.Symbol))
+                {
+                    creation = invocation;
+                    return true;
+                }
+
                 if (Disposable.IsAssignableFrom(method.ReturnType, recursion.SemanticModel.Compilation) &&
                     DisposedByReturnValue(target, recursion))
                 {
@@ -149,9 +166,9 @@ internal static partial class Disposable
             return false;
         }
 
-        if (TryFindLeaveOpenParameter(constructor, out var leaveOpenParameter))
+        if (OwnershipFlag(constructor, argumentList) is { } owns)
         {
-            return EffectiveValue(leaveOpenParameter) is false;
+            return owns;
         }
 
         if (constructor.ContainingType == KnownSymbols.BinaryReader ||
@@ -175,11 +192,6 @@ internal static partial class Disposable
             return true;
         }
 
-        if (constructor.TryFindParameter("disposeHandler", out var disposeHandlerParameter))
-        {
-            return EffectiveValue(disposeHandlerParameter) is true;
-        }
-
         if (target.Symbol.Type.IsAssignableTo(KnownSymbols.HttpMessageHandler, recursion.SemanticModel.Compilation) &&
             constructor.ContainingType.IsAssignableTo(KnownSymbols.HttpClient, recursion.SemanticModel.Compilation))
         {
@@ -188,8 +200,23 @@ internal static partial class Disposable
 
         return DisposedByReturnValue(target, recursion) ||
                OwnershipTransfer.IsTransferred(target.Symbol, recursion.SemanticModel.Compilation);
+    }
 
-        bool? EffectiveValue(IParameterSymbol parameter)
+    // A flag of the .NET conventions decides whether the constructor or method acquires ownership of its disposable argument: null when there is no flag, false when its value is not a literal.
+    private static bool? OwnershipFlag(IMethodSymbol method, ArgumentListSyntax argumentList)
+    {
+        foreach (var parameter in method.Parameters)
+        {
+            if (parameter.Type.SpecialType == SpecialType.System_Boolean &&
+                IsOwnershipFlag(parameter.Name, out var ownsWhen))
+            {
+                return EffectiveValue(parameter, argumentList) == ownsWhen;
+            }
+        }
+
+        return null;
+
+        static bool? EffectiveValue(IParameterSymbol parameter, ArgumentListSyntax argumentList)
         {
             if (argumentList.TryFind(parameter, out var argument))
             {
@@ -201,8 +228,45 @@ internal static partial class Disposable
                 };
             }
 
-            return parameter.ExplicitDefaultValue as bool?;
+            return parameter.HasExplicitDefaultValue ? parameter.ExplicitDefaultValue as bool? : null;
         }
+    }
+
+    private static bool IsOwnershipFlag(string name, out bool ownsWhen)
+    {
+        switch (name)
+        {
+            case "leaveOpen":
+            case "leaveInnerStreamOpen":
+                ownsWhen = false;
+                return true;
+            case "disposeHandler":
+            case "ownsSocket":
+            case "ownsWebSocket":
+            case "ownsStream":
+            case "closeAfterWrite":
+                ownsWhen = true;
+                return true;
+            default:
+                ownsWhen = false;
+                return false;
+        }
+    }
+
+    // The overloads without the flag: the writers of XmlDictionaryWriter and JsonReaderWriterFactory own their stream, and WebSocketStream.Create with a close timeout owns its WebSocket.
+    private static bool OwnsByDefault(IMethodSymbol method, IParameterSymbol parameter)
+    {
+        if (method.ContainingType == KnownSymbols.XmlDictionaryWriter ||
+            method.ContainingType == KnownSymbols.JsonReaderWriterFactory)
+        {
+            return method.Name.StartsWith("Create", System.StringComparison.Ordinal) &&
+                   parameter.Type == KnownSymbols.Stream;
+        }
+
+        return method.ContainingType == KnownSymbols.WebSocketStream &&
+               method.Name == "Create" &&
+               method.Parameters.TryElementAt(2, out var closeTimeout) &&
+               closeTimeout.Type == KnownSymbols.TimeSpan;
     }
 
     // AuthenticatedStream types such as SslStream and NegotiateStream name the parameter leaveInnerStreamOpen.

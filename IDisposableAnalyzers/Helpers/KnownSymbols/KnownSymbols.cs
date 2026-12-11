@@ -30,6 +30,11 @@ internal static class KnownSymbols
     internal static readonly QualifiedType Attachment = Create("System.Net.Mail.Attachment");
     internal static readonly QualifiedType SslStream = Create("System.Net.Security.SslStream");
     internal static readonly QualifiedType NegotiateStream = Create("System.Net.Security.NegotiateStream");
+    internal static readonly QualifiedType Stream = Create("System.IO.Stream");
+    internal static readonly QualifiedType TimeSpan = Create("System.TimeSpan");
+    internal static readonly QualifiedType WebSocketStream = Create("System.Net.WebSockets.WebSocketStream");
+    internal static readonly QualifiedType XmlDictionaryWriter = Create("System.Xml.XmlDictionaryWriter");
+    internal static readonly QualifiedType JsonReaderWriterFactory = Create("System.Runtime.Serialization.Json.JsonReaderWriterFactory");
 
     internal static readonly TupleType Tuple = new("System.Tuple");
     internal static readonly TupleType ValueTuple = new("System.ValueTuple");

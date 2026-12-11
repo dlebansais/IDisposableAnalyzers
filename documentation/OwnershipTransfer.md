@@ -11,9 +11,22 @@ A method that returns a disposable, directly or through an `out` parameter, alwa
 
 ## Built-in conventions
 
-A constructor with a `leaveOpen` or a `disposeHandler` parameter acquires ownership of its disposable argument when `leaveOpen` is `false` or `disposeHandler` is `true`, respectively. See this [StreamReader constructor](https://learn.microsoft.com/en-us/dotnet/api/system.io.streamreader.-ctor#system-io-streamreader-ctor(system-io-stream-system-text-encoding-system-boolean-system-int32-system-boolean)) and this [HttpClient constructor](https://learn.microsoft.com/en-us/dotnet/api/system.net.http.httpclient.-ctor#system-net-http-httpclient-ctor(system-net-http-httpmessagehandler-system-boolean)) for examples.
+.NET decides who disposes with a `bool` parameter in several constructors and methods. The analyzers read its value, a `true` or `false` literal or the default value of the parameter, and know that the constructor or method acquires ownership of its disposable argument:
 
-The analyzers also know the types of .NET that acquire ownership of a stream or a handler, such as `StreamReader`, `GZipStream` or `HttpClient`.
+| Parameter | Acquires ownership when | Examples
+| :-- | :-- | :--
+| `leaveOpen`, `leaveInnerStreamOpen` | `false` | `StreamReader`, `GZipStream`, `ZipArchive`, `TarReader`, `SslStream`, `Encoding.CreateTranscodingStream`, `MemoryMappedFile.CreateFromFile`
+| `disposeHandler` | `true` | `HttpClient`, `HttpMessageInvoker`
+| `ownsSocket` | `true` | `NetworkStream`
+| `ownsWebSocket` | `true` | `WebSocketStream.Create`
+| `ownsStream` | `true` | `XmlDictionaryWriter.CreateTextWriter`, `JsonReaderWriterFactory.CreateJsonWriter`, `IXmlTextWriterInitializer.SetOutput`
+| `closeAfterWrite` | `true` | `ResourceWriter.AddResource`
+
+When the argument is not a literal, the analyzers cannot know its value, and assume that the caller keeps ownership.
+
+The parameter is recognized by its name, in any constructor or method, so a type of your own or of a library that follows the same convention is handled the same way.
+
+The analyzers also know the .NET constructors and methods without such a parameter that acquire ownership: the types that wrap a stream or a handler, such as `StreamReader`, `GZipStream` or `HttpClient`; the `XmlDictionaryWriter` and `JsonReaderWriterFactory` writers, which own their stream; and `WebSocketStream.Create` with a close timeout, which owns its WebSocket.
 
 ## The AcquireOwnership attribute
 
