@@ -330,7 +330,8 @@ internal sealed class JsonReader
             }
             else if (c == '/' && this.position + 1 < this.text.Length && this.text[this.position + 1] == '/')
             {
-                while (this.position < this.text.Length && this.text[this.position] is not '\n')
+                // A lone CR also ends a line, as in the SourceText that gives the line of a diagnostic.
+                while (this.position < this.text.Length && this.text[this.position] is not ('\r' or '\n'))
                 {
                     this.position++;
                 }

@@ -149,6 +149,15 @@ internal static class ConfigurationFileTests
         Assert.That(Analysis.Diagnostics(Code.Callers, Json, library: Code.Types), Is.EqualTo(LibraryWithB));
     }
 
+    [TestCase("\r")]
+    [TestCase("\n")]
+    [TestCase("\r\n")]
+    public static void LineCommentEndsAtLineBreak(string lineBreak)
+    {
+        var json = $"// Ownership transfers of the project.{lineBreak}{Code.Configuration("Library", B)}";
+        Assert.That(Analysis.Diagnostics(Code.Callers, json, library: Code.Types), Is.EqualTo(LibraryWithB));
+    }
+
     [TestCase("C:/Project/IDisposableAnalyzers.json")]
     [TestCase("C:/Project/Settings/idisposableanalyzers.JSON")]
     public static void FileName(string path)
