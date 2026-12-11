@@ -15,7 +15,7 @@
   <PropertyGroup>
     <Version>5.0.0</Version>
     <DevelopmentDependency>true</DevelopmentDependency>
-    <Authors>Johan Larsson, milleniumbug</Authors>
+    <Authors>David Le Bansais, Johan Larsson, milleniumbug</Authors>
     <Description>Analyzers and fixes for IDisposable and IAsyncDisposable (fork of DotNetAnalyzers/IDisposableAnalyzers).</Description>
     <PackageTags>IDisposable Roslyn Diagnostic Analyzer DotnetAnalyzers</PackageTags>
     <PackageReleaseNotes>See https://github.com/dlebansais/IDisposableAnalyzers/blob/master/RELEASE_NOTES.md</PackageReleaseNotes>
@@ -36,7 +36,6 @@
   </ItemGroup>
 
   <ItemGroup>
-    <None Update="tools\*" Pack="true" PackagePath="" />
     <None Include="README.md" Pack="true" PackagePath="" />
     <None Include="package-icon.png" Pack="true" PackagePath="" />
   </ItemGroup>
