@@ -871,4 +871,33 @@ internal static class ConfigurationFileTests
         Assert.That(Analysis.Diagnostics(Source, json: null), Is.Empty);
         Assert.That(Analysis.Diagnostics(Source, Code.Configuration("Project", "0|N.U.M(N.A)|U|N")), Is.EqualTo(["IDISP003 14"]));
     }
+
+    // Like a local that was assigned a created value, the parameter is not used after it is disposed.
+    [Test]
+    public static void ParameterUsedAfterDispose()
+    {
+        const string Source = """
+            namespace N
+            {
+                using System;
+
+                public sealed class A : IDisposable
+                {
+                    public void Dispose() { }
+                }
+
+                public static class U
+                {
+                    public static void M(A a)
+                    {
+                        a.Dispose();
+                        Console.WriteLine(a);
+                    }
+                }
+            }
+            """;
+        using var scope = Assert.EnterMultipleScope();
+        Assert.That(Analysis.Diagnostics(Source, json: null), Is.EqualTo(["IDISP007 14"]));
+        Assert.That(Analysis.Diagnostics(Source, Code.Configuration("Project", "0|N.U.M(N.A)|U|N")), Is.EqualTo(["IDISP016 14"]));
+    }
 }

@@ -38,6 +38,10 @@ namespace N
 
 Dispose after last usage.
 
+## Ownership transfer
+
+Locals and the parameters that acquire ownership, for example with the `[AcquireOwnership]` attribute, are checked. Disposing another parameter is reported by [IDISP007](IDISP007.md). See [Ownership transfer](OwnershipTransfer.md).
+
 <!-- start generated config severity -->
 ## Configure severity
 

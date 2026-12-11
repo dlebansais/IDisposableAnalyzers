@@ -1320,4 +1320,113 @@ internal static class AttributeTests
             """;
         Assert.That(Analysis.Diagnostics(code + AttributeCode.Attribute, json: null), Is.EqualTo(expected));
     }
+
+    // Like a local that was assigned a created value, a parameter that acquires ownership is not used after it is disposed.
+    [TestCase("[AcquireOwnership] A a", "a.Dispose(); Console.WriteLine(a);", new[] { "IDISP016 15" })]
+    [TestCase("[AcquireOwnership] A? a", "a?.Dispose(); Console.WriteLine(a);", new[] { "IDISP016 15" })]
+    [TestCase("[AcquireOwnership] this A a", "a.Dispose(); Console.WriteLine(a);", new[] { "IDISP016 15" })]
+    [TestCase("[AcquireOwnership] A a", "a.Dispose(); Use(); void Use() => Console.WriteLine(a);", new[] { "IDISP016 15" })]
+    [TestCase("[AcquireOwnership] A a", "Console.WriteLine(a); a.Dispose(); Console.WriteLine(nameof(a));", new string[0])]
+    [TestCase("[AcquireOwnership] A a", "a.Dispose(); a = new A(); Console.WriteLine(a); a.Dispose();", new string[0])]
+    [TestCase("[AcquireOwnership] A a, bool isEmpty", "if (isEmpty) { a.Dispose(); return; } Console.WriteLine(a); a.Dispose();", new string[0])]
+    [TestCase("A a", "a.Dispose(); Console.WriteLine(a);", new[] { "IDISP007 15" })]
+    public static void ParameterUsedAfterDispose(string parameters, string statements, string[] expected)
+    {
+        var code = $$"""
+            namespace N
+            {
+                using System;
+                using IDisposableAnalyzers;
+
+                public sealed class A : IDisposable
+                {
+                    public void Dispose() { }
+                }
+
+                public static class U
+                {
+                    public static void M({{parameters}})
+                    {
+                        {{statements}}
+                    }
+                }
+            }
+
+            """;
+        Assert.That(Analysis.Diagnostics(code + AttributeCode.Attribute, json: null), Is.EqualTo(expected));
+    }
+
+    // The receiver of an extension block, the value of a setter and the parameter of an indexer are followed in the member that disposes them, not in the others.
+    [Test]
+    public static void ParameterOfSeveralMembersUsedAfterDispose()
+    {
+        const string Code = """
+            namespace N
+            {
+                using System;
+                using IDisposableAnalyzers;
+
+                public sealed class A : IDisposable
+                {
+                    public void Dispose() { }
+                }
+
+                public static class Ext
+                {
+                    extension([AcquireOwnership] A a)
+                    {
+                        public void Close()
+                        {
+                            a.Dispose();
+                            Console.WriteLine(a);
+                        }
+
+                        public void Print()
+                        {
+                            Console.WriteLine(a);
+                            a.Dispose();
+                        }
+                    }
+                }
+
+                public sealed class P
+                {
+                    [AcquireOwnership]
+                    public A? Content
+                    {
+                        get => null;
+                        set
+                        {
+                            value?.Dispose();
+                            Console.WriteLine(value);
+                        }
+                    }
+
+                    public string this[[AcquireOwnership] A a]
+                    {
+                        get
+                        {
+                            a.Dispose();
+                            return $"{a}";
+                        }
+
+                        set
+                        {
+                            Console.WriteLine(a);
+                            a.Dispose();
+                        }
+                    }
+                }
+
+                public sealed class Captured([AcquireOwnership] A a) : IDisposable
+                {
+                    public void Print() => Console.WriteLine(a);
+
+                    public void Dispose() => a.Dispose();
+                }
+            }
+
+            """;
+        Assert.That(Analysis.Diagnostics(Code + AttributeCode.Attribute, json: null), Is.EqualTo(["IDISP016 17", "IDISP016 37", "IDISP016 46"]));
+    }
 }

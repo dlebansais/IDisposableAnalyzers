@@ -67,6 +67,16 @@ internal class DisposeCallAnalyzer : DiagnosticAnalyzer
                     context.ReportDiagnostic(Diagnostic.Create(Descriptors.IDISP017PreferUsing, invocation.GetLocation()));
                 }
             }
+            else if ((isLocalMemberAccess || isLocalConditionalAccess) &&
+                     context.SemanticModel.TryGetSymbol(disposed, context.CancellationToken, out IParameterSymbol? parameter))
+            {
+                // Like a local that was assigned a created value. The caller decides how long the instance passed to another parameter can be used.
+                if (OwnershipTransfer.IsTransferred(parameter, invocation, context.SemanticModel, context.CancellationToken) &&
+                    IsUsedAfter(parameter, -1, invocation, context, out var parameterLocations))
+                {
+                    context.ReportDiagnostic(Diagnostic.Create(Descriptors.IDISP016DoNotUseDisposedInstance, invocation.FirstAncestorOrSelf<StatementSyntax>()?.GetLocation() ?? invocation.GetLocation(), additionalLocations: parameterLocations));
+                }
+            }
             else if (TupleElementOfLocal(invocation, context, out var tupleLocal, out var position) &&
                      IsUsedAfter(tupleLocal, position, invocation, context, out var elementLocations))
             {
@@ -110,12 +120,12 @@ internal class DisposeCallAnalyzer : DiagnosticAnalyzer
         }
     }
 
-    // With a position, the uses are those of the element of the tuple local at this position, otherwise those of the local.
-    private static bool IsUsedAfter(ILocalSymbol local, int position, InvocationExpressionSyntax invocation, SyntaxNodeAnalysisContext context, [NotNullWhen(true)] out IReadOnlyList<Location>? locations)
+    // With a position, the uses are those of the element of the tuple local at this position, otherwise those of the local or parameter.
+    private static bool IsUsedAfter(ISymbol localOrParameter, int position, InvocationExpressionSyntax invocation, SyntaxNodeAnalysisContext context, [NotNullWhen(true)] out IReadOnlyList<Location>? locations)
     {
         List<ExpressionSyntax>? allReassignments = null;
         List<ExpressionSyntax>? reassignments = null;
-        if (Scope(local, context.CancellationToken) is { } block)
+        if (Scope(localOrParameter, invocation, context.CancellationToken) is { } block)
         {
             // A local function runs where it is called, not where it is declared, so only uses inside it are known to follow the dispose.
             if (invocation.FirstAncestor<LocalFunctionStatementSyntax>() is { } localFunction &&
@@ -128,9 +138,9 @@ internal class DisposeCallAnalyzer : DiagnosticAnalyzer
             using var walker = IdentifierNameWalker.Borrow(block);
             foreach (var identifierName in walker.IdentifierNames)
             {
-                if (identifierName.Identifier.ValueText == local.Name &&
-                    context.SemanticModel.TryGetSymbol(identifierName, context.CancellationToken, out ILocalSymbol? candidate) &&
-                    LocalSymbolComparer.Equal(local, candidate) &&
+                if (identifierName.Identifier.ValueText == localOrParameter.Name &&
+                    context.SemanticModel.TryGetSymbol(identifierName, context.CancellationToken, out ISymbol? candidate) &&
+                    SymbolComparer.Equal(localOrParameter, candidate) &&
                     Use(identifierName) is { } use &&
                     !IsAssigned(use) &&
                     !IsInNameof(identifierName) &&
@@ -148,7 +158,7 @@ internal class DisposeCallAnalyzer : DiagnosticAnalyzer
         locations = null;
         return false;
 
-        // The local itself, or the element at the position when the identifier reads it.
+        // The local or parameter itself, or the element at the position when the identifier reads it.
         ExpressionSyntax? Use(IdentifierNameSyntax identifierName)
         {
             if (position < 0)
@@ -233,13 +243,13 @@ internal class DisposeCallAnalyzer : DiagnosticAnalyzer
             return false;
         }
 
-        // All the reassignments of the local, computed once for all the uses of the local.
+        // All the reassignments of the local or parameter, computed once for all its uses.
         // A call to a local function that reassigns the local counts as a reassignment where the call is.
         List<ExpressionSyntax> Reassignments(SyntaxNode scope)
         {
             var reassignments = new List<ExpressionSyntax>();
             HashSet<LocalFunctionStatementSyntax>? visited = null;
-            using var walker = MutationWalker.For(local, context.SemanticModel, context.CancellationToken);
+            using var walker = MutationWalker.For(localOrParameter, context.SemanticModel, context.CancellationToken);
             foreach (var mutation in walker.All())
             {
                 if (mutation.TryFirstAncestorOrSelf(out ExpressionSyntax? expression))
@@ -251,21 +261,21 @@ internal class DisposeCallAnalyzer : DiagnosticAnalyzer
             // MutationWalker only sees the assignment, not the local, when the local is a target of a deconstruction.
             foreach (var identifierName in scope.DescendantNodes().OfType<IdentifierNameSyntax>())
             {
-                if (identifierName.Identifier.ValueText == local.Name &&
+                if (identifierName.Identifier.ValueText == localOrParameter.Name &&
                     DeconstructionAssignment(identifierName) is { } assignment &&
-                    context.SemanticModel.TryGetSymbol(identifierName, context.CancellationToken, out ILocalSymbol? candidate) &&
-                    LocalSymbolComparer.Equal(local, candidate))
+                    context.SemanticModel.TryGetSymbol(identifierName, context.CancellationToken, out ISymbol? candidate) &&
+                    SymbolComparer.Equal(localOrParameter, candidate))
                 {
                     Add(assignment);
                 }
 
                 // An assignment to the element replaces the disposed instance, like a reassignment of the local.
                 if (position >= 0 &&
-                    identifierName.Identifier.ValueText == local.Name &&
+                    identifierName.Identifier.ValueText == localOrParameter.Name &&
                     Use(identifierName) is { } element &&
                     (IsAssigned(element) || element.Parent is ArgumentSyntax { RefKindKeyword.RawKind: (int)SyntaxKind.RefKeyword }) &&
-                    context.SemanticModel.TryGetSymbol(identifierName, context.CancellationToken, out ILocalSymbol? elementLocal) &&
-                    LocalSymbolComparer.Equal(local, elementLocal))
+                    context.SemanticModel.TryGetSymbol(identifierName, context.CancellationToken, out ISymbol? elementLocal) &&
+                    SymbolComparer.Equal(localOrParameter, elementLocal))
                 {
                     Add(DeconstructionAssignment(element) ?? element.Parent as AssignmentExpressionSyntax ?? element);
                 }
@@ -418,6 +428,21 @@ internal class DisposeCallAnalyzer : DiagnosticAnalyzer
 
             return false;
         }
+    }
+
+    private static SyntaxNode? Scope(ISymbol localOrParameter, InvocationExpressionSyntax invocation, CancellationToken cancellationToken)
+    {
+        return localOrParameter switch
+        {
+            ILocalSymbol local => Scope(local, cancellationToken),
+
+            // A captured parameter of a primary constructor is like a field: its uses in the other members are not known to follow the dispose.
+            IParameterSymbol { ContainingSymbol: IMethodSymbol { DeclaringSyntaxReferences: { Length: 1 } references } }
+                when references[0].GetSyntax(cancellationToken) is TypeDeclarationSyntax
+                => null,
+            IParameterSymbol => (SyntaxNode?)invocation.FirstAncestor<AccessorDeclarationSyntax>() ?? invocation.FirstAncestor<MemberDeclarationSyntax>(),
+            _ => null,
+        };
     }
 
     private static SyntaxNode? Scope(ILocalSymbol local, CancellationToken cancellationToken)
