@@ -28,6 +28,7 @@ internal class FieldAndPropertyDeclarationAnalyzer : DiagnosticAnalyzer
             OwnershipTransfer.Register(start.Compilation, start.Options, start.CancellationToken);
             start.RegisterSyntaxNodeAction(c => HandleField(c), SyntaxKind.FieldDeclaration);
             start.RegisterSyntaxNodeAction(c => HandleProperty(c), SyntaxKind.PropertyDeclaration);
+            start.RegisterSyntaxNodeAction(c => HandlePrimaryConstructorParameter(c), SyntaxKind.Parameter);
         });
     }
 
@@ -39,11 +40,11 @@ internal class FieldAndPropertyDeclarationAnalyzer : DiagnosticAnalyzer
         {
             if (Disposable.IsTupleMember(field.Type))
             {
-                HandleTupleMember(context, new FieldOrPropertyAndDeclaration(field, declaration));
+                HandleTupleMember(context, new FieldOrProperty(field));
             }
             else if (Disposable.IsPotentiallyAssignableFrom(field.Type, context.Compilation))
             {
-                HandleFieldOrProperty(context, new FieldOrPropertyAndDeclaration(field, declaration));
+                HandleFieldOrProperty(context, new FieldOrProperty(field));
             }
         }
     }
@@ -58,11 +59,11 @@ internal class FieldAndPropertyDeclarationAnalyzer : DiagnosticAnalyzer
         {
             if (Disposable.IsTupleMember(property.Type))
             {
-                HandleTupleMember(context, new FieldOrPropertyAndDeclaration(property, declaration));
+                HandleTupleMember(context, new FieldOrProperty(property));
             }
             else if (Disposable.IsPotentiallyAssignableFrom(property.Type, context.Compilation))
             {
-                HandleFieldOrProperty(context, new FieldOrPropertyAndDeclaration(property, declaration));
+                HandleFieldOrProperty(context, new FieldOrProperty(property));
             }
         }
 
@@ -80,24 +81,24 @@ internal class FieldAndPropertyDeclarationAnalyzer : DiagnosticAnalyzer
         }
     }
 
-    private static void HandleFieldOrProperty(SyntaxNodeAnalysisContext context, FieldOrPropertyAndDeclaration member)
+    private static void HandleFieldOrProperty(SyntaxNodeAnalysisContext context, FieldOrProperty member)
     {
-        using var walker = AssignedValueWalker.Borrow(member.FieldOrProperty.Symbol, context.SemanticModel, context.CancellationToken);
+        using var walker = AssignedValueWalker.Borrow(member.Symbol, context.SemanticModel, context.CancellationToken);
         using var recursive = RecursiveValues.Borrow(walker.Values, context.SemanticModel, context.CancellationToken);
-        var isAcquiring = IsAcquiring(member.FieldOrProperty, context.Compilation);
+        var isAcquiring = IsAcquiring(member, context.Compilation);
         if (isAcquiring ||
             Disposable.IsAnyCreation(recursive, context.SemanticModel, context.CancellationToken))
         {
             if (InitializeAndCleanup.IsAssignedInInitialize(member, context.SemanticModel, context.CancellationToken, out _, out var initialize))
             {
-                if (InitializeAndCleanup.IsDisposedInFixtureDispose(member.FieldOrProperty, initialize, context.SemanticModel, context.CancellationToken))
+                if (InitializeAndCleanup.IsDisposedInFixtureDispose(member, initialize, context.SemanticModel, context.CancellationToken))
                 {
                     return;
                 }
 
                 if (InitializeAndCleanup.FindCleanup(initialize, context.SemanticModel, context.CancellationToken) is { } cleanup)
                 {
-                    if (!DisposableMember.IsDisposed(member.FieldOrProperty, cleanup, context.SemanticModel, context.CancellationToken))
+                    if (!DisposableMember.IsDisposed(member, cleanup, context.SemanticModel, context.CancellationToken))
                     {
                         context.ReportDiagnostic(
                             Diagnostic.Create(
@@ -112,61 +113,128 @@ internal class FieldAndPropertyDeclarationAnalyzer : DiagnosticAnalyzer
                 }
             }
             else if (Disposable.IsAnyCachedOrInjected(recursive, context.SemanticModel, context.CancellationToken) ||
-                     (!isAcquiring && IsMutableFromOutside(member.FieldOrProperty)))
+                     (!isAcquiring && IsMutableFromOutside(member)))
             {
                 context.ReportDiagnostic(Diagnostic.Create(Descriptors.IDISP008DoNotMixInjectedAndCreatedForMember, context.Node.GetLocation()));
             }
-            else if (!Disposable.StoresAny(recursive, member.FieldOrProperty.ContainingType, context.SemanticModel, context.CancellationToken))
+            else if (!Disposable.StoresAny(recursive, member.ContainingType, context.SemanticModel, context.CancellationToken))
             {
-                var disposeAsync = DisposeMethod.FindDisposeAsync(member.FieldOrProperty.ContainingType, context.Compilation, Search.TopLevel);
-                if (disposeAsync is { } &&
-                    !DisposableMember.IsDisposed(member.FieldOrProperty, disposeAsync, context.SemanticModel, context.CancellationToken))
-                {
-                    context.ReportDiagnostic(
-                        Diagnostic.Create(
-                            Descriptors.IDISP002DisposeMember,
-                            context.Node.GetLocation(),
-                            additionalLocations: disposeAsync.Locations));
-                }
-
-                // A member that implements only IAsyncDisposable is disposed in DisposeAsync, it cannot be disposed in Dispose without blocking.
-                if (DisposeMethod.FindFirst(member.FieldOrProperty.ContainingType, context.Compilation, Search.TopLevel) is { } dispose &&
-                    !(disposeAsync is { } && Disposable.IsAsyncOnly(member.FieldOrProperty, context.SemanticModel, context.CancellationToken)) &&
-                    !DisposableMember.IsDisposed(member.FieldOrProperty, dispose, context.SemanticModel, context.CancellationToken))
-                {
-                    dispose = DisposeMethod.FindVirtual(member.FieldOrProperty.ContainingType, context.Compilation, Search.TopLevel) ?? dispose;
-                    context.ReportDiagnostic(
-                        Diagnostic.Create(
-                            Descriptors.IDISP002DisposeMember,
-                            context.Node.GetLocation(),
-                            additionalLocations: dispose.Locations));
-                }
-
-                if (!DisposableMember.IsDisposed(member, context.SemanticModel, context.CancellationToken) &&
-                    !IsDisposedInCleanup() &&
-                    DisposeMethod.FindFirst(member.FieldOrProperty.ContainingType, context.Compilation, Search.TopLevel) is null &&
-                    disposeAsync is null)
-                {
-                    context.ReportDiagnostic(
-                        Diagnostic.Create(
-                            Descriptors.IDISP006ImplementIDisposable,
-                            member.Declaration.GetLocation(),
-                            Disposable.IsAsyncOnly(member.FieldOrProperty, context.SemanticModel, context.CancellationToken) ? "IAsyncDisposable" : "IDisposable"));
-                }
-
-                bool IsDisposedInCleanup()
-                {
-                    return InitializeAndCleanup.FindStopAsync(member.FieldOrProperty.ContainingType, context.SemanticModel, context.CancellationToken) is { } stopAsync &&
-                           DisposableMember.IsDisposed(member.FieldOrProperty, stopAsync, context.SemanticModel, context.CancellationToken);
-                }
+                ReportUndisposed(
+                    context,
+                    member.ContainingType,
+                    isAsyncOnly: () => Disposable.IsAsyncOnly(member, context.SemanticModel, context.CancellationToken),
+                    isDisposedInType: () => DisposableMember.IsDisposed(member, member.ContainingType, context.SemanticModel, context.CancellationToken),
+                    isDisposedIn: x => DisposableMember.IsDisposed(member, x, context.SemanticModel, context.CancellationToken));
             }
         }
     }
 
-    // A tuple is syntax for several members: each created element must be disposed, with the same rules as an ordinary member.
-    private static void HandleTupleMember(SyntaxNodeAnalysisContext context, FieldOrPropertyAndDeclaration member)
+    // A parameter of a primary constructor that acquires ownership is stored in the property the compiler declares for a positional record, or in the instance when a member captures it.
+    private static void HandlePrimaryConstructorParameter(SyntaxNodeAnalysisContext context)
     {
-        var fieldOrProperty = member.FieldOrProperty;
+        if (context.Node is not ParameterSyntax { Parent.Parent: TypeDeclarationSyntax } declaration ||
+            context.IsExcludedFromAnalysis() ||
+            context.SemanticModel.GetDeclaredSymbol(declaration, context.CancellationToken) is not { ContainingSymbol: IMethodSymbol } parameter)
+        {
+            return;
+        }
+
+        if (Disposable.InitializesPositionalProperty(parameter, context.CancellationToken, out var positionalProperty))
+        {
+            if (IsAcquiring(positionalProperty, context.Compilation) &&
+                !PrimaryConstructorParameter.IsPassedToBase(parameter, context.SemanticModel, context.CancellationToken))
+            {
+                if (Disposable.IsTupleMember(positionalProperty.Type))
+                {
+                    HandleTupleMember(context, positionalProperty);
+                }
+                else if (Disposable.IsPotentiallyAssignableFrom(positionalProperty.Type, context.Compilation))
+                {
+                    HandleFieldOrProperty(context, positionalProperty);
+                }
+            }
+        }
+        else if (OwnershipTransfer.IsTransferred(parameter, context.Compilation) &&
+                 !Disposable.IsTupleMember(parameter.Type) &&
+                 Disposable.IsPotentiallyAssignableFrom(parameter.Type, context.Compilation) &&
+                 PrimaryConstructorParameter.IsOnlyCaptured(parameter, context.SemanticModel, context.CancellationToken))
+        {
+            ReportUndisposed(
+                context,
+                parameter.ContainingType,
+                isAsyncOnly: () => Disposable.IsAsyncOnly(parameter.Type, context.Compilation),
+                isDisposedInType: () => IsDisposedInType(),
+                isDisposedIn: x => IsDisposedIn(x));
+        }
+
+        bool IsDisposedInType()
+        {
+            using var walker = DisposeWalker.Borrow(parameter.ContainingType, context.SemanticModel, context.CancellationToken);
+            return walker.IsMemberDisposed(parameter);
+        }
+
+        bool IsDisposedIn(MethodDeclarationSyntax method)
+        {
+            using var walker = DisposeWalker.Borrow(method, context.SemanticModel, context.CancellationToken);
+            return walker.IsMemberDisposed(parameter);
+        }
+    }
+
+    // Reports a value that the type owns and does not dispose, on the declaration that is analyzed.
+    private static void ReportUndisposed(SyntaxNodeAnalysisContext context, INamedTypeSymbol containingType, Func<bool> isAsyncOnly, Func<bool> isDisposedInType, Func<MethodDeclarationSyntax, bool> isDisposedIn)
+    {
+        var disposeAsync = DisposeMethod.FindDisposeAsync(containingType, context.Compilation, Search.TopLevel);
+        if (disposeAsync is { } &&
+            !IsDisposedInMethod(disposeAsync))
+        {
+            context.ReportDiagnostic(
+                Diagnostic.Create(
+                    Descriptors.IDISP002DisposeMember,
+                    context.Node.GetLocation(),
+                    additionalLocations: disposeAsync.Locations));
+        }
+
+        // A member that implements only IAsyncDisposable is disposed in DisposeAsync, it cannot be disposed in Dispose without blocking.
+        if (DisposeMethod.FindFirst(containingType, context.Compilation, Search.TopLevel) is { } dispose &&
+            !(disposeAsync is { } && isAsyncOnly()) &&
+            !IsDisposedInMethod(dispose))
+        {
+            dispose = DisposeMethod.FindVirtual(containingType, context.Compilation, Search.TopLevel) ?? dispose;
+            context.ReportDiagnostic(
+                Diagnostic.Create(
+                    Descriptors.IDISP002DisposeMember,
+                    context.Node.GetLocation(),
+                    additionalLocations: dispose.Locations));
+        }
+
+        if (!isDisposedInType() &&
+            !IsDisposedInCleanup() &&
+            DisposeMethod.FindFirst(containingType, context.Compilation, Search.TopLevel) is null &&
+            disposeAsync is null)
+        {
+            context.ReportDiagnostic(
+                Diagnostic.Create(
+                    Descriptors.IDISP006ImplementIDisposable,
+                    context.Node.GetLocation(),
+                    isAsyncOnly() ? "IAsyncDisposable" : "IDisposable"));
+        }
+
+        bool IsDisposedInMethod(IMethodSymbol method)
+        {
+            return method.TrySingleMethodDeclaration(context.CancellationToken, out var declaration) &&
+                   isDisposedIn(declaration);
+        }
+
+        bool IsDisposedInCleanup()
+        {
+            return InitializeAndCleanup.FindStopAsync(containingType, context.SemanticModel, context.CancellationToken) is { } stopAsync &&
+                   isDisposedIn(stopAsync);
+        }
+    }
+
+    // A tuple is syntax for several members: each created element must be disposed, with the same rules as an ordinary member.
+    private static void HandleTupleMember(SyntaxNodeAnalysisContext context, FieldOrProperty fieldOrProperty)
+    {
         var created = Disposable.CreatedTupleElements(fieldOrProperty, context.SemanticModel, context.CancellationToken, out var isMixed);
         if (created.Count == 0 ||
             fieldOrProperty.Type is not INamedTypeSymbol tupleType)
@@ -174,7 +242,7 @@ internal class FieldAndPropertyDeclarationAnalyzer : DiagnosticAnalyzer
             return;
         }
 
-        if (InitializeAndCleanup.IsAssignedInInitialize(member, context.SemanticModel, context.CancellationToken, out _, out var initialize) ||
+        if (InitializeAndCleanup.IsAssignedInInitialize(fieldOrProperty, context.SemanticModel, context.CancellationToken, out _, out var initialize) ||
             Disposable.IsTupleElementAssignedInInitialize(fieldOrProperty, context.SemanticModel, context.CancellationToken, out initialize))
         {
             if (IsDisposedInFixtureDispose(initialize))
@@ -247,7 +315,7 @@ internal class FieldAndPropertyDeclarationAnalyzer : DiagnosticAnalyzer
                 context.ReportDiagnostic(
                     Diagnostic.Create(
                         Descriptors.IDISP006ImplementIDisposable,
-                        member.Declaration.GetLocation(),
+                        context.Node.GetLocation(),
                         Disposable.AreTupleElementsAsyncOnly(fieldOrProperty, created, context.Compilation) ? "IAsyncDisposable" : "IDisposable"));
             }
         }

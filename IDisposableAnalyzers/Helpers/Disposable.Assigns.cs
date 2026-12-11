@@ -34,6 +34,27 @@ internal static partial class Disposable
         return false;
     }
 
+    // The parameter of a positional record initializes the property that the compiler declares for it.
+    internal static bool InitializesPositionalProperty(IParameterSymbol parameter, CancellationToken cancellationToken, out FieldOrProperty fieldOrProperty)
+    {
+        if (parameter is { ContainingSymbol: IMethodSymbol { MethodKind: MethodKind.Constructor }, ContainingType.IsRecord: true } &&
+            parameter.TrySingleDeclaration(cancellationToken, out var parameterDeclaration))
+        {
+            foreach (var member in parameter.ContainingType.GetMembers(parameter.Name))
+            {
+                if (member is IPropertySymbol property &&
+                    property.DeclaringSyntaxReferences.TrySingle(out var reference) &&
+                    reference.GetSyntax(cancellationToken) == parameterDeclaration)
+                {
+                    return FieldOrProperty.TryCreate(property, out fieldOrProperty);
+                }
+            }
+        }
+
+        fieldOrProperty = default;
+        return false;
+    }
+
     private static bool Assigns<TSource, TSymbol, TNode>(Target<TSource, TSymbol, TNode> target, Recursion recursion, out FieldOrProperty fieldOrProperty)
           where TSource : SyntaxNode
           where TSymbol : class, ISymbol
@@ -151,26 +172,5 @@ internal static partial class Disposable
                 fieldOrProperty = default;
                 return false;
         }
-    }
-
-    // The parameter of a positional record initializes the property that the compiler declares for it.
-    private static bool InitializesPositionalProperty(IParameterSymbol parameter, CancellationToken cancellationToken, out FieldOrProperty fieldOrProperty)
-    {
-        if (parameter is { ContainingSymbol: IMethodSymbol { MethodKind: MethodKind.Constructor }, ContainingType.IsRecord: true } &&
-            parameter.TrySingleDeclaration(cancellationToken, out var parameterDeclaration))
-        {
-            foreach (var member in parameter.ContainingType.GetMembers(parameter.Name))
-            {
-                if (member is IPropertySymbol property &&
-                    property.DeclaringSyntaxReferences.TrySingle(out var reference) &&
-                    reference.GetSyntax(cancellationToken) == parameterDeclaration)
-                {
-                    return FieldOrProperty.TryCreate(property, out fieldOrProperty);
-                }
-            }
-        }
-
-        fieldOrProperty = default;
-        return false;
     }
 }

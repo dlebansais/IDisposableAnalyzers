@@ -78,4 +78,30 @@ namespace N
 
         RoslynAssert.NoFix(Analyzer, Fix, ExpectedDiagnostic.WithMessage("Implement IAsyncDisposable"), [asyncOnly, code]);
     }
+
+    [Test]
+    public static void AsyncDisposablePrimaryConstructorParameter()
+    {
+        var code = """
+            namespace N
+            {
+                using System;
+                using System.Threading.Tasks;
+                using IDisposableAnalyzers;
+
+                public sealed class AsyncOnly : IAsyncDisposable
+                {
+                    public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+                }
+
+                public sealed class C(↓[AcquireOwnership] AsyncOnly a)
+                {
+                    public AsyncOnly M() => a;
+                }
+            }
+
+            """;
+
+        RoslynAssert.NoFix(Analyzer, Fix, ExpectedDiagnostic.WithMessage("Implement IAsyncDisposable"), [code + OwnershipTransferTests.AttributeCode.Attribute]);
+    }
 }

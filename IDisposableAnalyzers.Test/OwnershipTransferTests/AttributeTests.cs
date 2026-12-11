@@ -1140,4 +1140,112 @@ internal static class AttributeTests
             """;
         Assert.That(Analysis.Diagnostics(code + AttributeCode.Attribute, json: null), Is.EqualTo(expected));
     }
+
+    // A primary constructor parameter that a member uses, and the property the compiler declares for a positional parameter, hold the value like a field.
+    [TestCase("sealed class P([AcquireOwnership] A a)", "public A Get() => a;", new[] { "IDISP006 11" })]
+    [TestCase("sealed class P([AcquireOwnership] A a)", "public A Get() { return a; }", new[] { "IDISP006 11" })]
+    [TestCase("struct P([AcquireOwnership] A a)", "public A Get() => a;", new[] { "IDISP006 11" })]
+    [TestCase("sealed class P([AcquireOwnership] A a) : IDisposable", "public A Get() => a; public void Dispose() { }", new[] { "IDISP002 11" })]
+    [TestCase("sealed class P([AcquireOwnership] A a) : IDisposable", "public A Get() => a; public void Dispose() => a.Dispose();", new string[0])]
+    [TestCase("sealed class P([AcquireOwnership] A a) : IAsyncDisposable", "public A Get() => a; public System.Threading.Tasks.ValueTask DisposeAsync() => default;", new[] { "IDISP002 11" })]
+    [TestCase("sealed record P([AcquireOwnership] A A)", "", new[] { "IDISP006 11" })]
+    [TestCase("sealed record P([property: AcquireOwnership] A A)", "", new[] { "IDISP006 11" })]
+    [TestCase("sealed record P([AcquireOwnership] (A, int) A)", "", new[] { "IDISP006 11" })]
+    [TestCase("sealed record P([AcquireOwnership] A A) : IDisposable", "public void Dispose() { }", new[] { "IDISP002 11" })]
+    [TestCase("sealed record P([AcquireOwnership] A A) : IDisposable", "public void Dispose() => this.A.Dispose();", new string[0])]
+    [TestCase("sealed class P(A a)", "public A Get() => a;", new string[0])]
+    [TestCase("sealed record P(A A)", "", new string[0])]
+    [TestCase("sealed class P([AcquireOwnership] string a)", "public string Get() => a;", new string[0])]
+    public static void PrimaryConstructorParameter(string declaration, string members, string[] expected)
+    {
+        var code = $$"""
+            namespace N
+            {
+                using System;
+                using IDisposableAnalyzers;
+
+                public sealed class A : IDisposable
+                {
+                    public void Dispose() { }
+                }
+
+                public {{declaration}}
+                {
+                    {{members}}
+                }
+            }
+
+            """;
+        Assert.That(Analysis.Diagnostics(code + AttributeCode.Attribute, json: null), Is.EqualTo(expected));
+    }
+
+    // Nothing captures the parameter, or the base type or another member owns its value.
+    [TestCase("class P([AcquireOwnership] A a) : Base(a)", "", new string[0])]
+    [TestCase("class P([AcquireOwnership] A a) : Base(a)", "public int M() => a.GetHashCode();", new string[0])]
+    [TestCase("record P([AcquireOwnership] A A) : RecordBase(A)", "", new string[0])]
+    [TestCase("class P([AcquireOwnership] A a)", "public int Code { get; } = a.GetHashCode();", new string[0])]
+    [TestCase("class P([AcquireOwnership] A a)", "public string Name() => nameof(a);", new string[0])]
+    [TestCase("class P([AcquireOwnership] A a)", "private readonly A field = a; public A Get() => a;", new[] { "IDISP006 23" })]
+    [TestCase("class P([AcquireOwnership] A a) : IDisposable", "private readonly A field = a; public A Get() => a; public void Dispose() => this.field.Dispose();", new string[0])]
+    public static void PrimaryConstructorParameterHandedOver(string declaration, string members, string[] expected)
+    {
+        var code = $$"""
+            namespace N
+            {
+                using System;
+                using IDisposableAnalyzers;
+
+                public sealed class A : IDisposable
+                {
+                    public void Dispose() { }
+                }
+
+                public abstract class Base([AcquireOwnership] A a) : IDisposable
+                {
+                    public void Dispose() => a.Dispose();
+                }
+
+                public abstract record RecordBase([AcquireOwnership] A Owned) : IDisposable
+                {
+                    public void Dispose() => this.Owned.Dispose();
+                }
+
+                public sealed {{declaration}}
+                {
+                    {{members}}
+                }
+            }
+
+            """;
+        Assert.That(Analysis.Diagnostics(code + AttributeCode.Attribute, json: null), Is.EqualTo(expected));
+    }
+
+    // The parameter is declared in one part of a partial type and used in another.
+    [Test]
+    public static void PrimaryConstructorParameterOfPartialType()
+    {
+        const string Code = """
+            namespace N
+            {
+                using System;
+                using IDisposableAnalyzers;
+
+                public sealed class A : IDisposable
+                {
+                    public void Dispose() { }
+                }
+
+                public sealed partial class P([AcquireOwnership] A a)
+                {
+                }
+
+                public sealed partial class P
+                {
+                    public A Get() => a;
+                }
+            }
+
+            """;
+        Assert.That(Analysis.Diagnostics(Code + AttributeCode.Attribute, json: null), Is.EqualTo(["IDISP006 11"]));
+    }
 }

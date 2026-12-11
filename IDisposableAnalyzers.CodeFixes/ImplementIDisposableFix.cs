@@ -203,8 +203,19 @@ internal class ImplementIDisposableFix : DocumentEditorCodeFixProvider
     // Implementing IDisposable does not help a member that implements only IAsyncDisposable, or a tuple member whose created elements all do.
     private static bool IsAsyncOnlyMember(Diagnostic diagnostic, SyntaxNode? syntaxRoot, SemanticModel semanticModel, CancellationToken cancellationToken)
     {
-        return diagnostic.Id == Descriptors.IDISP006ImplementIDisposable.Id &&
-               syntaxRoot?.FindNode(diagnostic.Location.SourceSpan) is MemberDeclarationSyntax member &&
+        if (diagnostic.Id != Descriptors.IDISP006ImplementIDisposable.Id)
+        {
+            return false;
+        }
+
+        // The diagnostic is on a parameter of a primary constructor when the type stores its value without declaring a member.
+        if (syntaxRoot?.FindNode(diagnostic.Location.SourceSpan) is ParameterSyntax parameter)
+        {
+            return semanticModel.GetDeclaredSymbol(parameter, cancellationToken) is { } parameterSymbol &&
+                   Disposable.IsAsyncOnly(parameterSymbol.Type, semanticModel.Compilation);
+        }
+
+        return syntaxRoot?.FindNode(diagnostic.Location.SourceSpan) is MemberDeclarationSyntax member &&
                semanticModel.TryGetSymbol(member, cancellationToken, out ISymbol? symbol) &&
                FieldOrProperty.TryCreate(symbol, out var fieldOrProperty) &&
                (Disposable.IsTupleMember(fieldOrProperty.Type)

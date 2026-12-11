@@ -40,6 +40,10 @@ public sealed class Foo : IDisposable
 }
 ```
 
+## Ownership transfer
+
+A value that the type acquires, such as a constructor parameter with the `[AcquireOwnership]` attribute, is handled like a value it creates. An auto-property with the attribute is reported itself, and a parameter of a primary constructor is reported when the members of the type use it or when the compiler declares a property for it. See [Ownership transfer](OwnershipTransfer.md).
+
 ## IAsyncDisposable
 
 A member whose type implements only `IAsyncDisposable` is disposable too. Implement `IAsyncDisposable` and dispose it in `DisposeAsync`. A member declared as `object` is handled the same way when every disposable value assigned to it implements only `IAsyncDisposable`: the code fix writes `await ((IAsyncDisposable)this.member).DisposeAsync().ConfigureAwait(false);`.

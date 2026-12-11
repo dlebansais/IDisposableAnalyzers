@@ -50,16 +50,16 @@ internal static class InitializeAndCleanup
         }
     }
 
-    internal static bool IsAssignedInInitialize(FieldOrPropertyAndDeclaration fieldOrProperty, SemanticModel semanticModel, CancellationToken cancellationToken, [NotNullWhen(true)] out AssignmentExpressionSyntax? assignment, [NotNullWhen(true)] out MethodDeclarationSyntax? initialize)
+    internal static bool IsAssignedInInitialize(FieldOrProperty fieldOrProperty, SemanticModel semanticModel, CancellationToken cancellationToken, [NotNullWhen(true)] out AssignmentExpressionSyntax? assignment, [NotNullWhen(true)] out MethodDeclarationSyntax? initialize)
     {
         assignment = null;
         initialize = null;
         TypeDeclarationSyntax? scope = null;
 
         // The parts of a partial type are searched, the member must be assigned in only one of them.
-        foreach (var typeDeclaration in TypeDeclarations(fieldOrProperty.FieldOrProperty.ContainingType, cancellationToken))
+        foreach (var typeDeclaration in TypeDeclarations(fieldOrProperty.ContainingType, cancellationToken))
         {
-            if (AssignmentExecutionWalker.FirstFor(fieldOrProperty.FieldOrProperty.Symbol, typeDeclaration, SearchScope.Member, semanticModel, cancellationToken, out _))
+            if (AssignmentExecutionWalker.FirstFor(fieldOrProperty.Symbol, typeDeclaration, SearchScope.Member, semanticModel, cancellationToken, out _))
             {
                 if (scope is { })
                 {
@@ -71,7 +71,7 @@ internal static class InitializeAndCleanup
         }
 
         return scope is { } &&
-               IsAssignedInInitialize(fieldOrProperty.FieldOrProperty, scope, semanticModel, cancellationToken, out assignment, out initialize);
+               IsAssignedInInitialize(fieldOrProperty, scope, semanticModel, cancellationToken, out assignment, out initialize);
     }
 
     internal static bool IsAssignedInInitialize(FieldOrProperty fieldOrProperty, TypeDeclarationSyntax scope, SemanticModel semanticModel, CancellationToken cancellationToken, [NotNullWhen(true)] out AssignmentExpressionSyntax? assignment, [NotNullWhen(true)] out MethodDeclarationSyntax? initialize)

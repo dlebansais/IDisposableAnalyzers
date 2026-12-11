@@ -816,4 +816,30 @@ internal static class ConfigurationFileTests
         Assert.That(Analysis.Diagnostics(source, json: null), Is.EqualTo(["IDISP007 14"]));
         Assert.That(Analysis.Diagnostics(source, Code.Configuration("Project", "0|N.R.R(N.A)|R|N")), Is.Empty);
     }
+
+    // An entry on a primary constructor applies to the parameter that a member captures and to the property of a positional record.
+    [TestCase("class", "(A a)", "public A Get() => a;")]
+    [TestCase("record", "(A A)", "")]
+    public static void PrimaryConstructorParameter(string kind, string parameters, string member)
+    {
+        var source = $$"""
+            namespace N
+            {
+                using System;
+
+                public sealed class A : IDisposable
+                {
+                    public void Dispose() { }
+                }
+
+                public sealed {{kind}} P{{parameters}}
+                {
+                    {{member}}
+                }
+            }
+            """;
+        using var scope = Assert.EnterMultipleScope();
+        Assert.That(Analysis.Diagnostics(source, json: null), Is.Empty);
+        Assert.That(Analysis.Diagnostics(source, Code.Configuration("Project", "0|N.P.P(N.A)|P|N")), Is.EqualTo(["IDISP006 10"]));
+    }
 }
