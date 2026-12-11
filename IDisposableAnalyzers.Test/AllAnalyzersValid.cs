@@ -24,7 +24,7 @@ internal static class AllAnalyzersValid
     // The analyzer and code fix projects contain the source of Gu.Roslyn.Extensions, so they must not also reference the built assemblies.
     // Both are analyzed as one project, as they were before the code fixes moved to their own assembly.
     private static readonly Solution AnalyzersCode = WithCodeFixes(CodeFactory.CreateSolution(
-        ProjectFile.Find("IDisposableAnalyzers.csproj"),
+        RepositoryProject.Find("IDisposableAnalyzers.csproj"),
         settings: Settings.Default
                           .WithCompilationOptions(x => x.WithSuppressedDiagnostics("CS1701"))
                           .WithMetadataReferences(Settings.Default.MetadataReferences.Where(x => x is not PortableExecutableReference { FilePath: { } path } ||
@@ -33,7 +33,7 @@ internal static class AllAnalyzersValid
 
     // ReSharper disable once InconsistentNaming
     private static readonly Solution ValidCode = CodeFactory.CreateSolution(
-        ProjectFile.Find("ValidCode.csproj"),
+        RepositoryProject.Find("ValidCode.csproj"),
         settings: Settings.Default.WithCompilationOptions(x => x.WithSuppressedDiagnostics("CS1701")));
 
     private static IDisposable cacheTransaction;
@@ -106,7 +106,7 @@ namespace N
 
     private static Solution WithCodeFixes(Solution solution)
     {
-        string directory = ProjectFile.Find("IDisposableAnalyzers.CodeFixes.csproj").DirectoryName;
+        string directory = RepositoryProject.Find("IDisposableAnalyzers.CodeFixes.csproj").DirectoryName;
         Project project = solution.Projects.Single();
 
         // AssemblyAttributes.cs is skipped because the analyzer project has its own assembly attributes.

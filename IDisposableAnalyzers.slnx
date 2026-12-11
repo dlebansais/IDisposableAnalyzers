@@ -1,0 +1,55 @@
+<Solution>
+  <Folder Name="/Solution Items/">
+    <File Path=".editorconfig" />
+    <File Path=".gitattributes" />
+    <File Path=".github/dependabot.yml" />
+    <File Path=".github/workflows/publish-nuget.yml" />
+    <File Path=".gitignore" />
+    <File Path="appveyor.yml" />
+    <File Path="CodeCoverage.xml" />
+    <File Path="global.json" />
+    <File Path="LICENSE" />
+  </Folder>
+  <Folder Name="/docs/">
+    <File Path="documentation/IDISP001.md" />
+    <File Path="documentation/IDISP002.md" />
+    <File Path="documentation/IDISP003.md" />
+    <File Path="documentation/IDISP004.md" />
+    <File Path="documentation/IDISP005.md" />
+    <File Path="documentation/IDISP006.md" />
+    <File Path="documentation/IDISP007.md" />
+    <File Path="documentation/IDISP008.md" />
+    <File Path="documentation/IDISP009.md" />
+    <File Path="documentation/IDISP010.md" />
+    <File Path="documentation/IDISP011.md" />
+    <File Path="documentation/IDISP012.md" />
+    <File Path="documentation/IDISP013.md" />
+    <File Path="documentation/IDISP014.md" />
+    <File Path="documentation/IDISP015.md" />
+    <File Path="documentation/IDISP016.md" />
+    <File Path="documentation/IDISP017.md" />
+    <File Path="documentation/IDISP018.md" />
+    <File Path="documentation/IDISP019.md" />
+    <File Path="documentation/IDISP020.md" />
+    <File Path="documentation/IDISP021.md" />
+    <File Path="documentation/IDISP022.md" />
+    <File Path="documentation/IDISP023.md" />
+    <File Path="documentation/IDISP024.md" />
+    <File Path="documentation/IDISP025.md" />
+    <File Path="documentation/IDISP026.md" />
+    <File Path="documentation/IDISP027.md" />
+    <File Path="documentation/OwnershipTransfer.md" />
+    <File Path="documentation/SyntaxTreeCacheAnalyzer.md" />
+    <File Path="README.md" />
+    <File Path="RELEASE_NOTES.md" />
+  </Folder>
+  <Project Path="IDisposableAnalyzers.Benchmarks/IDisposableAnalyzers.Benchmarks.csproj" />
+  <Project Path="IDisposableAnalyzers.CodeFixes/IDisposableAnalyzers.CodeFixes.csproj" />
+  <Project Path="IDisposableAnalyzers.Package/IDisposableAnalyzers.Package.csproj" />
+  <Project Path="IDisposableAnalyzers.Test/IDisposableAnalyzers.Test.csproj" />
+  <Project Path="IDisposableAnalyzers.Tests.Web/IDisposableAnalyzers.Tests.Web.csproj" />
+  <Project Path="IDisposableAnalyzers.Vsix/IDisposableAnalyzers.Vsix.csproj" />
+  <Project Path="IDisposableAnalyzers/IDisposableAnalyzers.csproj" />
+  <Project Path="ValidCode.Web/ValidCode.Web.csproj" />
+  <Project Path="ValidCode/ValidCode.csproj" />
+</Solution>

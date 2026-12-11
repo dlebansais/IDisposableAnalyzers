@@ -34,8 +34,7 @@ internal static class DocumentationTests
     private static IReadOnlyList<DescriptorInfo> DescriptorsWithDocs => DescriptorInfos.Where(d => d.DocumentationFile.Exists)
                                                                                        .ToArray();
 
-    private static DirectoryInfo SolutionDirectory => SolutionFile.Find("IDisposableAnalyzers.sln")
-                                                                  .Directory;
+    private static DirectoryInfo SolutionDirectory => RepositoryProject.SolutionDirectory;
 
     private static DirectoryInfo DocumentsDirectory => SolutionDirectory.EnumerateDirectories("documentation", SearchOption.TopDirectoryOnly)
                                                                         .Single();

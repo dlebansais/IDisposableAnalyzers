@@ -15,8 +15,6 @@
   </PropertyGroup>
 
   <PropertyGroup>
-    <SignAssembly>true</SignAssembly>
-    <AssemblyOriginatorKeyFile>..\IDisposableAnalyzers.snk</AssemblyOriginatorKeyFile>
     <StartupObject>IDisposableAnalyzers.Benchmarks.Program</StartupObject>
   </PropertyGroup>
 

@@ -3,6 +3,8 @@
   <PropertyGroup>
     <TargetFramework>netstandard2.0</TargetFramework>
     <PackageId>dlebansais.IDisposableAnalyzers</PackageId>
+    <!-- The Debug build is published as a separate package. -->
+    <PackageId Condition="'$(Configuration)' == 'Debug'">dlebansais.IDisposableAnalyzers-Debug</PackageId>
     <IncludeBuildOutput>false</IncludeBuildOutput>
     <SuppressDependenciesWhenPacking>true</SuppressDependenciesWhenPacking>
     <!-- dotnet build creates the package. dotnet pack sets _IsPacking: without GeneratePackageOnBuild, Pack builds first instead of packing the files of an earlier build. -->
@@ -21,6 +23,11 @@
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
     <PackageProjectUrl>https://github.com/dlebansais/IDisposableAnalyzers</PackageProjectUrl>
     <RepositoryUrl>https://github.com/dlebansais/IDisposableAnalyzers</RepositoryUrl>
+    <PackageIcon>package-icon.png</PackageIcon>
+  </PropertyGroup>
+
+  <PropertyGroup Condition="'$(APPVEYOR)' == 'True'">
+    <ContinuousIntegrationBuild>true</ContinuousIntegrationBuild>
   </PropertyGroup>
 
   <ItemGroup>
@@ -31,13 +38,15 @@
   <ItemGroup>
     <None Update="tools\*" Pack="true" PackagePath="" />
     <None Include="README.md" Pack="true" PackagePath="" />
+    <None Include="package-icon.png" Pack="true" PackagePath="" />
   </ItemGroup>
 
   <!-- The source of the attribute is added to the projects that reference the package, and the targets file can remove it, or the analyzers. -->
   <ItemGroup>
     <Compile Remove="Attributes\**" />
     <None Include="Attributes\AcquireOwnershipAttribute.cs" Pack="true" PackagePath="contentFiles/cs/any/IDisposableAnalyzers/" BuildAction="Compile" PackageCopyToOutput="false" />
-    <None Include="build\dlebansais.IDisposableAnalyzers.targets" Pack="true" PackagePath="build/;buildTransitive/" />
+    <!-- NuGet imports the targets file only when it is named after the package. -->
+    <None Include="build\dlebansais.IDisposableAnalyzers.targets" Pack="true" PackagePath="build/$(PackageId).targets;buildTransitive/$(PackageId).targets" />
   </ItemGroup>
 
   <!-- The analyzer and its code fixes are packed as analyzers, not as library references. -->

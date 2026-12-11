@@ -1,9 +1,159 @@
-image: Visual Studio 2022
+# version format
+version: v{build}
+
+branches:
+  only:
+    - master
+    - deployment
+
+# Do not build on tags
+skip_tags: true
+
+# Skipping commits with particular message or from specific user
+skip_commits:
+  message: "*[skip ci]*"
+
+image: Visual Studio 2026
+
+# scripts that are called at very beginning, before repo cloning
+init:
+  - git config --global core.autocrlf true
+
+# Temporary: the image's .NET 10 SDK is too old (its implicit ILCompiler package for PublishAot has a known vulnerability).
+# This step fails on purpose once the image ships a recent enough SDK, as a reminder to remove it.
+install:
+  - ps: |
+      $MinimumSdk = [version]'10.0.405'
+      $InstalledSdks = dotnet --list-sdks | ForEach-Object { [version](($_ -split ' ')[0] -replace '-.*$', '') }
+      Write-Output "SDKs on the image: $($InstalledSdks -join ', ')"
+      if ($InstalledSdks | Where-Object { $_.Major -eq $MinimumSdk.Major -and $_.Minor -eq $MinimumSdk.Minor -and $_ -ge $MinimumSdk }) {
+        throw "The image already has a .NET SDK $MinimumSdk or later: remove the install step from appveyor.yml."
+      }
+      Invoke-WebRequest https://dot.net/v1/dotnet-install.ps1 -OutFile dotnet-install.ps1
+      ./dotnet-install.ps1 -Channel 10.0 -InstallDir "$env:ProgramFiles\dotnet"
+  - dotnet --list-sdks
+
+environment:
+  codecov_uploader_version: 0.8.0
+  report_generator_version: 5.5.10
+  DOTNET_CLI_TELEMETRY_OPTOUT: true
+  PACKAGE_PREFIX: dlebansais
+  # GitHub token, the same as the release deployments below, used to start the nuget.org publishing workflow.
+  GITHUB_DEPLOY_TOKEN:
+    secure: wGFKd2yoaaq7+B6Evl2OZeePPHUzTDlYnDf7DCH26mJZc/nrYGjQ5XGiTZfTWmvW
+
+matrix:
+# set this flag to immediately finish build once one of the jobs fails.
+  fast_finish: true
 
 before_build:
-- ps: dotnet restore
+  - nuget restore %APPVEYOR_PROJECT_NAME%.slnx
+  - nuget install CodecovUploader -Version %codecov_uploader_version% -OutputDirectory packages
+  - nuget install ReportGenerator -Version %report_generator_version% -OutputDirectory packages
+  - dotnet restore
 
-configuration: Release
-platform: Any CPU
+configuration:
+  - Release
+  - Debug
+
 build:
-  verbosity: minimal
+  project: $(APPVEYOR_PROJECT_NAME).slnx
+
+# The package is created by the build of the Package project, in its bin folder.
+after_build:
+  - ps: |
+      $xml = [xml](Get-Content .\$env:APPVEYOR_PROJECT_NAME.Package\$env:APPVEYOR_PROJECT_NAME.Package.csproj)
+      $version = "$($xml.Project.PropertyGroup.Version)".Trim()
+      $env:VERSION_TAG = "v$version"
+  - echo Version is "%VERSION_TAG%"
+
+# Every test project runs, each writing its own coverage report. CodeCoverage.xml limits the coverage to the analyzer and
+# code fix assemblies (it must not contain comments, or dotnet test rejects it). Tests do not run on the deployment
+# branch: a deployment build packages code that master has already tested.
+test_script:
+  - if not '%APPVEYOR_REPO_BRANCH%' == 'deployment' dotnet test --project .\%APPVEYOR_PROJECT_NAME%.Test\%APPVEYOR_PROJECT_NAME%.Test.csproj -c %CONFIGURATION% --no-build --output detailed --coverage --coverage-output-format cobertura --coverage-settings "%APPVEYOR_BUILD_FOLDER%\CodeCoverage.xml" --coverage-output Coverage-%APPVEYOR_PROJECT_NAME%.Test.xml --results-directory "%APPVEYOR_BUILD_FOLDER%\TestResults"
+  - if not '%APPVEYOR_REPO_BRANCH%' == 'deployment' dotnet test --project .\%APPVEYOR_PROJECT_NAME%.Tests.Web\%APPVEYOR_PROJECT_NAME%.Tests.Web.csproj -c %CONFIGURATION% --no-build --output detailed --coverage --coverage-output-format cobertura --coverage-settings "%APPVEYOR_BUILD_FOLDER%\CodeCoverage.xml" --coverage-output Coverage-%APPVEYOR_PROJECT_NAME%.Tests.Web.xml --results-directory "%APPVEYOR_BUILD_FOLDER%\TestResults"
+  - if not '%APPVEYOR_REPO_BRANCH%' == 'deployment' dotnet test --project .\%APPVEYOR_PROJECT_NAME%.Benchmarks\%APPVEYOR_PROJECT_NAME%.Benchmarks.csproj -c %CONFIGURATION% --no-build --output detailed --coverage --coverage-output-format cobertura --coverage-settings "%APPVEYOR_BUILD_FOLDER%\CodeCoverage.xml" --coverage-output Coverage-%APPVEYOR_PROJECT_NAME%.Benchmarks.xml --results-directory "%APPVEYOR_BUILD_FOLDER%\TestResults"
+
+# Codecov merges the reports uploaded for the same commit. The text summary of the reports is printed in the log.
+after_test:
+  - if '%CONFIGURATION%' == 'Debug' if '%APPVEYOR_REPO_BRANCH%' == 'master' .\packages\CodecovUploader.%codecov_uploader_version%\Tools\codecov.exe -f "TestResults\Coverage-%APPVEYOR_PROJECT_NAME%.Test.xml" -f "TestResults\Coverage-%APPVEYOR_PROJECT_NAME%.Tests.Web.xml" -f "TestResults\Coverage-%APPVEYOR_PROJECT_NAME%.Benchmarks.xml"
+  - if not '%APPVEYOR_REPO_BRANCH%' == 'deployment' .\packages\ReportGenerator.%report_generator_version%\tools\net8.0\ReportGenerator.exe "-reports:TestResults\Coverage-*.xml" -targetdir:CoverageReports -reporttypes:TextSummary
+  - if not '%APPVEYOR_REPO_BRANCH%' == 'deployment' type CoverageReports\Summary.txt
+
+artifacts:
+  - path: '**\$(PACKAGE_PREFIX).$(APPVEYOR_PROJECT_NAME)-Debug.*.nupkg'
+    name: $(APPVEYOR_PROJECT_NAME)-Package-Debug
+  - path: '**\$(PACKAGE_PREFIX).$(APPVEYOR_PROJECT_NAME).*.nupkg'
+    name: $(APPVEYOR_PROJECT_NAME)-Package-Release
+
+deploy:
+  - provider: GitHub
+    release: $(VERSION_TAG)
+    description: 'Automatic deployment'
+    auth_token:
+      secure: wGFKd2yoaaq7+B6Evl2OZeePPHUzTDlYnDf7DCH26mJZc/nrYGjQ5XGiTZfTWmvW
+    artifact: $(APPVEYOR_PROJECT_NAME)-Package-Release
+    draft: false
+    prerelease: false
+    force_update: true
+    on:
+      branch: deployment
+      configuration: Release
+  - provider: GitHub
+    release: $(VERSION_TAG)
+    description: 'Automatic deployment'
+    auth_token:
+      secure: wGFKd2yoaaq7+B6Evl2OZeePPHUzTDlYnDf7DCH26mJZc/nrYGjQ5XGiTZfTWmvW
+    artifact: $(APPVEYOR_PROJECT_NAME)-Package-Debug
+    draft: false
+    prerelease: false
+    force_update: true
+    on:
+      branch: deployment
+      configuration: Debug
+  - provider: NuGet
+    server: https://nuget.pkg.github.com/dlebansais/index.json
+    symbol_server: https://nuget.pkg.github.com/dlebansais/index.json
+    artifact: $(APPVEYOR_PROJECT_NAME)-Package-Debug
+    username: dlebansais
+    api_key:
+      secure: 7DLdeObgZf+PG3CwBCFWr2UvW6IFBF4Lwa0SUxFeQbkWr6DJSwNPFDwuKXgX8Wfy
+    on:
+      branch: deployment
+      configuration: Debug
+  - provider: NuGet
+    server: https://nuget.pkg.github.com/dlebansais/index.json
+    artifact: $(APPVEYOR_PROJECT_NAME)-Package-Release
+    skip_symbols: true
+    username: dlebansais
+    api_key:
+      secure: 7DLdeObgZf+PG3CwBCFWr2UvW6IFBF4Lwa0SUxFeQbkWr6DJSwNPFDwuKXgX8Wfy
+    on:
+      branch: deployment
+      configuration: Release
+
+# nuget.org only accepts Trusted Publishing from GitHub Actions: the Windows Release job of a deployment build starts
+# the publish-nuget.yml workflow, which waits until this whole build has succeeded, then pushes the packages attached
+# to the GitHub release.
+on_success:
+  - ps: |
+      if ($env:APPVEYOR_REPO_BRANCH -eq 'deployment' -and $env:CONFIGURATION -eq 'Release') {
+        $body = @{
+          event_type = 'appveyor-deployment'
+          client_payload = @{
+            tag = $env:VERSION_TAG
+            appveyor_account = $env:APPVEYOR_ACCOUNT_NAME
+            appveyor_project = $env:APPVEYOR_PROJECT_SLUG
+            appveyor_build = $env:APPVEYOR_BUILD_VERSION
+            package_prefix = $env:PACKAGE_PREFIX
+          }
+        } | ConvertTo-Json
+        $headers = @{
+          Authorization = "Bearer $env:GITHUB_DEPLOY_TOKEN"
+          Accept = 'application/vnd.github+json'
+          'X-GitHub-Api-Version' = '2022-11-28'
+        }
+        Invoke-RestMethod -Method Post -Uri "https://api.github.com/repos/$env:APPVEYOR_REPO_NAME/dispatches" -Headers $headers -Body $body -ContentType 'application/json'
+        Write-Host "Started nuget.org publishing of $env:VERSION_TAG."
+      }

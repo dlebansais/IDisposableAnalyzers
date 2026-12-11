@@ -111,5 +111,5 @@ internal static class AttributeCode
         """;
 
     // The source file the package adds to projects.
-    internal static string Attribute => File.ReadAllText(Path.Combine(SolutionFile.Find("IDisposableAnalyzers.sln").DirectoryName ?? string.Empty, "IDisposableAnalyzers.Package", "Attributes", "AcquireOwnershipAttribute.cs"));
+    internal static string Attribute => File.ReadAllText(Path.Combine(RepositoryProject.SolutionDirectory.FullName, "IDisposableAnalyzers.Package", "Attributes", "AcquireOwnershipAttribute.cs"));
 }

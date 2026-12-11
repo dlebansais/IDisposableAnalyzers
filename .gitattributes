@@ -12,9 +12,9 @@ LICENSE text
 
 # Projects and solutions
 *.sln text
+*.slnx text
 *.csproj text
 
 # Certainly binary files
 *.png binary
 *.ico binary
-*.snk binary

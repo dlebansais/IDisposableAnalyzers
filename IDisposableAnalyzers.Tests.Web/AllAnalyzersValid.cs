@@ -24,7 +24,7 @@ internal static class AllAnalyzersValid
 
     // ReSharper disable once InconsistentNaming
     private static readonly Solution ValidCode = CodeFactory.CreateSolution(
-        ProjectFile.Find("ValidCode.Web.csproj"),
+        RepositoryProject.Find("ValidCode.Web.csproj"),
         settings: WebSettings.Exe);
 
     private static IDisposable? cacheTransaction;

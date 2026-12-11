@@ -2,9 +2,10 @@
 
 Roslyn analyzers and code fixes for `IDisposable` and `IAsyncDisposable`: they report created values that are never disposed, members a type should dispose, disposables used after being disposed, and more.
 
-This is a fork of [DotNetAnalyzers/IDisposableAnalyzers](https://github.com/DotNetAnalyzers/IDisposableAnalyzers), created by Johan Larsson, which has not been updated since June 2024. This fork supports C# 14, Roslyn 5, .NET 10 and Visual Studio 2026, and is published as [dlebansais.IDisposableAnalyzers](https://www.nuget.org/packages/dlebansais.IDisposableAnalyzers/).
-
-![animation](https://user-images.githubusercontent.com/1640096/51797806-5efa7380-220a-11e9-918d-c1b39da79c38.gif)
++ This is a fork of [DotNetAnalyzers/IDisposableAnalyzers](https://github.com/DotNetAnalyzers/IDisposableAnalyzers), credits to Johan Larsson.
++ The analyzer includes bugs fixes imported from other forks, credits to [Bouke](https://github.com/Bouke/IDisposableAnalyzers), [Corniel](https://github.com/DotNetAnalyzers/IDisposableAnalyzers/pull/574), [GioAbq](https://github.com/GioAbq/IDisposableAnalyzers.Reloaded) and [ycherkes](https://github.com/ycherkes/IDisposableAnalyzers).
++ Over 120 bugs were fixed, credits to Claude Opus 5.5 (and myself for a few of them).
++ A new feature has been added: [ownership transfer](documentation/OwnershipTransfer.md).
 
 ## Installation
 
@@ -81,7 +82,7 @@ By default, a method does not own the disposables passed to it: the caller must 
 
 ## What this fork changes
 
-The analyzers understand the features of C# 11 to 14: primary constructors, positional records, partial members, the `field` keyword, collection expressions, extension blocks, user-defined operators and ref structs. Tuples are handled as several variables, each created element followed separately. Types that implement only `IAsyncDisposable` are disposable in every rule, with code fixes that write `await using` and `await DisposeAsync()`. Four systematic reviews of the analyzers fixed 146 problems, and testing the new features fixed more older gaps, each with regression tests. See the [release notes](RELEASE_NOTES.md) for the full list.
+The analyzers understand the features of C# 11 to 14: primary constructors, positional records, partial members, the `field` keyword, collection expressions, extension blocks, user-defined operators and ref structs. Tuples are handled as several variables, each created element followed separately. Types that implement only `IAsyncDisposable` are disposable in every rule, with code fixes that write `await using` and `await DisposeAsync()`. See the [release notes](RELEASE_NOTES.md) for the full list.
 
 The fork also includes fixes from other forks of the original project:
 

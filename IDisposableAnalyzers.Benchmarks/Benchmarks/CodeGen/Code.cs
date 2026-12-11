@@ -6,10 +6,10 @@ using Microsoft.CodeAnalysis;
 
 internal static class Code
 {
-    public static string ProjectDirectory { get; } = ProjectFile.Find("IDisposableAnalyzers.Benchmarks.csproj").DirectoryName;
+    public static string ProjectDirectory { get; } = RepositoryProject.Find("IDisposableAnalyzers.Benchmarks.csproj").DirectoryName;
 
     public static string BenchmarksDirectory { get; } = Path.Combine(ProjectDirectory, "Benchmarks");
 
     public static Solution ValidCodeProject { get; } = CodeFactory.CreateSolution(
-        ProjectFile.Find("ValidCode.csproj"));
+        RepositoryProject.Find("ValidCode.csproj"));
 }

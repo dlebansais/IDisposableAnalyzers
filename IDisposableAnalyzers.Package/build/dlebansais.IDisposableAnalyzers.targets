@@ -11,14 +11,14 @@
       <_IDisposableAnalyzersRemoveAttributes Condition="'$(IDisposableAnalyzersAttributes)' == 'false' or '@(_IDisposableAnalyzersAttributesReference)' != ''">true</_IDisposableAnalyzersRemoveAttributes>
     </PropertyGroup>
     <ItemGroup Condition="'$(_IDisposableAnalyzersRemoveAttributes)' == 'true'">
-      <Compile Remove="@(Compile)" Condition="'%(Compile.NuGetPackageId)' == 'dlebansais.IDisposableAnalyzers'" />
+      <Compile Remove="@(Compile)" Condition="('%(Compile.NuGetPackageId)' == 'dlebansais.IDisposableAnalyzers' or '%(Compile.NuGetPackageId)' == 'dlebansais.IDisposableAnalyzers-Debug')" />
     </ItemGroup>
   </Target>
 
   <!-- NuGet does not remove the analyzers of a package referenced with ExcludeAssets="analyzers": when IDisposableAnalyzersAnalysis is false, only the attribute is used. -->
   <Target Name="RemoveIDisposableAnalyzersAnalyzers" BeforeTargets="CoreCompile" Condition="'$(IDisposableAnalyzersAnalysis)' == 'false'">
     <ItemGroup>
-      <Analyzer Remove="@(Analyzer)" Condition="'%(Analyzer.NuGetPackageId)' == 'dlebansais.IDisposableAnalyzers'" />
+      <Analyzer Remove="@(Analyzer)" Condition="('%(Analyzer.NuGetPackageId)' == 'dlebansais.IDisposableAnalyzers' or '%(Analyzer.NuGetPackageId)' == 'dlebansais.IDisposableAnalyzers-Debug')" />
     </ItemGroup>
   </Target>
 </Project>
