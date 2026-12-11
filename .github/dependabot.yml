@@ -1,6 +1,27 @@
 version: 2
+
 updates:
-- package-ecosystem: nuget
-  directory: "/"
-  schedule:
-    interval: weekly
+  - package-ecosystem: "nuget"
+    directory: "/"
+    schedule:
+      interval: daily
+    # The analyzer and code fix assemblies are built against the oldest Roslyn they support (5.0.0, Visual Studio 2026 and
+    # the .NET 10 SDK): a newer version would raise that minimum. Roslyn is updated by hand.
+    ignore:
+      - dependency-name: "Microsoft.CodeAnalysis*"
+    open-pull-requests-limit: 1
+    groups:
+        all-dependencies:
+          patterns:
+            - "*"
+
+  # Actions used by the nuget.org publishing workflow.
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 1
+    groups:
+        all-actions:
+          patterns:
+            - "*"
