@@ -23,7 +23,7 @@ Disposing `IDisposables` that you have not created and do not own can be a bug.
 
 Don't dispose them.
 
-If the method does own the instance passed to the parameter, tell the analyzers so: with the `[AcquireOwnership]` attribute on the parameter, with a `leaveOpen` or `disposeHandler` parameter for a constructor, or with an entry in the `IDisposableAnalyzers.json` configuration file for code you cannot change. See [Ownership transfer](OwnershipTransfer.md).
+If the method does own the instance passed to the parameter, tell the analyzers so: with the `[AcquireOwnership]` attribute on the parameter, with a `leaveOpen` or `disposeHandler` parameter for a constructor, or with an entry in the `IDisposableAnalyzers.json` configuration file for code you cannot change. When the method implements a member of an interface or overrides a method, declare it there instead: the declaration also applies to the implementations and overrides. See [Ownership transfer](OwnershipTransfer.md).
 
 <!-- start generated config severity -->
 ## Configure severity

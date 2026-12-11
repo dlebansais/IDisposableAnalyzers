@@ -496,6 +496,351 @@ internal static class AttributeTests
         Assert.That(Analysis.Diagnostics(Library + AttributeCode.Attribute + Caller, json: null), Is.Empty);
     }
 
+    // A transfer declared on a member of an interface or on a virtual member is a contract: it also applies to the members that implement or override it.
+    [TestCase("public interface I { void Take([AcquireOwnership] A a); }", "C : I", "public void Take(A a)")]
+    [TestCase("public interface I { void Take([AcquireOwnership] A disposable); }", "C : I", "public void Take(A a)")]
+    [TestCase("public interface I0 { void Take([AcquireOwnership] A a); } public interface I : I0 { }", "C : I", "public void Take(A a)")]
+    [TestCase("public interface I<T> { void Take([AcquireOwnership] T value); }", "C : I<A>", "public void Take(A a)")]
+    [TestCase("public interface I { static abstract void Take([AcquireOwnership] A a); }", "C : I", "public static void Take(A a)")]
+    [TestCase("public abstract class B { public abstract void Take([AcquireOwnership] A a); }", "C : B", "public override void Take(A a)")]
+    [TestCase("public class B { public virtual void Take([AcquireOwnership] A a) => a.Dispose(); }", "C : B", "public override void Take(A a)")]
+    [TestCase("public abstract class B0 { public abstract void Take([AcquireOwnership] A a); } public abstract class B : B0 { public override void Take(A a) => a.Dispose(); }", "C : B", "public override void Take(A a)")]
+    [TestCase("public abstract class B<T> { public abstract void Take([AcquireOwnership] T value); }", "C : B<A>", "public override void Take(A a)")]
+    [TestCase("public interface I { void Take([AcquireOwnership] A a); } public abstract class B : I { public abstract void Take(A a); }", "C : B", "public override void Take(A a)")]
+    [TestCase("public interface I { void Take([AcquireOwnership] A a); } public abstract class B { public abstract void Take(A a); }", "C : B, I", "public override void Take(A a)")]
+    public static void ContractOfMethod(string contract, string declaration, string method)
+    {
+        var library = $$"""
+            namespace N
+            {
+                using System;
+                using IDisposableAnalyzers;
+
+                public sealed class A : IDisposable
+                {
+                    public void Dispose() { }
+                }
+
+                {{contract}}
+
+                public sealed class {{declaration}}
+                {
+                    {{method}}
+                    {
+                        a.Dispose();
+                    }
+                }
+            }
+
+            """;
+        var receiver = method.Contains("static", StringComparison.Ordinal) ? "C" : "c";
+        var caller = $$"""
+            namespace M
+            {
+                using N;
+
+                public static class Helper
+                {
+                    public static void Local(C c)
+                    {
+                        A a = new();
+                        {{receiver}}.Take(a);
+                    }
+
+                    public static void Created(C c)
+                    {
+                        {{receiver}}.Take(new A());
+                    }
+                }
+            }
+            """;
+        var withoutAttribute = library.Replace("[AcquireOwnership] ", string.Empty, StringComparison.Ordinal);
+        using var scope = Assert.EnterMultipleScope();
+        Assert.That(Analysis.Diagnostics(caller, json: null, library: withoutAttribute + AttributeCode.Attribute), Is.EqualTo(["IDISP001 9", "IDISP004 15"]));
+        Assert.That(Analysis.Diagnostics(withoutAttribute + AttributeCode.Attribute, json: null), Does.Contain("IDISP007 17"));
+        Assert.That(Analysis.Diagnostics(caller, json: null, library: library + AttributeCode.Attribute), Is.Empty);
+        Assert.That(Analysis.Diagnostics(library + AttributeCode.Attribute + caller, json: null), Is.Empty);
+    }
+
+    // Uses of a generic method and of a generic type: the contract is on their declaration.
+    [Test]
+    public static void ContractOfGenericMethodOfGenericType()
+    {
+        const string Library = """
+            namespace N
+            {
+                using System;
+                using IDisposableAnalyzers;
+
+                public sealed class A : IDisposable
+                {
+                    public void Dispose() { }
+                }
+
+                public interface I<T>
+                {
+                    void Take<U>([AcquireOwnership] A a, T value, U other);
+                }
+
+                public abstract class B<T>
+                {
+                    public abstract void Put<U>([AcquireOwnership] A a, T value, U other);
+                }
+
+                public sealed class C<T> : B<T>, I<T>
+                {
+                    public void Take<U>(A a, T value, U other) => a.Dispose();
+
+                    public override void Put<U>(A a, T value, U other) => a.Dispose();
+                }
+            }
+
+            """;
+        const string Caller = """
+            namespace M
+            {
+                using N;
+
+                public static class Helper
+                {
+                    public static void Interface(C<int> c)
+                    {
+                        A a = new();
+                        c.Take(a, 1, string.Empty);
+                    }
+
+                    public static void Base(C<int> c)
+                    {
+                        A a = new();
+                        c.Put(a, 1, string.Empty);
+                    }
+                }
+            }
+            """;
+        var withoutAttribute = Library.Replace("[AcquireOwnership] ", string.Empty, StringComparison.Ordinal);
+        using var scope = Assert.EnterMultipleScope();
+        Assert.That(Analysis.Diagnostics(Caller, json: null, library: withoutAttribute + AttributeCode.Attribute), Is.EqualTo(["IDISP001 9", "IDISP001 15"]));
+        Assert.That(Analysis.Diagnostics(Caller, json: null, library: Library + AttributeCode.Attribute), Is.Empty);
+        Assert.That(Analysis.Diagnostics(Library + AttributeCode.Attribute + Caller, json: null), Is.Empty);
+    }
+
+    [TestCase("public void Init(A a)")]
+    [TestCase("void I.Init(A a)")]
+    public static void ContractOfMethodThatStores(string method)
+    {
+        var code = $$"""
+            namespace N
+            {
+                using System;
+                using IDisposableAnalyzers;
+
+                public sealed class A : IDisposable
+                {
+                    public void Dispose() { }
+                }
+
+                public interface I { void Init([AcquireOwnership] A a); }
+
+                public sealed class C : I, IDisposable
+                {
+                    private A a = new();
+
+                    {{method}}
+                    {
+                        this.a.Dispose();
+                        this.a = a;
+                    }
+
+                    public void Dispose() => this.a.Dispose();
+                }
+            }
+
+            """;
+        var withoutAttribute = code.Replace("[AcquireOwnership] ", string.Empty, StringComparison.Ordinal);
+        using var scope = Assert.EnterMultipleScope();
+        Assert.That(Analysis.Diagnostics(withoutAttribute + AttributeCode.Attribute, json: null), Is.EqualTo(["IDISP008 15"]));
+        Assert.That(Analysis.Diagnostics(code + AttributeCode.Attribute, json: null), Is.Empty);
+    }
+
+    // The attribute on a property applies to the setter of the property that implements or overrides it, also when the property of the interface has no setter.
+    [TestCase("public interface I { [AcquireOwnership] A? Content { get; set; } }", "class C : I", "public A? Content { get; set; }")]
+    [TestCase("public interface I { [AcquireOwnership] A? Content { get; } }", "class C : I", "public A? Content { get; set; }")]
+    [TestCase("public interface I { [AcquireOwnership] A? Content { get; init; } }", "record C : I", "public A? Content { get; init; }")]
+    [TestCase("public interface I<T> { [AcquireOwnership] T? Content { get; set; } }", "class C : I<A>", "public A? Content { get; set; }")]
+    [TestCase("public abstract class B { [AcquireOwnership] public abstract A? Content { get; set; } }", "class C : B", "public override A? Content { get; set; }")]
+    [TestCase("public abstract record B { [AcquireOwnership] public abstract A? Content { get; init; } }", "record C : B", "public override A? Content { get; init; }")]
+    public static void ContractOfProperty(string contract, string declaration, string property)
+    {
+        var code = $$"""
+            namespace N
+            {
+                using System;
+                using IDisposableAnalyzers;
+
+                public sealed class A : IDisposable
+                {
+                    public void Dispose() { }
+                }
+
+                {{contract}}
+
+                public sealed {{declaration}}, IDisposable
+                {
+                    {{property}}
+
+                    public void Dispose() => this.Content?.Dispose();
+                }
+            }
+
+            """;
+        var withoutAttribute = code.Replace("[AcquireOwnership] ", string.Empty, StringComparison.Ordinal);
+        using var scope = Assert.EnterMultipleScope();
+        Assert.That(Analysis.Diagnostics(withoutAttribute + AttributeCode.Attribute, json: null), Is.EqualTo(["IDISP007 17"]));
+        Assert.That(Analysis.Diagnostics(code + AttributeCode.Attribute, json: null), Is.Empty);
+    }
+
+    [TestCase("public A? Content")]
+    [TestCase("A? I.Content")]
+    public static void ContractOfSetter(string property)
+    {
+        var code = $$"""
+            namespace N
+            {
+                using System;
+                using IDisposableAnalyzers;
+
+                public sealed class A : IDisposable
+                {
+                    public void Dispose() { }
+                }
+
+                public interface I { [AcquireOwnership] A? Content { get; set; } }
+
+                public sealed class C : I, IDisposable
+                {
+                    private A? content;
+
+                    {{property}}
+                    {
+                        get => this.content;
+                        set
+                        {
+                            this.content?.Dispose();
+                            this.content = value;
+                        }
+                    }
+
+                    public void Dispose() => this.content?.Dispose();
+                }
+            }
+
+            """;
+        var withoutAttribute = code.Replace("[AcquireOwnership] ", string.Empty, StringComparison.Ordinal);
+        using var scope = Assert.EnterMultipleScope();
+        Assert.That(Analysis.Diagnostics(withoutAttribute + AttributeCode.Attribute, json: null), Is.EqualTo(["IDISP007 22", "IDISP007 27"]));
+        Assert.That(Analysis.Diagnostics(code + AttributeCode.Attribute, json: null), Is.Empty);
+    }
+
+    [TestCase("public interface I { int this[[AcquireOwnership] A a] { get; } }", "C : I", "public int this[A a]")]
+    [TestCase("public abstract class B { public abstract int this[[AcquireOwnership] A a] { get; } }", "C : B", "public override int this[A a]")]
+    public static void ContractOfIndexer(string contract, string declaration, string indexer)
+    {
+        var library = $$"""
+            namespace N
+            {
+                using System;
+                using IDisposableAnalyzers;
+
+                public sealed class A : IDisposable
+                {
+                    public void Dispose() { }
+                }
+
+                {{contract}}
+
+                public sealed class {{declaration}}
+                {
+                    {{indexer}}
+                    {
+                        get
+                        {
+                            a.Dispose();
+                            return 0;
+                        }
+                    }
+                }
+            }
+
+            """;
+        const string Caller = """
+            namespace M
+            {
+                using N;
+
+                public static class Helper
+                {
+                    public static int Get(C c)
+                    {
+                        A a = new();
+                        return c[a];
+                    }
+                }
+            }
+            """;
+        var withoutAttribute = library.Replace("[AcquireOwnership] ", string.Empty, StringComparison.Ordinal);
+        using var scope = Assert.EnterMultipleScope();
+        Assert.That(Analysis.Diagnostics(withoutAttribute + AttributeCode.Attribute, json: null), Is.EqualTo(["IDISP007 19"]));
+        Assert.That(Analysis.Diagnostics(Caller, json: null, library: withoutAttribute + AttributeCode.Attribute), Is.EqualTo(["IDISP001 9"]));
+        Assert.That(Analysis.Diagnostics(library + AttributeCode.Attribute, json: null), Is.Empty);
+        Assert.That(Analysis.Diagnostics(Caller, json: null, library: library + AttributeCode.Attribute), Is.Empty);
+    }
+
+    // The contract goes from the interface or base type to the implementation or override, not the other way, and not to another member with the same name.
+    [TestCase("I", "public interface I { void Take(A a); }", "C : I", "public void Take([AcquireOwnership] A a)")]
+    [TestCase("B", "public class B { public virtual void Take(A a) { } }", "C : B", "public override void Take([AcquireOwnership] A a)")]
+    [TestCase("C", "public interface I { void Take([AcquireOwnership] A a, int i); }", "C : I", "public void Take(A a, int i) { } public void Take(A a)")]
+    [TestCase("C", "public interface I { void Take([AcquireOwnership] A a); }", "C : I", "void I.Take(A a) { } public void Take(A a)")]
+    [TestCase("C", "public class B { public virtual void Take([AcquireOwnership] A a) { } }", "C : B", "public new void Take(A a)")]
+    public static void ContractDoesNotApply(string type, string contract, string declaration, string method)
+    {
+        var library = $$"""
+            namespace N
+            {
+                using System;
+                using IDisposableAnalyzers;
+
+                public sealed class A : IDisposable
+                {
+                    public void Dispose() { }
+                }
+
+                {{contract}}
+
+                public sealed class {{declaration}}
+                {
+                    {{method}} { }
+                }
+            }
+
+            """;
+        var caller = $$"""
+            namespace M
+            {
+                using N;
+
+                public static class Helper
+                {
+                    public static void Run({{type}} value)
+                    {
+                        A a = new();
+                        value.Take(a);
+                    }
+                }
+            }
+            """;
+        Assert.That(Analysis.Diagnostics(caller, json: null, library: library + AttributeCode.Attribute), Is.EqualTo(["IDISP001 9"]));
+    }
+
     [Test]
     public static void SetterInTheConfiguration()
     {

@@ -99,9 +99,41 @@ A library that wants to declare ownership transfers for its users, without being
 
 Setting `IDisposableAnalyzersAttributes` to `false` removes the source of the attribute from the project. This is needed when a project sees the attribute of another project through `InternalsVisibleTo`, which the compiler reports as warning CS0436. The source is also left out automatically when the project references the `IDisposableAnalyzers.Attributes` assembly of the 4.x versions, whose attribute has the same name and keeps working.
 
+## Interfaces, virtual members and overrides
+
+A transfer declared on a member of an interface, or on a `virtual` or `abstract` member, is a contract: it also applies to the members that implement or override it, which do not have to repeat it.
+
+```csharp
+public interface IHolder
+{
+    void Take([AcquireOwnership] Stream stream);
+}
+
+public sealed class Holder : IHolder, IDisposable
+{
+    private Stream? stream;
+
+    public void Take(Stream stream) // Acquires ownership too.
+    {
+        this.stream?.Dispose();
+        this.stream = stream;
+    }
+
+    public void Dispose() => this.stream?.Dispose();
+}
+```
+
+* It applies to every level of overrides, to implicit and explicit implementations, to the members of the interfaces that an interface inherits, and to the members of generic interfaces and base types.
+* It applies to the parameters of methods and indexers, and to properties: the attribute on a property of an interface applies to the setter of the property that implements it.
+* In the caller, it applies when the member is called on the concrete type as well as on the interface or the base type. In the implementation or the override, the value is handled like a value it created.
+* An implementation or an override cannot opt out: a caller that only knows the interface or the base type relies on the contract.
+* The opposite does not apply. A transfer declared on an implementation or an override has no effect on the calls through the interface or the base type: declare it there instead.
+
+The same is true of an entry of the configuration file that names the member of the interface or of the base type.
+
 ## Configuration file
 
-For constructors, methods and properties whose source you cannot change, typically in a library, a configuration file declares which parameters acquire ownership. The declaration applies to every call of the constructor or method in the project.
+For constructors, methods and properties whose source you cannot change, typically in a library, a configuration file declares which parameters acquire ownership. The declaration applies to every call of the constructor or method in the project, and to the members that [implement or override](#interfaces-virtual-members-and-overrides) it.
 
 Create a file called `IDisposableAnalyzers.json`, for example next to the project file:
 

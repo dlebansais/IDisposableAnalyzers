@@ -469,6 +469,132 @@ internal static class ConfigurationFileTests
         Assert.That(Analysis.Diagnostics(Source, Code.Configuration("Project", "1|N.Ext.set_Content(N.D, N.A)|Ext|N")), Is.Empty);
     }
 
+    // An entry for a member of an interface or a virtual member also applies to the members that implement or override it, but not the other way.
+    [TestCase("0|N.IHolder.Take(N.A)|IHolder|N", new[] { "IDISP001 15", "IDISP001 21", "IDISP001 27" })]
+    [TestCase("0|N.IHolder<T>.Put(T)|IHolder|N", new[] { "IDISP001 9", "IDISP001 21", "IDISP001 27" })]
+    [TestCase("0|N.IHolder.this[N.A]|IHolder|N", new[] { "IDISP001 9", "IDISP001 15", "IDISP001 27" })]
+    [TestCase("0|N.Base.Take(N.A)|Base|N", new[] { "IDISP001 9", "IDISP001 15", "IDISP001 21" })]
+    [TestCase("0|N.MostDerived.Take(N.A)|MostDerived|N", new[] { "IDISP001 9", "IDISP001 15", "IDISP001 21", "IDISP001 27" })]
+    public static void Contract(string entry, string[] expected)
+    {
+        const string Library = """
+            namespace N
+            {
+                using System;
+
+                public sealed class A : IDisposable
+                {
+                    public void Dispose() { }
+                }
+
+                public interface IHolder
+                {
+                    int this[A a] { get; }
+
+                    void Take(A a);
+                }
+
+                public interface IHolder<T>
+                {
+                    void Put(T value);
+                }
+
+                public sealed class Holder : IHolder, IHolder<A>
+                {
+                    public int this[A a] => 0;
+
+                    public void Take(A a) { }
+
+                    public void Put(A value) { }
+                }
+
+                public class Base
+                {
+                    public virtual void Take(A a) { }
+                }
+
+                public class Derived : Base
+                {
+                    public override void Take(A a) { }
+                }
+
+                public class MostDerived : Derived
+                {
+                    public override void Take(A a) { }
+                }
+            }
+            """;
+        const string Caller = """
+            namespace M
+            {
+                using N;
+
+                public static class Helper
+                {
+                    public static void Interface(Holder holder)
+                    {
+                        A a = new();
+                        holder.Take(a);
+                    }
+
+                    public static void GenericInterface(Holder holder)
+                    {
+                        A a = new();
+                        holder.Put(a);
+                    }
+
+                    public static int Indexer(Holder holder)
+                    {
+                        A a = new();
+                        return holder[a];
+                    }
+
+                    public static void Override(Derived derived)
+                    {
+                        A a = new();
+                        derived.Take(a);
+                    }
+                }
+            }
+            """;
+        Assert.That(Analysis.Diagnostics(Caller, Code.Configuration("Library", entry), library: Library), Is.EqualTo(expected));
+    }
+
+    [Test]
+    public static void ContractInTheCallee()
+    {
+        const string Source = """
+            namespace N
+            {
+                using System;
+
+                public sealed class A : IDisposable
+                {
+                    public void Dispose() { }
+                }
+
+                public interface IHolder
+                {
+                    A? Content { get; set; }
+
+                    void Take(A a);
+                }
+
+                public sealed class Holder : IHolder, IDisposable
+                {
+                    public A? Content { get; set; }
+
+                    public void Take(A a) => a.Dispose();
+
+                    public void Dispose() => this.Content?.Dispose();
+                }
+            }
+            """;
+        using var scope = Assert.EnterMultipleScope();
+        Assert.That(Analysis.Diagnostics(Source, json: null), Is.EqualTo(["IDISP007 21", "IDISP007 23"]));
+        Assert.That(Analysis.Diagnostics(Source, Code.Configuration("Project", "0|N.IHolder.Content.set|IHolder|N", "0|N.IHolder.Take(N.A)|IHolder|N")), Is.Empty);
+    }
+
     // An indexer has no method: the entry names the indexer, for the caller and in its accessors.
     [Test]
     public static void IndexerParameter()

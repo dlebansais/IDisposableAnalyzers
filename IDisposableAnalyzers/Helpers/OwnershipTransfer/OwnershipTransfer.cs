@@ -32,6 +32,7 @@ internal static class OwnershipTransfer
     /// <summary>
     /// Gets whether the parameter acquires ownership of the instance passed to it: it has the AcquireOwnership attribute, it is the value of a property setter with the attribute,
     /// or an entry of the configuration matches it, also when only its assembly differs. An out or ref parameter never does.
+    /// A declaration on a member of an interface or on a virtual member is a contract, which also applies to the members that implement or override it.
     /// </summary>
     internal static bool IsTransferred(IParameterSymbol parameter, Compilation compilation)
     {
@@ -41,8 +42,9 @@ internal static class OwnershipTransfer
             return false;
         }
 
-        return HasAttribute(parameter) ||
-               IsConfigured(parameter, compilation);
+        return IsDeclared(parameter, compilation) ||
+               Contract.Parameters(parameter).Any(x => IsDeclared(x, compilation)) ||
+               (PropertyOfValue(parameter) is { } property && Contract.Members(property).Any(x => HasAttribute(x)));
     }
 
     /// <summary>
@@ -135,33 +137,35 @@ internal static class OwnershipTransfer
             : null;
     }
 
-    private static bool HasAttribute(IParameterSymbol parameter)
+    // Whether the parameter itself has the attribute or an entry, without those of the members that its member implements or overrides.
+    private static bool IsDeclared(IParameterSymbol parameter, Compilation compilation)
     {
-        foreach (var candidate in Distinct(parameter, parameter.OriginalDefinition))
+        if (HasAttribute(parameter) ||
+            (PropertyOfValue(parameter) is { } property && HasAttribute(property)))
         {
-            if (candidate.GetAttributes().Any(x => IsAcquireOwnership(x)))
-            {
-                return true;
-            }
-
-            switch (candidate.ContainingSymbol)
-            {
-                // A reduced extension method has no parameter for the receiver: the declared parameter after it has the attributes.
-                case IMethodSymbol { ReducedFrom: { } declared }
-                    when candidate.Ordinal + 1 < declared.Parameters.Length &&
-                         declared.Parameters[candidate.Ordinal + 1].GetAttributes().Any(x => IsAcquireOwnership(x)):
-                    return true;
-
-                // The value of a setter, the last parameter after those of an indexer.
-                case IMethodSymbol { MethodKind: MethodKind.PropertySet, AssociatedSymbol: IPropertySymbol property } setter
-                    when candidate.Ordinal == setter.Parameters.Length - 1 &&
-                         (property.GetAttributes().Any(x => IsAcquireOwnership(x)) ||
-                          property.OriginalDefinition.GetAttributes().Any(x => IsAcquireOwnership(x))):
-                    return true;
-            }
+            return true;
         }
 
-        return false;
+        // A reduced extension method has no parameter for the receiver: the declared parameter after it has the attributes.
+        return (parameter.ContainingSymbol is IMethodSymbol { ReducedFrom: { } declared } &&
+                parameter.Ordinal + 1 < declared.Parameters.Length &&
+                HasAttribute(declared.Parameters[parameter.Ordinal + 1])) ||
+               IsConfigured(parameter, compilation);
+    }
+
+    private static bool HasAttribute(ISymbol symbol)
+    {
+        return symbol.GetAttributes().Any(x => IsAcquireOwnership(x)) ||
+               symbol.OriginalDefinition.GetAttributes().Any(x => IsAcquireOwnership(x));
+    }
+
+    // The property of which the parameter is the value in the setter, the last parameter after those of an indexer, null for another parameter.
+    private static IPropertySymbol? PropertyOfValue(IParameterSymbol parameter)
+    {
+        return parameter.ContainingSymbol is IMethodSymbol { MethodKind: MethodKind.PropertySet, AssociatedSymbol: IPropertySymbol property } setter &&
+               parameter.Ordinal == setter.Parameters.Length - 1
+                   ? property
+                   : null;
     }
 
     private static bool IsConfigured(IParameterSymbol parameter, Compilation compilation)
