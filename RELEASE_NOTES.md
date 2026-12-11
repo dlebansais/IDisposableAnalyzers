@@ -81,7 +81,7 @@ First release of the fork on Roslyn 5, for Visual Studio 2026 and the .NET 10 SD
   * IDISP001 reports a tuple local, initialized with a tuple literal, `Tuple.Create`, `new Tuple<...>` or a method returning a tuple, when a created element is neither disposed nor handed off. Returning, passing, storing, deconstructing or capturing the whole tuple hands off every element. Deconstructing a tuple returned by a method checks each local.
   * IDISP002, IDISP006 and IDISP008 check a tuple field or property element by element, whether the tuple is assigned as a whole or one element at a time. The dispose member fix writes one dispose statement for each element.
   * IDISP003 reports a created element reassigned without being disposed first.
-  * IDISP016 reports an element used after it is disposed, also through `Value` of a nullable tuple.
+  * IDISP016 reports an element used after it is disposed, also through `Value` of a nullable tuple, until the element is replaced, including through a `ref` argument.
   * For a method without source, the signature rules that decide whether it creates the value it returns are applied to each element type.
 * **New features.**
   * IDISP017 now suggests `await using` for an awaited `DisposeAsync()` call, under the same conditions as for `Dispose()`. With `ConfigureAwait`, the code fix keeps it by writing `await using (stream.ConfigureAwait(false))`, and adds `using System.Threading.Tasks;` when needed. Upstream issue [#204](https://github.com/DotNetAnalyzers/IDisposableAnalyzers/issues/204) had silenced the rule for this code, when only a plain `using` could be suggested.

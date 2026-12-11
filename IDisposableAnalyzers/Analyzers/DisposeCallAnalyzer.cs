@@ -259,7 +259,7 @@ internal class DisposeCallAnalyzer : DiagnosticAnalyzer
                 if (position >= 0 &&
                     identifierName.Identifier.ValueText == local.Name &&
                     Use(identifierName) is { } element &&
-                    IsAssigned(element) &&
+                    (IsAssigned(element) || element.Parent is ArgumentSyntax { RefKindKeyword.RawKind: (int)SyntaxKind.RefKeyword }) &&
                     context.SemanticModel.TryGetSymbol(identifierName, context.CancellationToken, out ILocalSymbol? elementLocal) &&
                     LocalSymbolComparer.Equal(local, elementLocal))
                 {
