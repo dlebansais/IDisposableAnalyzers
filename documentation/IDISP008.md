@@ -53,6 +53,8 @@ Making it `private set` means we check all assignments within the class.
 
 Make members holding created disposables readonly or at least private set.
 
+When the code that assigns the property hands the value over, mark the property with the `[AcquireOwnership]` attribute instead: the type then owns every value of the property. See [Ownership transfer](OwnershipTransfer.md).
+
 #### Example public field
 ```cs
 public IDisposable Disposable; // could be assigned from the outside so we don't know if disposing it is safe.

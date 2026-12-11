@@ -67,6 +67,7 @@ public sealed class Reader : IDisposable
 | Target | Who acquires ownership
 | :-- | :--
 | A parameter of a constructor or method | The constructor or method: it disposes the argument, now or later.
+| A positional parameter of a record, `record R([AcquireOwnership] A A)` | The constructor, and the property that the parameter initializes: the one the compiler declares, or one declared as `public A A { get; init; } = A;`. With `[property: AcquireOwnership]`, only the property.
 | The `this` parameter of an extension method | The extension method, as for any other parameter, whether it is called with `.` or `?.`.
 | The receiver parameter of an extension block, `extension([AcquireOwnership] Foo.A a)` | Every method of the block, whether it is called on the receiver or as a static method.
 | A parameter of an indexer | The instance: it disposes the argument, now or later.

@@ -788,4 +788,32 @@ internal static class ConfigurationFileTests
         Assert.That(Analysis.Diagnostics(Source, json: null), Is.Empty);
         Assert.That(Analysis.Diagnostics(Source, Code.Configuration("Project", entry)), Is.EqualTo(["IDISP002 17"]));
     }
+
+    // An entry on the primary constructor of a record applies to the property that the parameter initializes.
+    [TestCase("")]
+    [TestCase("public A A { get; init; } = A;")]
+    public static void PositionalRecordParameter(string property)
+    {
+        var source = $$"""
+            namespace N
+            {
+                using System;
+
+                public sealed class A : IDisposable
+                {
+                    public void Dispose() { }
+                }
+
+                public sealed record R(A A) : IDisposable
+                {
+                    {{property}}
+
+                    public void Dispose() => this.A.Dispose();
+                }
+            }
+            """;
+        using var scope = Assert.EnterMultipleScope();
+        Assert.That(Analysis.Diagnostics(source, json: null), Is.EqualTo(["IDISP007 14"]));
+        Assert.That(Analysis.Diagnostics(source, Code.Configuration("Project", "0|N.R.R(N.A)|R|N")), Is.Empty);
+    }
 }

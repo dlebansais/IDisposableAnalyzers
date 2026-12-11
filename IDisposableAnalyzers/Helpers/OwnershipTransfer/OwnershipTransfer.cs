@@ -32,6 +32,7 @@ internal static class OwnershipTransfer
     /// <summary>
     /// Gets whether the parameter acquires ownership of the instance passed to it: it has the AcquireOwnership attribute, it is the value of a property setter with the attribute,
     /// or an entry of the configuration matches it, also when only its assembly differs. An out or ref parameter never does.
+    /// A property of a record that a positional parameter initializes acquires ownership like the parameter.
     /// A declaration on a member of an interface or on a virtual member is a contract, which also applies to the members that implement or override it.
     /// </summary>
     internal static bool IsTransferred(IParameterSymbol parameter, Compilation compilation)
@@ -44,7 +45,9 @@ internal static class OwnershipTransfer
 
         return IsDeclared(parameter, compilation) ||
                Contract.Parameters(parameter).Any(x => IsDeclared(x, compilation)) ||
-               (PropertyOfValue(parameter) is { } property && Contract.Members(property).Any(x => HasAttribute(x)));
+               (PropertyOfValue(parameter) is { } property &&
+                (Contract.Members(property).Any(x => HasAttribute(x)) ||
+                 (PositionalParameter(property) is { } positional && IsTransferred(positional, compilation))));
     }
 
     /// <summary>
@@ -186,6 +189,40 @@ internal static class OwnershipTransfer
                parameter.Ordinal == setter.Parameters.Length - 1
                    ? property
                    : null;
+    }
+
+    // The parameter of the primary constructor of a record that initializes the property: the compiler declares the property for it, or the property is declared as `public A A { get; init; } = A;`.
+    private static IParameterSymbol? PositionalParameter(IPropertySymbol property)
+    {
+        if (property is not { IsStatic: false, ContainingType.IsRecord: true, OriginalDefinition.DeclaringSyntaxReferences: { Length: 1 } references })
+        {
+            return null;
+        }
+
+        var declaration = references[0].GetSyntax();
+        foreach (var constructor in property.OriginalDefinition.ContainingType.InstanceConstructors)
+        {
+            foreach (var parameter in constructor.Parameters)
+            {
+                if (parameter.Name == property.Name &&
+                    parameter.DeclaringSyntaxReferences.Length == 1 &&
+                    parameter.DeclaringSyntaxReferences[0].GetSyntax() is ParameterSyntax { Parent.Parent: TypeDeclarationSyntax } positional &&
+                    (positional == declaration || IsInitializedWithParameter()))
+                {
+                    return parameter;
+                }
+            }
+        }
+
+        return null;
+
+        // In the initializer, the name is the parameter and not the property.
+        bool IsInitializedWithParameter()
+        {
+            return declaration is PropertyDeclarationSyntax { Initializer.Value: { } value } &&
+                   (value is BinaryExpressionSyntax { RawKind: (int)SyntaxKind.CoalesceExpression, Left: { } left } ? left : value) is IdentifierNameSyntax name &&
+                   name.Identifier.ValueText == property.Name;
+        }
     }
 
     private static bool IsConfigured(IParameterSymbol parameter, Compilation compilation)

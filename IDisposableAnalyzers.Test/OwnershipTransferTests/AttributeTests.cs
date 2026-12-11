@@ -1066,4 +1066,78 @@ internal static class AttributeTests
             """;
         Assert.That(Analysis.Diagnostics(code + AttributeCode.Attribute, json: null), Is.EqualTo(expected));
     }
+
+    // The property that a positional parameter of a record initializes acquires ownership like the parameter, whether the compiler or the record declares it.
+    [TestCase("sealed record R([AcquireOwnership] A A)", "", new[] { "IDISP007 17" })]
+    [TestCase("record struct R([AcquireOwnership] A A)", "", new[] { "IDISP007 17" })]
+    [TestCase("readonly record struct R([AcquireOwnership] A A)", "", new[] { "IDISP007 17" })]
+    [TestCase("sealed record R([AcquireOwnership] A A)", "public A A { get; } = A;", new[] { "IDISP007 17" })]
+    [TestCase("sealed record R([AcquireOwnership] A A)", "public A A { get; init; } = A;", new[] { "IDISP007 17" })]
+    [TestCase("sealed record R([AcquireOwnership] A A)", "public A A { get; init; } = A ?? throw new ArgumentNullException(nameof(A));", new[] { "IDISP007 17" })]
+    public static void PositionalRecordParameter(string declaration, string property, string[] expectedWithoutAttribute)
+    {
+        var code = $$"""
+            namespace N
+            {
+                using System;
+                using IDisposableAnalyzers;
+
+                public sealed class A : IDisposable
+                {
+                    public void Dispose() { }
+                }
+
+                public {{declaration}} : IDisposable
+                {
+                    {{property}}
+
+                    public void Dispose()
+                    {
+                        this.A.Dispose();
+                    }
+                }
+
+                public static class U
+                {
+                    public static IDisposable M() => new R(new A());
+                }
+            }
+
+            """;
+        var withoutAttribute = code.Replace("[AcquireOwnership] ", string.Empty, StringComparison.Ordinal);
+        using var scope = Assert.EnterMultipleScope();
+        Assert.That(Analysis.Diagnostics(withoutAttribute + AttributeCode.Attribute, json: null), Is.EqualTo(expectedWithoutAttribute));
+        Assert.That(Analysis.Diagnostics(code + AttributeCode.Attribute, json: null), Is.Empty);
+    }
+
+    // Another positional parameter, and a property that the parameter does not initialize, do not acquire ownership.
+    [TestCase("([AcquireOwnership] A A, A B)", "", "this.A.Dispose(); this.B.Dispose();", new[] { "IDISP007 17" })]
+    [TestCase("([AcquireOwnership] A A)", "public A A { get; init; } = new A();", "this.A.Dispose();", new[] { "IDISP008 13" })]
+    public static void PropertyNotInitializedByAcquiringParameter(string parameters, string property, string dispose, string[] expected)
+    {
+        var code = $$"""
+            namespace N
+            {
+                using System;
+                using IDisposableAnalyzers;
+
+                public sealed class A : IDisposable
+                {
+                    public void Dispose() { }
+                }
+
+                public sealed record R{{parameters}} : IDisposable
+                {
+                    {{property}}
+
+                    public void Dispose()
+                    {
+                        {{dispose}}
+                    }
+                }
+            }
+
+            """;
+        Assert.That(Analysis.Diagnostics(code + AttributeCode.Attribute, json: null), Is.EqualTo(expected));
+    }
 }
