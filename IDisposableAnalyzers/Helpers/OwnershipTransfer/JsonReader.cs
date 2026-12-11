@@ -42,6 +42,13 @@ internal sealed class JsonReader
     internal static bool TryRead(string text, [NotNullWhen(true)] out JsonValue? value, [NotNullWhen(false)] out string? error, out int errorPosition)
     {
         var reader = new JsonReader(text);
+
+        // A byte order mark is accepted at the start of the text only: it is not JSON whitespace.
+        if (text.Length > 0 && text[0] == '\uFEFF')
+        {
+            reader.position = 1;
+        }
+
         try
         {
             value = reader.ReadValue();
@@ -64,6 +71,14 @@ internal sealed class JsonReader
         }
     }
 
+    // An invisible character is shown by its code point.
+    private static string Describe(char c)
+    {
+        return char.IsWhiteSpace(c) || char.IsControl(c) || CharUnicodeInfo.GetUnicodeCategory(c) == UnicodeCategory.Format
+            ? $"U+{(int)c:X4}"
+            : $"'{c}'";
+    }
+
     private JsonValue ReadValue()
     {
         this.SkipWhitespaceAndComments();
@@ -81,7 +96,7 @@ internal sealed class JsonReader
             'f' => this.ReadLiteral("false", value: false),
             'n' => this.ReadLiteral("null", value: null),
             var c when c == '-' || (c >= '0' && c <= '9') => this.ReadNumber(),
-            _ => throw this.Error($"Unexpected character '{this.text[this.position]}'"),
+            var c => throw this.Error($"Unexpected character {Describe(c)}"),
         };
     }
 
@@ -324,7 +339,7 @@ internal sealed class JsonReader
         while (this.position < this.text.Length)
         {
             var c = this.text[this.position];
-            if (c is ' ' or '\t' or '\r' or '\n' or '﻿')
+            if (c is ' ' or '\t' or '\r' or '\n')
             {
                 this.position++;
             }

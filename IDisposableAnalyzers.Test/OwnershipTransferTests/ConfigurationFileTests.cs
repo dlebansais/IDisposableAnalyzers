@@ -149,6 +149,13 @@ internal static class ConfigurationFileTests
         Assert.That(Analysis.Diagnostics(Code.Callers, Json, library: Code.Types), Is.EqualTo(LibraryWithB));
     }
 
+    [Test]
+    public static void LeadingByteOrderMark()
+    {
+        var json = $"\uFEFF{Code.Configuration("Library", B)}";
+        Assert.That(Analysis.Diagnostics(Code.Callers, json, library: Code.Types), Is.EqualTo(LibraryWithB));
+    }
+
     [TestCase("\r")]
     [TestCase("\n")]
     [TestCase("\r\n")]
