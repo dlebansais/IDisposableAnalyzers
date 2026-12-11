@@ -167,6 +167,11 @@ internal static partial class Disposable
             return true;
         }
 
+        if (IsAcquiredByIndexer(usage, recursion))
+        {
+            return true;
+        }
+
         return false;
 
         // Assigning to an out or ref parameter hands the instance to the caller, like returning it.

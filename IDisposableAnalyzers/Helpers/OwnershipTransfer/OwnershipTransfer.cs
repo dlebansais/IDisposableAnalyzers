@@ -52,7 +52,8 @@ internal static class OwnershipTransfer
 
     /// <summary>
     /// Gets the forms of a constructor, method or indexer that an entry can name, with the index of the parameter in each:
-    /// an extension method called on its receiver and as declared, and a member of a generic type or a generic method as used and as declared.
+    /// an extension method called on its receiver and as declared, a member of a generic type or a generic method as used and as declared,
+    /// and the indexer of a parameter of its accessors.
     /// </summary>
     internal static IEnumerable<(int Ordinal, ISymbol Member)> Forms(IParameterSymbol parameter)
     {
@@ -61,7 +62,11 @@ internal static class OwnershipTransfer
             yield return (candidate.Ordinal, candidate.ContainingSymbol);
             if (candidate.ContainingSymbol is IMethodSymbol method)
             {
-                if (method.ReducedFrom is { } declared)
+                if (IndexerOf(candidate) is { } indexer)
+                {
+                    yield return (candidate.Ordinal, indexer);
+                }
+                else if (method.ReducedFrom is { } declared)
                 {
                     yield return (candidate.Ordinal + 1, declared);
                 }
@@ -124,6 +129,15 @@ internal static class OwnershipTransfer
         }
 
         return false;
+    }
+
+    // The indexer whose parameter the parameter of an accessor repeats, null for the value of a setter and outside of an indexer.
+    private static IPropertySymbol? IndexerOf(IParameterSymbol parameter)
+    {
+        return parameter.ContainingSymbol is IMethodSymbol { MethodKind: MethodKind.PropertyGet or MethodKind.PropertySet, AssociatedSymbol: IPropertySymbol { IsIndexer: true } indexer } &&
+               parameter.Ordinal < indexer.Parameters.Length
+                   ? indexer
+                   : null;
     }
 
     private static IEnumerable<IParameterSymbol> Distinct(IParameterSymbol first, IParameterSymbol second)

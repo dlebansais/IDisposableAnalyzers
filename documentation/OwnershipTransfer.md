@@ -68,6 +68,7 @@ public sealed class Reader : IDisposable
 | :-- | :--
 | A parameter of a constructor or method | The constructor or method: it disposes the argument, now or later.
 | The `this` parameter of an extension method | The extension method, as for any other parameter.
+| A parameter of an indexer | The instance: it disposes the argument, now or later.
 | A property | The instance: assigning the property hands the value over. It is the counterpart of a constructor parameter for a disposable that can be replaced.
 
 With the attribute:
@@ -130,7 +131,7 @@ Each entry of `ownership_transfer_options` describes one parameter:
 | Property    | Value
 | :--         | :--
 | `parameter` | The index of the parameter that acquires ownership, `0` for the first one. When it is missing, the first parameter is used.
-| `symbol`    | The constructor or method, with the namespace of every type: `Foo.B.B(Foo.A)` for a constructor of `Foo.B` that takes a `Foo.A`, `Foo.B.Init(Foo.A, int)` for a method, `Foo.B.Content.set` for the setter of the `Content` property.
+| `symbol`    | The constructor or method, with the namespace of every type: `Foo.B.B(Foo.A)` for a constructor of `Foo.B` that takes a `Foo.A`, `Foo.B.Init(Foo.A, int)` for a method, `Foo.B.this[Foo.A]` for an indexer, `Foo.B.Content.set` for the setter of the `Content` property.
 | `type`      | The name of the type that declares the constructor or method, without namespace.
 | `namespace` | The namespace of that type.
 | `assembly`  | The name of the assembly that contains the type, without the `.dll` extension. The start of the name is enough.
@@ -146,6 +147,7 @@ An entry has the same effect as the attribute on the parameter, or on the proper
 * A reference type can be written without the `?` of a nullable annotation: `Foo.B.B(Foo.A)` also matches `B(A? a)`. A nullable value type keeps its `?`: `int?` and `int` are different parameters.
 * For a member of a generic type or a generic method, write the declaration, not a use: `Foo.G<T>.G(Foo.A, T)`.
 * An extension method can be written as declared, with its receiver as the first parameter (`Foo.Ext.Init(Foo.D, Foo.A)`, `"parameter": 1`), or as called on the receiver (`Foo.D.Init(Foo.A)`, `"parameter": 0`). In both cases `type` is the static class that declares the method: `Ext`.
+* An indexer is written `Foo.B.this[Foo.A]`, without `get` or `set`: the entry applies to both accessors.
 * The setter of a property is written `Foo.B.Content.set`, with `"parameter": 0` for its value. This form also names an `init` accessor, which can be written `Foo.B.Content.init` too.
 
 ### Checking the configuration

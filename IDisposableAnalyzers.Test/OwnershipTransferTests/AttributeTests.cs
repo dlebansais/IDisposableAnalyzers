@@ -167,6 +167,62 @@ internal static class AttributeTests
         Assert.That(diagnostics.Where(x => x.StartsWith("IDISP027", StringComparison.Ordinal)), Is.EqualTo(new[] { expected }));
     }
 
+    // The parameter of an indexer is in its accessors and in the calls, without a method that has it.
+    [TestCase("[AcquireOwnership] ", new string[0], new string[0])]
+    [TestCase("", new[] { "IDISP007 17" }, new[] { "IDISP001 9", "IDISP001 15" })]
+    public static void IndexerParameter(string attribute, string[] expectedInTheProject, string[] expectedInTheCaller)
+    {
+        var library = $$"""
+            namespace N
+            {
+                using System;
+                using IDisposableAnalyzers;
+
+                public sealed class A : IDisposable
+                {
+                    public void Dispose() { }
+                }
+
+                public sealed class Disposer
+                {
+                    public int this[{{attribute}}A a]
+                    {
+                        get
+                        {
+                            a.Dispose();
+                            return 0;
+                        }
+                    }
+                }
+            }
+
+            """;
+        const string Caller = """
+            namespace M
+            {
+                using N;
+
+                public static class Helper
+                {
+                    public static int Get(Disposer disposer)
+                    {
+                        A a = new();
+                        return disposer[a];
+                    }
+
+                    public static int? GetConditional(Disposer? disposer)
+                    {
+                        A a = new();
+                        return disposer?[a];
+                    }
+                }
+            }
+            """;
+        using var scope = Assert.EnterMultipleScope();
+        Assert.That(Analysis.Diagnostics(library + AttributeCode.Attribute, json: null), Is.EqualTo(expectedInTheProject));
+        Assert.That(Analysis.Diagnostics(Caller, json: null, library: library + AttributeCode.Attribute), Is.EqualTo(expectedInTheCaller));
+    }
+
     [Test]
     public static void SetterInTheConfiguration()
     {

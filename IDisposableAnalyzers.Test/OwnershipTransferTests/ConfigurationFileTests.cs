@@ -225,6 +225,74 @@ internal static class ConfigurationFileTests
         Assert.That(Analysis.Diagnostics(Caller, Code.Configuration("Library", entry), library: Code.Types + Library), Is.EqualTo(expected));
     }
 
+    // An indexer has no method: the entry names the indexer, for the caller and in its accessors.
+    [Test]
+    public static void IndexerParameter()
+    {
+        const string Entry = "0|N2.Cache.this[N.A]|Cache|N2";
+        const string Library = """
+            namespace N2
+            {
+                using N;
+
+                public sealed class Cache
+                {
+                    public int this[A a] => 0;
+                }
+            }
+            """;
+        const string Caller = """
+            namespace M
+            {
+                using N;
+                using N2;
+
+                public static class Helper
+                {
+                    public static int Get(Cache cache)
+                    {
+                        A a = new();
+                        return cache[a];
+                    }
+
+                    public static int? GetConditional(Cache? cache)
+                    {
+                        A a = new();
+                        return cache?[a];
+                    }
+                }
+            }
+            """;
+        const string Callee = """
+            namespace N2
+            {
+                using System;
+
+                public sealed class A : IDisposable
+                {
+                    public void Dispose() { }
+                }
+
+                public sealed class Disposer
+                {
+                    public int this[A a]
+                    {
+                        get
+                        {
+                            a.Dispose();
+                            return 0;
+                        }
+                    }
+                }
+            }
+            """;
+        using var scope = Assert.EnterMultipleScope();
+        Assert.That(Analysis.Diagnostics(Caller, json: null, library: Code.Types + Library), Is.EqualTo(["IDISP001 10", "IDISP001 16"]));
+        Assert.That(Analysis.Diagnostics(Caller, Code.Configuration("Library", Entry), library: Code.Types + Library), Is.Empty);
+        Assert.That(Analysis.Diagnostics(Callee, json: null), Is.EqualTo(["IDISP007 16"]));
+        Assert.That(Analysis.Diagnostics(Callee, Code.Configuration("Project", "0|N2.Disposer.this[N2.A]|Disposer|N2")), Is.Empty);
+    }
+
     // The compiler displays an init accessor as N.P.Content.init, and the documented form of a setter also names it.
     [TestCase("0|N.P.Content.set|P|N")]
     [TestCase("0|N.P.Content.init|P|N")]

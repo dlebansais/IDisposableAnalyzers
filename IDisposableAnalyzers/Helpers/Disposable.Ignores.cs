@@ -8,6 +8,7 @@ using Gu.Roslyn.AnalyzerExtensions;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
+using Microsoft.CodeAnalysis.Operations;
 
 internal static partial class Disposable
 {
@@ -131,6 +132,14 @@ internal static partial class Disposable
                recursion.SemanticModel.TryGetSymbol(invocation, recursion.CancellationToken, out var method) &&
                method is { ReducedFrom.Parameters: { Length: > 0 } parameters } &&
                OwnershipTransfer.IsTransferred(parameters[0], recursion.SemanticModel.Compilation);
+    }
+
+    // An indexer has no method to call: the parameter that receives an argument is a parameter of the indexer.
+    private static bool IsAcquiredByIndexer(ExpressionSyntax candidate, Recursion recursion)
+    {
+        return candidate is { Parent: ArgumentSyntax { Parent: BracketedArgumentListSyntax { Parent: ElementAccessExpressionSyntax or ElementBindingExpressionSyntax } } argument } &&
+               recursion.SemanticModel.SemanticModelFor(argument)?.GetOperation(argument, recursion.CancellationToken) is IArgumentOperation { Parameter: { } parameter } &&
+               OwnershipTransfer.IsTransferred(parameter, recursion.SemanticModel.Compilation);
     }
 
     private static bool Ignores(Target<ArgumentSyntax, IParameterSymbol, SyntaxNode> target, Recursion recursion)
