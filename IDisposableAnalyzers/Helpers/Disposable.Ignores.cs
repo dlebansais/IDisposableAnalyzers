@@ -130,7 +130,34 @@ internal static partial class Disposable
         return InvocationOn(candidate) is { } invocation &&
                recursion.SemanticModel.TryGetSymbol(invocation, recursion.CancellationToken, out var method) &&
                OwnershipTransfer.Receiver(method) is { } receiver &&
-               OwnershipTransfer.IsTransferred(receiver, recursion.SemanticModel.Compilation);
+               (OwnershipTransfer.IsTransferred(receiver, recursion.SemanticModel.Compilation) ||
+                IsAcquiredThroughFlag(invocation, recursion));
+    }
+
+    // The method acquires ownership through a flag such as closeAfterWrite or ownsStream, and has no disposable result that would dispose the argument later.
+    private static bool IsAcquiredThroughFlag(InvocationExpressionSyntax invocation, Recursion recursion)
+    {
+        return OwnershipFlag(invocation, recursion) is true &&
+               recursion.SemanticModel.TryGetSymbol(invocation, recursion.CancellationToken, out var method) &&
+               !IsDisposable(Awaited(method.ReturnType));
+
+        bool IsDisposable(ITypeSymbol type)
+        {
+            return type != KnownSymbols.Task &&
+                   (Disposable.IsAssignableFrom(type, recursion.SemanticModel.Compilation) ||
+                    type.IsAssignableTo(KnownSymbols.IAsyncDisposable, recursion.SemanticModel.Compilation));
+        }
+
+        static ITypeSymbol Awaited(ITypeSymbol type)
+        {
+            if (type is INamedTypeSymbol { TypeArguments: { Length: 1 } typeArguments } &&
+                (type == KnownSymbols.TaskOfT || type == KnownSymbols.ValueTaskOfT))
+            {
+                return typeArguments[0];
+            }
+
+            return type;
+        }
     }
 
     // The invocation x.M() or x?.M() of which the candidate x is the receiver.
@@ -169,6 +196,12 @@ internal static partial class Disposable
 
         if (target.Source is { Parent: ArgumentListSyntax { Parent: ExpressionSyntax { Parent: { } } parentExpression } })
         {
+            if (parentExpression is InvocationExpressionSyntax invocation &&
+                IsAcquiredThroughFlag(invocation, recursion))
+            {
+                return false;
+            }
+
             if (target.Declaration is null)
             {
                 // The method acquires ownership of the argument, whether its result is used or not.

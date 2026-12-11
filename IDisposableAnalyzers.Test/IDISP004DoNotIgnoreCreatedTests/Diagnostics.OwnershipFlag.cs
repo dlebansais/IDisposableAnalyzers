@@ -33,5 +33,29 @@ internal static partial class Diagnostics
 
             RoslynAssert.Diagnostics(Analyzer, ExpectedDiagnostic, code);
         }
+
+        [TestCase("resources.AddResource(\"a\", ↓System.IO.File.OpenRead(string.Empty), closeAfterWrite: false)")]
+        [TestCase("resources.AddResource(\"a\", ↓System.IO.File.OpenRead(string.Empty))")]
+        [TestCase("resources.AddResource(\"a\", ↓System.IO.File.OpenRead(string.Empty), flag)")]
+        [TestCase("((System.Xml.IXmlTextWriterInitializer)writer).SetOutput(↓System.IO.File.OpenRead(string.Empty), System.Text.Encoding.UTF8, ownsStream: false)")]
+        public static void InlineNotAcquired(string statement)
+        {
+            var code = """
+                namespace N
+                {
+                    public static class C
+                    {
+                        public static void M(bool flag)
+                        {
+                            using var writer = System.Xml.XmlDictionaryWriter.CreateTextWriter(System.IO.Stream.Null);
+                            using var resources = new System.Resources.ResourceWriter(System.IO.Stream.Null);
+                            STATEMENT;
+                        }
+                    }
+                }
+                """.AssertReplace("STATEMENT", statement);
+
+            RoslynAssert.Diagnostics(Analyzer, ExpectedDiagnostic, code);
+        }
     }
 }
