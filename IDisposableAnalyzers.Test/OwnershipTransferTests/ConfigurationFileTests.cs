@@ -293,6 +293,71 @@ internal static class ConfigurationFileTests
         Assert.That(Analysis.Diagnostics(Callee, Code.Configuration("Project", "0|N2.Disposer.this[N2.A]|Disposer|N2")), Is.Empty);
     }
 
+    // The constructor of a type that is not disposable acquires ownership like a method: there is no instance to dispose later.
+    [Test]
+    public static void ConstructorOfNonDisposableType()
+    {
+        const string Entry = "0|N.Registry.Registry(N.A)|Registry|N";
+        const string Library = """
+            namespace N
+            {
+                using System;
+
+                public sealed class A : IDisposable
+                {
+                    public void Dispose() { }
+                }
+
+                public class Registry
+                {
+                    public Registry(A a) => a.Dispose();
+
+                    public void Use() { }
+                }
+            }
+
+            """;
+        const string Caller = """
+            namespace M
+            {
+                using N;
+
+                public sealed class Derived : Registry
+                {
+                    public Derived()
+                        : base(new A())
+                    {
+                    }
+                }
+
+                public static class Helper
+                {
+                    public static void Local()
+                    {
+                        A a = new();
+                        Registry registry = new(a);
+                        registry.Use();
+                    }
+
+                    public static void Inline()
+                    {
+                        Registry registry = new(new A());
+                        registry.Use();
+                    }
+
+                    public static void Discarded()
+                    {
+                        _ = new Registry(new A());
+                    }
+                }
+            }
+            """;
+        using var scope = Assert.EnterMultipleScope();
+        Assert.That(Analysis.Diagnostics(Caller, json: null, library: Library), Is.EqualTo(["IDISP004 8", "IDISP001 17", "IDISP004 24", "IDISP004 30"]));
+        Assert.That(Analysis.Diagnostics(Caller, Code.Configuration("Library", Entry), library: Library), Is.Empty);
+        Assert.That(Analysis.Diagnostics(Library + Caller, Code.Configuration("Project", Entry)), Is.Empty);
+    }
+
     // The compiler displays an init accessor as N.P.Content.init, and the documented form of a setter also names it.
     [TestCase("0|N.P.Content.set|P|N")]
     [TestCase("0|N.P.Content.init|P|N")]

@@ -154,8 +154,12 @@ internal static partial class Disposable
         {
             if (target.Declaration is null)
             {
-                // The configuration declares that the method takes ownership of the argument, whether its result is used or not.
-                if (parentExpression is InvocationExpressionSyntax &&
+                // The method acquires ownership of the argument, whether its result is used or not.
+                // So does the constructor of a type that is not disposable; a disposable instance must be disposed, with the argument it acquired.
+                if ((parentExpression is InvocationExpressionSyntax ||
+                     (parentExpression is BaseObjectCreationExpressionSyntax &&
+                      !Disposable.IsAssignableFrom(target.Symbol.ContainingType, recursion.SemanticModel.Compilation) &&
+                      !target.Symbol.ContainingType.IsAssignableTo(KnownSymbols.IAsyncDisposable, recursion.SemanticModel.Compilation))) &&
                     OwnershipTransfer.IsTransferred(target.Symbol, recursion.SemanticModel.Compilation))
                 {
                     return false;

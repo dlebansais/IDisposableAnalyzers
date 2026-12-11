@@ -163,7 +163,8 @@ internal static partial class Disposable
         if (!Disposable.IsAssignableFrom(target.Symbol.ContainingType, recursion.SemanticModel.Compilation) &&
             !target.Symbol.ContainingType.IsAssignableTo(KnownSymbols.IAsyncDisposable, recursion.SemanticModel.Compilation))
         {
-            return false;
+            // Nothing disposes the instance later, but its constructor may acquire ownership of the argument, like any method.
+            return OwnershipTransfer.IsTransferred(target.Symbol, recursion.SemanticModel.Compilation);
         }
 
         if (OwnershipFlag(constructor, argumentList) is { } owns)

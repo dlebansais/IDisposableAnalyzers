@@ -223,6 +223,72 @@ internal static class AttributeTests
         Assert.That(Analysis.Diagnostics(Caller, json: null, library: library + AttributeCode.Attribute), Is.EqualTo(expectedInTheCaller));
     }
 
+    // The constructor of a type that is not disposable acquires ownership like a method: there is no instance to dispose later.
+    [Test]
+    public static void ConstructorOfNonDisposableType()
+    {
+        const string Registry = """
+            namespace N
+            {
+                using System;
+                using IDisposableAnalyzers;
+
+                public sealed class A : IDisposable
+                {
+                    public void Dispose() { }
+                }
+
+                public class Registry
+                {
+                    public Registry([AcquireOwnership] A a) => a.Dispose();
+
+                    public void Use() { }
+                }
+            }
+
+            """;
+        const string Caller = """
+            namespace M
+            {
+                using N;
+
+                public sealed class Derived : Registry
+                {
+                    public Derived()
+                        : base(new A())
+                    {
+                    }
+                }
+
+                public static class Helper
+                {
+                    public static void Local()
+                    {
+                        A a = new();
+                        Registry registry = new(a);
+                        registry.Use();
+                    }
+
+                    public static void Inline()
+                    {
+                        Registry registry = new(new A());
+                        registry.Use();
+                    }
+
+                    public static void Discarded()
+                    {
+                        _ = new Registry(new A());
+                    }
+                }
+            }
+            """;
+        var withoutAttribute = Registry.Replace("[AcquireOwnership] ", string.Empty, StringComparison.Ordinal);
+        using var scope = Assert.EnterMultipleScope();
+        Assert.That(Analysis.Diagnostics(Caller, json: null, library: withoutAttribute + AttributeCode.Attribute), Is.EqualTo(["IDISP004 8", "IDISP001 17", "IDISP004 24", "IDISP004 30"]));
+        Assert.That(Analysis.Diagnostics(Caller, json: null, library: Registry + AttributeCode.Attribute), Is.Empty);
+        Assert.That(Analysis.Diagnostics(Registry + AttributeCode.Attribute + Caller, json: null), Is.Empty);
+    }
+
     [Test]
     public static void SetterInTheConfiguration()
     {

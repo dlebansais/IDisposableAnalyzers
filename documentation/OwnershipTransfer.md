@@ -73,7 +73,7 @@ public sealed class Reader : IDisposable
 
 With the attribute:
 
-* In the caller, the disposable passed to the parameter or assigned to the property no longer needs to be disposed. When it is passed to a constructor, it is disposed with the new instance, and IDISP001 and IDISP004 apply to that instance instead.
+* In the caller, the disposable passed to the parameter or assigned to the property no longer needs to be disposed. When it is passed to a constructor, it is disposed with the new instance, and IDISP001 and IDISP004 apply to that instance instead. When the type of the new instance is not disposable, the constructor acquires ownership like a method, and there is nothing else to dispose in the caller.
 * In the method or type that acquires ownership, the value is handled like a value it created: disposing it is not reported by IDISP007, and the rules for created values apply. A member assigned from it must be disposed ([IDISP002](IDISP002.md)), by a disposable type ([IDISP006](IDISP006.md)), and a setter or method that replaces it must dispose the previous value first ([IDISP003](IDISP003.md)). A setter that acquires ownership disposes the value it replaces, so the caller that assigns the property again does not have to.
 
 On an `out` or a `ref` parameter the attribute is ignored and reported by [IDISP027](IDISP027.md): the value of an `out` parameter goes to the caller, and a `ref` parameter passes its value both ways.
