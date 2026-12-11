@@ -50,8 +50,9 @@ internal class FieldAndPropertyDeclarationAnalyzer : DiagnosticAnalyzer
 
     private static void HandleProperty(SyntaxNodeAnalysisContext context)
     {
+        // The implementing part of a partial property is skipped, its defining part is analyzed instead.
         if (!context.IsExcludedFromAnalysis() &&
-            context.ContainingSymbol is IPropertySymbol { IsStatic: false, IsIndexer: false } property &&
+            context.ContainingSymbol is IPropertySymbol { IsStatic: false, IsIndexer: false, PartialDefinitionPart: null } property &&
             context.Node is PropertyDeclarationSyntax declaration &&
             (IsAutoProperty(declaration) || HasFieldKeywordBackingField(property)))
         {
@@ -72,10 +73,9 @@ internal class FieldAndPropertyDeclarationAnalyzer : DiagnosticAnalyzer
         }
 
         // A property whose accessors use the field keyword has a backing field like an auto-property.
-        // The implementing part of a partial property is skipped, its defining part is analyzed instead.
         static bool HasFieldKeywordBackingField(IPropertySymbol property)
         {
-            return property is { IsAbstract: false, PartialDefinitionPart: null } &&
+            return !property.IsAbstract &&
                    property.IsAutoProperty();
         }
     }
@@ -84,7 +84,9 @@ internal class FieldAndPropertyDeclarationAnalyzer : DiagnosticAnalyzer
     {
         using var walker = AssignedValueWalker.Borrow(member.FieldOrProperty.Symbol, context.SemanticModel, context.CancellationToken);
         using var recursive = RecursiveValues.Borrow(walker.Values, context.SemanticModel, context.CancellationToken);
-        if (Disposable.IsAnyCreation(recursive, context.SemanticModel, context.CancellationToken))
+        var isAcquiring = IsAcquiring(member.FieldOrProperty, context.Compilation);
+        if (isAcquiring ||
+            Disposable.IsAnyCreation(recursive, context.SemanticModel, context.CancellationToken))
         {
             if (InitializeAndCleanup.IsAssignedInInitialize(member, context.SemanticModel, context.CancellationToken, out _, out var initialize))
             {
@@ -110,7 +112,7 @@ internal class FieldAndPropertyDeclarationAnalyzer : DiagnosticAnalyzer
                 }
             }
             else if (Disposable.IsAnyCachedOrInjected(recursive, context.SemanticModel, context.CancellationToken) ||
-                     IsMutableFromOutside(member.FieldOrProperty))
+                     (!isAcquiring && IsMutableFromOutside(member.FieldOrProperty)))
             {
                 context.ReportDiagnostic(Diagnostic.Create(Descriptors.IDISP008DoNotMixInjectedAndCreatedForMember, context.Node.GetLocation()));
             }
@@ -198,7 +200,7 @@ internal class FieldAndPropertyDeclarationAnalyzer : DiagnosticAnalyzer
             }
         }
         else if (isMixed ||
-                 IsMutableFromOutside(fieldOrProperty))
+                 (!IsAcquiring(fieldOrProperty, context.Compilation) && IsMutableFromOutside(fieldOrProperty)))
         {
             context.ReportDiagnostic(Diagnostic.Create(Descriptors.IDISP008DoNotMixInjectedAndCreatedForMember, context.Node.GetLocation()));
         }
@@ -291,6 +293,13 @@ internal class FieldAndPropertyDeclarationAnalyzer : DiagnosticAnalyzer
                        !IsAnyUndisposedIn(dispose, created);
             }
         }
+    }
+
+    // The values that others assign to the property are handed over to the instance, so they are not mixed with those it creates.
+    private static bool IsAcquiring(FieldOrProperty fieldOrProperty, Compilation compilation)
+    {
+        return fieldOrProperty.Symbol is IPropertySymbol property &&
+               OwnershipTransfer.IsAcquiringStorage(property, compilation);
     }
 
     private static bool IsMutableFromOutside(FieldOrProperty fieldOrProperty)

@@ -25,6 +25,10 @@ internal static partial class Disposable
                 case IFieldSymbol { IsStatic: true }:
                 case IPropertySymbol { IsStatic: true }:
                     return true;
+
+                // The values assigned by its type are not the only ones that the property holds: the instance acquires ownership of the others.
+                case IPropertySymbol property when OwnershipTransfer.IsAcquiringStorage(property, semanticModel.Compilation):
+                    return false;
             }
 
             using var walker = AssignedValueWalker.Borrow(symbol, location, semanticModel, cancellationToken);
@@ -144,8 +148,7 @@ internal static partial class Disposable
         if (symbol is IPropertySymbol property)
         {
             // The instance acquires ownership of the values assigned to the property.
-            if (property.SetMethod is { Parameters: { Length: > 0 } setterParameters } &&
-                OwnershipTransfer.IsTransferred(setterParameters[setterParameters.Length - 1], semanticModel.Compilation))
+            if (OwnershipTransfer.IsAcquiring(property, semanticModel.Compilation))
             {
                 return false;
             }

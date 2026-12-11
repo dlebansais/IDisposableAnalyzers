@@ -40,7 +40,7 @@ internal static partial class Disposable
             (setter.ExpressionBody != null || setter.Body != null))
         {
             // A setter that acquires ownership of the value disposes the previous one itself.
-            if (OwnershipTransfer.IsTransferred(property.SetMethod.Parameters[property.SetMethod.Parameters.Length - 1], semanticModel.Compilation))
+            if (OwnershipTransfer.IsAcquiring(property, semanticModel.Compilation))
             {
                 assignedSymbol = null;
                 return false;
@@ -96,8 +96,23 @@ internal static partial class Disposable
             assignedValues.RemoveAll(x => IsReturnedBefore(x));
         }
 
+        if (IsStorageOfThis())
+        {
+            assignedSymbol = symbol;
+            return true;
+        }
+
         using var recursive = RecursiveValues.Borrow(assignedValues.Values, semanticModel, cancellationToken);
         return IsAnyCreation(recursive, semanticModel, cancellationToken);
+
+        // A property that stores the values it acquires may hold one that the instance received before, unless the instance is being constructed.
+        bool IsStorageOfThis()
+        {
+            return symbol is IPropertySymbol storage &&
+                   disposable is IdentifierNameSyntax { Parent: not AssignmentExpressionSyntax { Parent: InitializerExpressionSyntax } } or MemberAccessExpressionSyntax { Expression: InstanceExpressionSyntax } &&
+                   disposable.FirstAncestor<ConstructorDeclarationSyntax>() is null &&
+                   OwnershipTransfer.IsAcquiringStorage(storage, semanticModel.Compilation);
+        }
 
         bool IsReturnedBefore(ExpressionSyntax expression)
         {

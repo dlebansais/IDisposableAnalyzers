@@ -755,4 +755,37 @@ internal static class ConfigurationFileTests
         Assert.That(Analysis.Diagnostics(Source, json: null), Is.EqualTo(["IDISP007 14"]));
         Assert.That(Analysis.Diagnostics(Source, Code.Configuration("Project", entry)), Is.Empty);
     }
+
+    // An auto-property whose setter acquires ownership is checked like a declared backing field.
+    [TestCase("0|N.P.Content.set|P|N")]
+    [TestCase("0|N.I.Content.set|I|N")]
+    public static void AutoProperty(string entry)
+    {
+        const string Source = """
+            namespace N
+            {
+                using System;
+
+                public sealed class A : IDisposable
+                {
+                    public void Dispose() { }
+                }
+
+                public interface I
+                {
+                    A? Content { get; set; }
+                }
+
+                public sealed class P : I, IDisposable
+                {
+                    public A? Content { get; set; }
+
+                    public void Dispose() { }
+                }
+            }
+            """;
+        using var scope = Assert.EnterMultipleScope();
+        Assert.That(Analysis.Diagnostics(Source, json: null), Is.Empty);
+        Assert.That(Analysis.Diagnostics(Source, Code.Configuration("Project", entry)), Is.EqualTo(["IDISP002 17"]));
+    }
 }

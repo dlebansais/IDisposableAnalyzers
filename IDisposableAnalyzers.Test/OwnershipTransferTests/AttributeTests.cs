@@ -916,4 +916,154 @@ internal static class AttributeTests
             """;
         Assert.That(Analysis.Diagnostics(Code + AttributeCode.Attribute, json: null), Is.Empty);
     }
+
+    // The compiler stores the value of an acquiring auto-property: it is checked like a declared backing field.
+    [TestCase("class P : IDisposable", "public A? Content { get; set; }", "public void Dispose() => this.Content?.Dispose();", new string[0])]
+    [TestCase("class P : IDisposable", "public A? Content { get; set; }", "public void Dispose() { }", new[] { "IDISP002 13" })]
+    [TestCase("class P : IDisposable", "public A? Content { get; init; }", "public void Dispose() { }", new[] { "IDISP002 13" })]
+    [TestCase("class P : IDisposable", "public A? Content { get; set; } = new();", "public void Dispose() => this.Content?.Dispose();", new string[0])]
+    [TestCase("class P : IDisposable", "public A? Content { get; set; } = new();", "public void Dispose() { }", new[] { "IDISP002 13" })]
+    [TestCase("class P : IDisposable", "public (A, int) Content { get; set; }", "public void Dispose() => this.Content.Item1.Dispose();", new string[0])]
+    [TestCase("class P : IDisposable", "public (A, int) Content { get; set; }", "public void Dispose() { }", new[] { "IDISP002 13" })]
+    [TestCase("class P", "public A? Content { get; set; }", "", new[] { "IDISP006 13" })]
+    [TestCase("class P", "public A? Content { get; set { field?.Dispose(); field = value; } }", "", new[] { "IDISP006 13" })]
+    [TestCase("class P", "public (A, int) Content { get; set; }", "", new[] { "IDISP006 13" })]
+    [TestCase("class P", "public int Content { get; set; }", "", new string[0])]
+    [TestCase("class P", "public A? Content { get; }", "", new string[0])]
+    [TestCase("class P", "public static A? Content { get; set; }", "", new string[0])]
+    [TestCase("class P", "public A? Content { get => null; set => value?.Dispose(); }", "", new string[0])]
+    public static void AutoProperty(string declaration, string property, string dispose, string[] expected)
+    {
+        var code = $$"""
+            namespace N
+            {
+                using System;
+                using IDisposableAnalyzers;
+
+                public sealed class A : IDisposable
+                {
+                    public void Dispose() { }
+                }
+
+                public sealed {{declaration}}
+                {
+                    [AcquireOwnership] {{property}}
+
+                    {{dispose}}
+                }
+            }
+
+            """;
+        Assert.That(Analysis.Diagnostics(code + AttributeCode.Attribute, json: null), Is.EqualTo(expected));
+    }
+
+    // An abstract property and a property of an interface store nothing: the property that implements or overrides them does.
+    [TestCase("public interface I { [AcquireOwnership] A? Content { get; set; } }", "I", "public A? Content { get; set; }")]
+    [TestCase("public interface I<T> { [AcquireOwnership] T? Content { get; set; } }", "I<A>", "public A? Content { get; set; }")]
+    [TestCase("public abstract class B { [AcquireOwnership] public abstract A? Content { get; set; } }", "B", "public override A? Content { get; set; }")]
+    public static void ContractOfAutoProperty(string contract, string baseType, string property)
+    {
+        var code = $$"""
+            namespace N
+            {
+                using System;
+                using IDisposableAnalyzers;
+
+                public sealed class A : IDisposable
+                {
+                    public void Dispose() { }
+                }
+
+                {{contract}}
+
+                public sealed class NotDisposable : {{baseType}}
+                {
+                    {{property}}
+                }
+
+                public sealed class NeverDisposes : {{baseType}}, IDisposable
+                {
+                    {{property}}
+
+                    public void Dispose() { }
+                }
+            }
+
+            """;
+        Assert.That(Analysis.Diagnostics(code + AttributeCode.Attribute, json: null), Is.EqualTo(["IDISP006 15", "IDISP002 20"]));
+    }
+
+    // The defining part of a partial property is reported, also when the implementing part uses the field keyword.
+    [Test]
+    public static void PartialPropertyWithFieldKeyword()
+    {
+        const string Code = """
+            namespace N
+            {
+                using System;
+                using IDisposableAnalyzers;
+
+                public sealed class A : IDisposable
+                {
+                    public void Dispose() { }
+                }
+
+                public sealed partial class P
+                {
+                    [AcquireOwnership]
+                    public partial A? Content { get; set; }
+                }
+
+                public sealed partial class P
+                {
+                    public partial A? Content
+                    {
+                        get;
+                        set
+                        {
+                            field?.Dispose();
+                            field = value;
+                        }
+                    }
+                }
+            }
+
+            """;
+        Assert.That(Analysis.Diagnostics(Code + AttributeCode.Attribute, json: null), Is.EqualTo(["IDISP006 13"]));
+    }
+
+    // The type that assigns its own acquiring auto-property again replaces a value it may have received.
+    [TestCase("public P() => this.Content = new A();", new string[0])]
+    [TestCase("public void M() => this.Content = null;", new[] { "IDISP003 16" })]
+    [TestCase("public void M() => this.Content = new A();", new[] { "IDISP003 16" })]
+    [TestCase("public void M([AcquireOwnership] A a) => Content = a;", new[] { "IDISP003 16" })]
+    [TestCase("public void M() { this.Content?.Dispose(); this.Content = new A(); }", new string[0])]
+    [TestCase("public void M() { if (this.Content is null) { this.Content = new A(); } }", new string[0])]
+    public static void AutoPropertyReplacedByItsType(string member, string[] expected)
+    {
+        var code = $$"""
+            namespace N
+            {
+                using System;
+                using IDisposableAnalyzers;
+
+                public sealed class A : IDisposable
+                {
+                    public void Dispose() { }
+                }
+
+                public sealed class P : IDisposable
+                {
+                    [AcquireOwnership]
+                    public A? Content { get; set; }
+
+                    {{member}}
+
+                    public void Dispose() => this.Content?.Dispose();
+                }
+            }
+
+            """;
+        Assert.That(Analysis.Diagnostics(code + AttributeCode.Attribute, json: null), Is.EqualTo(expected));
+    }
 }

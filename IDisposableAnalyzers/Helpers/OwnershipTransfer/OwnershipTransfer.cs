@@ -62,6 +62,26 @@ internal static class OwnershipTransfer
     }
 
     /// <summary>
+    /// Gets whether the instance acquires ownership of the values assigned to the property: the value of its setter is a parameter that acquires ownership.
+    /// </summary>
+    internal static bool IsAcquiring(IPropertySymbol property, Compilation compilation)
+    {
+        return property.SetMethod is { Parameters: { Length: > 0 } parameters } &&
+               IsTransferred(parameters[parameters.Length - 1], compilation);
+    }
+
+    /// <summary>
+    /// Gets whether the compiler stores the values assigned to the property, of which the instance acquires ownership, in the backing field of an auto-property or of the field keyword.
+    /// No field shows that the instance holds a value it has to dispose, as with a declared backing field: the property itself does.
+    /// </summary>
+    internal static bool IsAcquiringStorage(IPropertySymbol property, Compilation compilation)
+    {
+        return property is { IsStatic: false, IsAbstract: false } &&
+               property.IsAutoProperty() &&
+               IsAcquiring(property, compilation);
+    }
+
+    /// <summary>
     /// Gets the parameter that receives the instance on which an extension method is called, null for a method that is not an extension.
     /// The receiver of a method of an extension block is the first parameter of the static method that implements it, with the attributes of the parameter of the block.
     /// </summary>

@@ -55,12 +55,20 @@ internal static partial class Disposable
         }
 
         var count = TupleElementCount(tupleType);
+        var isAcquiring = member.Symbol is IPropertySymbol property &&
+                          OwnershipTransfer.IsAcquiringStorage(property, semanticModel.Compilation);
         using var walker = AssignedValueWalker.Borrow(member.Symbol, semanticModel, cancellationToken);
         using var recursion = Recursion.Borrow(member.ContainingType, semanticModel, cancellationToken);
         for (var position = 0; position < count; position++)
         {
+            // A tuple acquired as a whole can have elements that are not disposable.
+            if (!IsPotentiallyAssignableFrom(TupleElementType(tupleType, position), semanticModel.Compilation))
+            {
+                continue;
+            }
+
             using var recursive = RecursiveValues.Borrow(MemberElementValues(member, walker, count, position, semanticModel, cancellationToken, out var isCreatedBySignature), semanticModel, cancellationToken);
-            if ((isCreatedBySignature || IsAnyCreation(recursive, semanticModel, cancellationToken)) &&
+            if ((isAcquiring || isCreatedBySignature || IsAnyCreation(recursive, semanticModel, cancellationToken)) &&
                 !IsStoredElsewhere(recursive))
             {
                 created.Add(position);

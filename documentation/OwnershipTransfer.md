@@ -77,6 +77,8 @@ With the attribute:
 * In the caller, the disposable passed to the parameter or assigned to the property no longer needs to be disposed. When it is passed to a constructor, it is disposed with the new instance, and IDISP001 and IDISP004 apply to that instance instead. When the type of the new instance is not disposable, the constructor acquires ownership like a method, and there is nothing else to dispose in the caller.
 * In the method or type that acquires ownership, the value is handled like a value it created: disposing it is not reported by IDISP007, and the rules for created values apply. A member assigned from it must be disposed ([IDISP002](IDISP002.md)), by a disposable type ([IDISP006](IDISP006.md)), and a setter or method that replaces it must dispose the previous value first ([IDISP003](IDISP003.md)). A setter that acquires ownership disposes the value it replaces, so the caller that assigns the property again does not have to.
 
+An auto-property with the attribute, or a property that uses the `field` keyword, is checked like a property with a declared backing field: the property itself is reported by IDISP002 or IDISP006. The setter of an auto-property cannot dispose the value it replaces, and replacing it from outside the type is not reported: use an auto-property for a value that is assigned once, for example with an `init` accessor, and write the setter otherwise.
+
 On an `out` or a `ref` parameter the attribute is ignored and reported by [IDISP027](IDISP027.md): the value of an `out` parameter goes to the caller, and a `ref` parameter passes its value both ways.
 
 ### Where the attribute comes from
