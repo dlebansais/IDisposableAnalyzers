@@ -157,7 +157,7 @@ Problems in the file are reported as [IDISP027](IDISP027.md) warnings, in the fi
 * The file is not valid JSON. Comments and trailing commas are accepted. Objects and arrays can be nested at most 64 levels deep.
 * An entry is not an object, has no `symbol`, `type`, `namespace` or `assembly`, or has a value of the wrong type. Such an entry is ignored; the valid entries still apply.
 * An entry names an `out` or a `ref` parameter. As for the attribute, the entry is ignored.
-* An entry matches a constructor or method in another assembly than `assembly`. The entry is applied anyway, so that a file that worked with the first version of this feature, where `assembly` was not checked, keeps working; fix `assembly` to remove the warning.
+* An entry matches a constructor or method in another assembly than `assembly`. The entry is applied anyway, unless it names an `out` or a `ref` parameter, so that a file that worked with the first version of this feature, where `assembly` was not checked, keeps working; fix `assembly` to remove the warning.
 
 An entry that matches nothing is not reported, because the same file may be shared by several projects that do not all use the same libraries.
 

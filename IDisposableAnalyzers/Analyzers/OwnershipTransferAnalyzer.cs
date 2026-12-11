@@ -65,13 +65,16 @@ internal class OwnershipTransferAnalyzer : DiagnosticAnalyzer
         foreach (var option in configuration.Options)
         {
             var matches = Matches(option, context.Compilation, context.CancellationToken);
-            if (AssembliesOfNearMatches(matches) is { Length: > 0 } assemblies)
-            {
-                Report($"'{option.Symbol}' is in {string.Join(", ", assemblies.Select(x => $"'{x}'"))}, which does not start with '{option.Assembly}'. The entry is applied anyway.", option.AssemblySpan);
-            }
 
             // As for the attribute, an entry on an out or ref parameter is ignored.
-            switch (RefKindOfMatchedParameter(option, matches))
+            var refKind = RefKindOfMatchedParameter(option, matches);
+            if (AssembliesOfNearMatches(matches) is { Length: > 0 } assemblies)
+            {
+                var effect = refKind == RefKind.None ? " The entry is applied anyway." : string.Empty;
+                Report($"'{option.Symbol}' is in {string.Join(", ", assemblies.Select(x => $"'{x}'"))}, which does not start with '{option.Assembly}'.{effect}", option.AssemblySpan);
+            }
+
+            switch (refKind)
             {
                 case RefKind.Out:
                     Report($"Parameter {option.Parameter} of '{option.Symbol}' is an out parameter, whose value the caller acquires: the entry is ignored.", option.Span);

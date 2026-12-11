@@ -135,6 +135,37 @@ internal static class ConfigurationProblemTests
         Assert.That(Analysis.Diagnostics(Source, Code.Configuration("Project", entry)), Is.EqualTo([.. withoutConfiguration, expected]));
     }
 
+    // The entry is ignored for its parameter, so the message about the assembly does not say that it is applied.
+    [TestCase("0|N.L.Swap(ref N.A)|L|N", "N.L.Swap(ref N.A)", "a ref parameter, which passes its value both ways")]
+    [TestCase("0|N.L.Create(out N.A)|L|N", "N.L.Create(out N.A)", "an out parameter, whose value the caller acquires")]
+    public static void EntryOnOutOrRefParameterWithWrongAssembly(string entry, string symbol, string reason)
+    {
+        const string Source = """
+            namespace N
+            {
+                using System;
+
+                public sealed class A : IDisposable
+                {
+                    public void Dispose() { }
+                }
+
+                public static class L
+                {
+                    public static void Swap(ref A a) { }
+
+                    public static void Create(out A created) => created = new();
+                }
+            }
+            """;
+        var expected = new[]
+        {
+            $"IDISP027 IDisposableAnalyzers.json(3): Parameter 0 of '{symbol}' is {reason}: the entry is ignored.",
+            $"IDISP027 IDisposableAnalyzers.json(8): '{symbol}' is in 'Project', which does not start with 'Wrong'.",
+        };
+        Assert.That(Analysis.Diagnostics(Source, Code.Configuration("Wrong", entry)), Is.EqualTo(expected));
+    }
+
     [Test]
     public static void EntryOnRefParameterIsIgnoredInTheCaller()
     {
