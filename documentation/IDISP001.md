@@ -58,7 +58,7 @@ using var registration = token.Register(OnCancel); // A token from elsewhere: di
 
 ## Methods without a body
 
-The analyzer cannot read the body of an interface or abstract method, so the name of the method tells whether it creates the value it returns. A method whose name starts with the word `Create` or `Open` does.
+The analyzer cannot read the body of an interface, abstract or `extern` method, so the name of the method tells whether it creates the value it returns. A method whose name starts with the word `Create` or `Open` does.
 
 ```c#
 public interface IFactory
@@ -67,7 +67,12 @@ public interface IFactory
 
     IDisposable Get(); // Not reported.
 }
+
+[DllImport("kernel32.dll", CharSet = CharSet.Unicode)]
+static extern SafeFileHandle CreateFileW(string name, ...); // The caller must dispose the value.
 ```
+
+The value is also created when another method, such as an extension method or a private helper, returns the result of the call. When the method returns a tuple, each disposable element is created.
 
 A method of a library has no body either. It is taken for one that creates the disposable it returns, with some exceptions, such as a name that starts with `Find` or with `GetOr`: `GetOrCreate`, `GetOrAdd` and the like return a value that a cache keeps.
 

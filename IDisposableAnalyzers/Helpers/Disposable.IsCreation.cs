@@ -155,10 +155,10 @@ internal static partial class Disposable
         return IsAnyCreation(recursive, semanticModel, cancellationToken);
     }
 
-    // An interface or abstract method declared in source has no body to tell whether it creates the value it returns: its name does, as for a method without source.
+    // An interface, abstract or extern method declared in source has no body to tell whether it creates the value it returns: its name does, as for a method without source.
     internal static bool IsFactoryWithoutBody(IMethodSymbol method)
     {
-        return method is { IsAbstract: true, DeclaringSyntaxReferences.IsEmpty: false } &&
+        return method is { DeclaringSyntaxReferences.IsEmpty: false } and ({ IsAbstract: true } or { IsExtern: true }) &&
                IsNamedAsCreating(method);
     }
 

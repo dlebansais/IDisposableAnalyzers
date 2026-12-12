@@ -106,4 +106,28 @@ internal static partial class Diagnostics
             """;
         RoslynAssert.Diagnostics(new CreationAnalyzer(), ExpectedDiagnostic.Create(Descriptors.IDISP004DoNotIgnoreCreated), factory, code);
     }
+
+    [Test]
+    public static void CreatedByExtern()
+    {
+        var code = """
+            namespace N
+            {
+                using System.Runtime.InteropServices;
+                using Microsoft.Win32.SafeHandles;
+
+                public static class C
+                {
+                    public static void M()
+                    {
+                        ↓CreateFileW("a");
+                    }
+
+                    [DllImport("kernel32.dll", CharSet = CharSet.Unicode)]
+                    private static extern SafeFileHandle CreateFileW(string name);
+                }
+            }
+            """;
+        RoslynAssert.Diagnostics(new CreationAnalyzer(), ExpectedDiagnostic.Create(Descriptors.IDISP004DoNotIgnoreCreated), code);
+    }
 }

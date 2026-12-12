@@ -266,4 +266,57 @@ internal static partial class Valid<T>
             """.AssertReplace("STATEMENT", statement).AssertReplace("USE", use);
         RoslynAssert.Valid(Analyzer, FactoryTypes, TupleFactoryTypes, code);
     }
+
+    [TestCase("NativeMethods.GetStdHandle(1)")]
+    [TestCase("NativeMethods.OpenedHandle(1)")]
+    [TestCase("NativeMethods.WrappedGet()")]
+    public static void ExternNotNamedAsCreating(string expression)
+    {
+        var nativeMethods = """
+            namespace N
+            {
+                using System.Runtime.InteropServices;
+                using Microsoft.Win32.SafeHandles;
+
+                public static partial class NativeMethods
+                {
+                    [DllImport("kernel32.dll", CharSet = CharSet.Unicode)]
+                    public static extern SafeFileHandle CreateFileW(string name);
+
+                    [DllImport("kernel32.dll")]
+                    public static extern SafeProcessHandle OpenProcess(int id);
+
+                    [DllImport("kernel32.dll")]
+                    public static extern SafeFileHandle GetStdHandle(int id);
+
+                    [DllImport("kernel32.dll")]
+                    public static extern SafeFileHandle OpenedHandle(int id);
+
+                    public static partial SafeFileHandle OpenPartial(int id);
+
+                    [DllImport("kernel32.dll")]
+                    public static extern partial SafeFileHandle OpenPartial(int id);
+
+                    public static SafeFileHandle Wrapped() => CreateFileW("a");
+
+                    public static SafeFileHandle WrappedGet() => GetStdHandle(1);
+                }
+            }
+            """;
+
+        var code = """
+            namespace N
+            {
+                public static class C
+                {
+                    public static bool M()
+                    {
+                        var handle = EXPRESSION;
+                        return handle.IsInvalid;
+                    }
+                }
+            }
+            """.AssertReplace("EXPRESSION", expression);
+        RoslynAssert.Valid(Analyzer, nativeMethods, code);
+    }
 }

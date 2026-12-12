@@ -183,7 +183,7 @@ internal static partial class Disposable
     }
 
     // The values that a method, a local function, a property or an awaited task returns at this position of the tuple it returns: the element of each returned
-    // tuple literal, Tuple.Create(...) or new Tuple<...>(...). A method without source, or an interface or abstract method named as creating, has no values: isCreatedBySignature is true when its signature says that it creates the element.
+    // tuple literal, Tuple.Create(...) or new Tuple<...>(...). A method without source, or an interface, abstract or extern method named as creating, has no values: isCreatedBySignature is true when its signature says that it creates the element.
     private static List<ExpressionSyntax> ReturnedTupleElementValues(ExpressionSyntax value, int count, int position, SemanticModel semanticModel, CancellationToken cancellationToken, out bool isCreatedBySignature)
     {
         var values = new List<ExpressionSyntax>();
