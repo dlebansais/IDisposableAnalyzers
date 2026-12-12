@@ -69,6 +69,30 @@ internal static class AnalysisTimeTests
         AssertIsFast(builder.ToString());
     }
 
+    // The type of the expression of each call was looked up, and that binds the whole initializer again.
+    [Test]
+    public static void LargeTableInFieldInitializer()
+    {
+        var builder = new StringBuilder();
+        builder.AppendLine("namespace N;");
+        builder.AppendLine("using System;");
+        builder.AppendLine("using System.Collections.Generic;");
+        builder.AppendLine("public sealed class Item { public DateTime A { get; init; } public DateTime B { get; init; } public DateTime C { get; init; } }");
+        builder.AppendLine("public static class Table");
+        builder.AppendLine("{");
+        builder.AppendLine("    public static readonly List<Item> Items =");
+        builder.AppendLine("    [");
+        for (var i = 0; i < 800; i++)
+        {
+            builder.AppendLine(CultureInfo.InvariantCulture, $"        new() {{ A = At({i}), B = At({i}), C = At({i}) }},");
+        }
+
+        builder.AppendLine("    ];");
+        builder.AppendLine("    private static DateTime At(int d) => new(d);");
+        builder.AppendLine("}");
+        AssertIsFast(builder.ToString());
+    }
+
     private static void AssertIsFast(string code)
     {
         var stopwatch = Stopwatch.StartNew();

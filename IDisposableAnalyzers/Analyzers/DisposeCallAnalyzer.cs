@@ -36,7 +36,10 @@ internal class DisposeCallAnalyzer : DiagnosticAnalyzer
     private static void Handle(SyntaxNodeAnalysisContext context)
     {
         if (!context.IsExcludedFromAnalysis() &&
-            context.Node is InvocationExpressionSyntax invocation &&
+            context.Node is InvocationExpressionSyntax { ArgumentList.Arguments.Count: 0 } invocation &&
+            //// The name is checked first: getting a type in the initializer of a large table binds the whole initializer again.
+            invocation.TryGetMethodName(out var name) &&
+            name is "Dispose" or "DisposeAsync" &&
             context.SemanticModel.GetTypeInfo(invocation.Expression, context.CancellationToken).Type is not IFunctionPointerTypeSymbol &&
             DisposeCall.MatchAny(invocation, context.SemanticModel, context.CancellationToken) is { } call &&
             !invocation.TryFirstAncestorOrSelf<AnonymousFunctionExpressionSyntax>(out _) &&

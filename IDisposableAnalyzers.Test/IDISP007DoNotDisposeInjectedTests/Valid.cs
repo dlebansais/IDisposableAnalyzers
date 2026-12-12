@@ -827,6 +827,22 @@ namespace N
     }
 
     [Test]
+    public static void FunctionPointerFieldNamedDispose()
+    {
+        var code = @"
+namespace N
+{
+    unsafe class C
+    {
+        private delegate* unmanaged<void> Dispose = null;
+
+        public void M() => Dispose();
+    }
+}";
+        RoslynAssert.Valid(Analyzer, code, Settings.Default.WithCompilationOptions(x => x.WithAllowUnsafe(enabled: true)));
+    }
+
+    [Test]
     public static void FactoryChainedReturned()
     {
         var disposable = @"
