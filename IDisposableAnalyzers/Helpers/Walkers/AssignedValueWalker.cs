@@ -643,7 +643,11 @@ internal sealed class AssignedValueWalker : PooledWalker<AssignedValueWalker>
                     using var ctorWalker = ConstructorsWalker.Borrow(containingTypeDeclaration, this.semanticModel, this.cancellationToken);
                     foreach (var creation in ctorWalker.ObjectCreations)
                     {
-                        this.ctorArgWalker.Visit(creation);
+                        if (this.semanticModel.GetSymbolSafe(creation, this.cancellationToken) is IMethodSymbol called &&
+                            TypeSymbolComparer.Equal(called.ContainingType, this.CurrentSymbol.ContainingType))
+                        {
+                            this.VisitCallOfConstructor(contextCtorSymbol, called, creation.ArgumentList);
+                        }
                     }
 
                     using var recursion = Recursion.Borrow(containingType, this.semanticModel, this.cancellationToken);
@@ -780,6 +784,38 @@ internal sealed class AssignedValueWalker : PooledWalker<AssignedValueWalker>
         else
         {
             this.Visit(declaration);
+        }
+    }
+
+    // Finds the values that the constructor gets when the called one is this constructor, or runs it through this(...).
+    // Another constructor runs on another instance, and the body of one that has this(...) runs after the constructor.
+    private void VisitCallOfConstructor(IMethodSymbol constructor, IMethodSymbol called, ArgumentListSyntax? argumentList)
+    {
+        var calls = new List<(IMethodSymbol Method, ArgumentListSyntax? ArgumentList)>();
+        while (!MethodSymbolComparer.Equal(called, constructor))
+        {
+            // The compiler rejects constructors that call each other, but the analyzer runs on such code.
+            if (calls.Exists(x => MethodSymbolComparer.Equal(x.Method, called)) ||
+                !called.TrySingleDeclaration(this.cancellationToken, out ConstructorDeclarationSyntax? declaration) ||
+                declaration.Initializer is not { RawKind: (int)SyntaxKind.ThisConstructorInitializer } initializer ||
+                this.semanticModel.GetSymbolSafe(initializer, this.cancellationToken) is not { } chained)
+            {
+                return;
+            }
+
+            calls.Add((called, argumentList));
+            called = chained;
+            argumentList = initializer.ArgumentList;
+        }
+
+        var start = this.values.Count;
+        this.HandleInvoke(constructor, argumentList);
+        for (var i = calls.Count - 1; i >= 0; i--)
+        {
+            for (var j = start; j < this.values.Count; j++)
+            {
+                this.values[j] = ArgumentValue(this.values[j], calls[i].Method, calls[i].ArgumentList, this.cancellationToken);
+            }
         }
     }
 
@@ -1158,15 +1194,6 @@ internal sealed class AssignedValueWalker : PooledWalker<AssignedValueWalker>
                 TypeSymbolComparer.Equal(chained.ContainingType, this.inner.CurrentSymbol.ContainingType))
             {
                 this.inner.HandleInvoke(chained, node.Initializer.ArgumentList);
-            }
-        }
-
-        public override void VisitObjectCreationExpression(ObjectCreationExpressionSyntax node)
-        {
-            if (this.inner.semanticModel.TryGetSymbol(node, this.inner.cancellationToken, out var ctor) &&
-                TypeSymbolComparer.Equal(ctor.ContainingType, this.inner.CurrentSymbol.ContainingType))
-            {
-                this.inner.HandleInvoke(ctor, node.ArgumentList);
             }
         }
     }
