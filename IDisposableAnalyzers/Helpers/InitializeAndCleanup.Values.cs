@@ -109,7 +109,7 @@ internal static partial class InitializeAndCleanup
     // The method itself when a framework calls it, or the initialize method that has the only call of a private method.
     private static MethodDeclarationSyntax? FindInitialize(MethodDeclarationSyntax method, INamedTypeSymbol containingType, SemanticModel semanticModel, CancellationToken cancellationToken)
     {
-        if (IsInitialize(method, semanticModel, cancellationToken))
+        if (IsCalledByFramework(method))
         {
             return method;
         }
@@ -131,12 +131,18 @@ internal static partial class InitializeAndCleanup
             !IsInLoopOrFunction(invocation) &&
             invocation.FirstAncestor<MethodDeclarationSyntax>() is { } caller &&
             caller != method &&
-            IsInitialize(caller, semanticModel, cancellationToken))
+            IsCalledByFramework(caller))
         {
             return caller;
         }
 
         return null;
+
+        bool IsCalledByFramework(MethodDeclarationSyntax candidate)
+        {
+            return IsInitialize(candidate, semanticModel, cancellationToken) ||
+                   IsInitializeAsync(candidate, semanticModel, cancellationToken);
+        }
 
         static InvocationExpressionSyntax? Invocation(SimpleNameSyntax name)
         {

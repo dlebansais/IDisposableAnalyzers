@@ -115,6 +115,8 @@ internal static class KnownSymbols
     internal static readonly QualifiedType TestCleanupAttribute = new("Microsoft.VisualStudio.TestTools.UnitTesting.TestCleanupAttribute");
     internal static readonly QualifiedType ClassCleanupAttribute = new("Microsoft.VisualStudio.TestTools.UnitTesting.ClassCleanupAttribute");
 
+    internal static readonly QualifiedType XunitIAsyncLifetime = new("Xunit.IAsyncLifetime");
+
     internal static readonly QualifiedType NinjectStandardKernel = new("Ninject.StandardKernel");
     internal static readonly QualifiedType ILoggerFactory = new("Microsoft.Extensions.Logging.ILoggerFactory");
     internal static readonly IHostedServiceType IHostedService = new();

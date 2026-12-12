@@ -106,7 +106,16 @@ internal static partial class InitializeAndCleanup
                IsStartAsync(methodDeclaration, semanticModel, cancellationToken);
     }
 
-    // NUnit disposes a fixture that implements IDisposable or IAsyncDisposable once, after OneTimeTearDown, so it is a valid cleanup for OneTimeSetUp.
+    // A method that a test framework calls once for each instance, before it disposes an instance that implements IDisposable or IAsyncDisposable:
+    // OneTimeSetUp of NUnit, TestInitialize of MSTest that creates an instance for each test, and InitializeAsync of xUnit.
+    internal static bool IsInitializeOfInstance(MethodDeclarationSyntax methodDeclaration, SemanticModel semanticModel, CancellationToken cancellationToken)
+    {
+        return Attribute.TryFind(methodDeclaration, KnownSymbols.NUnit.OneTimeSetUpAttribute, semanticModel, cancellationToken, out _) ||
+               Attribute.TryFind(methodDeclaration, KnownSymbols.TestInitializeAttribute, semanticModel, cancellationToken, out _) ||
+               IsInitializeAsync(methodDeclaration, semanticModel, cancellationToken);
+    }
+
+    // The framework disposes the instance once, after the cleanup methods, so it is a valid cleanup for a method that it calls once for each instance.
     internal static bool IsDisposedInFixtureDispose(FieldOrProperty fieldOrProperty, MethodDeclarationSyntax initialize, SemanticModel semanticModel, CancellationToken cancellationToken)
     {
         return IsDisposedInFixtureDispose(fieldOrProperty, initialize, isNullAssignmentIgnored: false, semanticModel, cancellationToken);
@@ -114,7 +123,7 @@ internal static partial class InitializeAndCleanup
 
     internal static bool IsDisposedInFixtureDispose(FieldOrProperty fieldOrProperty, MethodDeclarationSyntax initialize, bool isNullAssignmentIgnored, SemanticModel semanticModel, CancellationToken cancellationToken)
     {
-        return Attribute.TryFind(initialize, KnownSymbols.NUnit.OneTimeSetUpAttribute, semanticModel, cancellationToken, out _) &&
+        return IsInitializeOfInstance(initialize, semanticModel, cancellationToken) &&
                (IsDisposedIn(DisposeMethod.FindFirst(fieldOrProperty.ContainingType, semanticModel.Compilation, Search.TopLevel)) ||
                 IsDisposedIn(DisposeMethod.FindDisposeAsync(fieldOrProperty.ContainingType, semanticModel.Compilation, Search.TopLevel)));
 
@@ -151,6 +160,19 @@ internal static partial class InitializeAndCleanup
             if (IsStartAsync(initialize, semanticModel, cancellationToken))
             {
                 return FindStopAsync(type, semanticModel, cancellationToken);
+            }
+
+            if (IsInitializeAsync(initialize, semanticModel, cancellationToken))
+            {
+                foreach (var member in type.GetMembers())
+                {
+                    if (member is IMethodSymbol method &&
+                        IsImplementationOfAsyncLifetime(method, "DisposeAsync") &&
+                        method.TrySingleDeclaration(cancellationToken, out MethodDeclarationSyntax? disposeAsync))
+                    {
+                        return disposeAsync;
+                    }
+                }
             }
         }
 
@@ -209,6 +231,7 @@ internal static partial class InitializeAndCleanup
 
     // The methods that a framework calls once for each instance of the type, after its last use: they can dispose what the instance creates, in its initializers and constructor too.
     // NUnit shares the instance between the tests by default, so TearDown is not one of them. MSTest creates an instance for each test.
+    // xUnit creates an instance for each test or fixture, and calls IAsyncLifetime.DisposeAsync. In version 3, this method is the one of IAsyncDisposable, that is handled like in other types.
     // WPF calls Application.OnExit once, and never disposes the application.
     internal static IEnumerable<MethodDeclarationSyntax> InstanceCleanups(INamedTypeSymbol type, CancellationToken cancellationToken)
     {
@@ -234,7 +257,8 @@ internal static partial class InitializeAndCleanup
                 }
             }
 
-            return IsOverrideOfApplication(method, "OnExit");
+            return IsOverrideOfApplication(method, "OnExit") ||
+                   IsImplementationOfAsyncLifetime(method, "DisposeAsync");
         }
     }
 
@@ -294,6 +318,32 @@ internal static partial class InitializeAndCleanup
                 current.ContainingType == KnownSymbols.SystemWindowsApplication)
             {
                 return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static bool IsInitializeAsync(MethodDeclarationSyntax methodDeclaration, SemanticModel semanticModel, CancellationToken cancellationToken)
+    {
+        return methodDeclaration is { Identifier.ValueText: "InitializeAsync", ParameterList.Parameters.Count: 0 } &&
+               semanticModel.GetDeclaredSymbolSafe(methodDeclaration, cancellationToken) is IMethodSymbol method &&
+               IsImplementationOfAsyncLifetime(method, "InitializeAsync");
+    }
+
+    // True when the method, or one that it overrides, implements the method that Xunit.IAsyncLifetime declares with this name.
+    private static bool IsImplementationOfAsyncLifetime(IMethodSymbol method, string name)
+    {
+        for (var current = method; current is { }; current = current.OverriddenMethod)
+        {
+            foreach (var interfaceType in current.ContainingType.AllInterfaces)
+            {
+                if (interfaceType == KnownSymbols.XunitIAsyncLifetime &&
+                    interfaceType.GetMembers(name).FirstOrDefault() is { } member &&
+                    SymbolEqualityComparer.Default.Equals(current.ContainingType.FindImplementationForInterfaceMember(member), current))
+                {
+                    return true;
+                }
             }
         }
 

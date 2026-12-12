@@ -80,7 +80,9 @@ The assignment is still reported when a loop that does not check the value is be
 
 ## Test classes
 
-There is no diagnostic for a member that a setup method assigns when the matching cleanup method disposes it, because the framework runs the cleanup method before the next call of the setup method. This is the case of `[SetUp]` and `[TearDown]`, `[OneTimeSetUp]` and `[OneTimeTearDown]` with NUnit, and of `[TestInitialize]` and `[TestCleanup]`, `[ClassInitialize]` and `[ClassCleanup]` with MSTest.
+There is no diagnostic for a member that a setup method assigns when the matching cleanup method disposes it, because the framework runs the cleanup method before the next call of the setup method. This is the case of `[SetUp]` and `[TearDown]`, `[OneTimeSetUp]` and `[OneTimeTearDown]` with NUnit, of `[TestInitialize]` and `[TestCleanup]`, `[ClassInitialize]` and `[ClassCleanup]` with MSTest, and of `InitializeAsync` and `DisposeAsync` of `IAsyncLifetime` with xUnit.
+
+A member assigned in a method that the framework calls once for each instance, `[OneTimeSetUp]`, `[TestInitialize]` or `InitializeAsync`, can also be disposed in the `Dispose` or `DisposeAsync` method of the test class. This is not enough for `[SetUp]`, because NUnit calls it for each test of the same instance.
 
 The cleanup method can set the member to null after disposing it, and the setup method can assign it in several branches, or in a private method that is called only there.
 

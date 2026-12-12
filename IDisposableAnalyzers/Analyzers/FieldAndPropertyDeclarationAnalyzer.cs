@@ -362,10 +362,10 @@ internal class FieldAndPropertyDeclarationAnalyzer : DiagnosticAnalyzer
             return Undisposed(created, walker).Count == 0;
         }
 
-        // NUnit disposes a fixture that implements IDisposable or IAsyncDisposable once, after OneTimeTearDown, so it is a valid cleanup for OneTimeSetUp.
+        // The framework disposes the instance once, so it is a valid cleanup for a method that it calls once for each instance.
         bool IsDisposedInFixtureDispose(MethodDeclarationSyntax initialize)
         {
-            return Gu.Roslyn.AnalyzerExtensions.Attribute.TryFind(initialize, KnownSymbols.NUnit.OneTimeSetUpAttribute, context.SemanticModel, context.CancellationToken, out _) &&
+            return InitializeAndCleanup.IsInitializeOfInstance(initialize, context.SemanticModel, context.CancellationToken) &&
                    (IsDisposedIn(DisposeMethod.FindFirst(fieldOrProperty.ContainingType, context.Compilation, Search.TopLevel)) ||
                     IsDisposedIn(DisposeMethod.FindDisposeAsync(fieldOrProperty.ContainingType, context.Compilation, Search.TopLevel)));
 

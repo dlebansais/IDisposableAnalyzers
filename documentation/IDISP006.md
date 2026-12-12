@@ -21,6 +21,32 @@ The type creates IDisposable(s) and assigns it to a member. Hence it must implem
 
 Use the code fixes or manually implement `IDisposable`
 
+## Test classes
+
+A test class does not need to implement `IDisposable` when a method that the test framework calls disposes the member:
+
+* For a member assigned in a setup method, the matching cleanup method: `[TearDown]` for `[SetUp]` and `[OneTimeTearDown]` for `[OneTimeSetUp]` with NUnit, `[TestCleanup]` for `[TestInitialize]` with MSTest, `DisposeAsync` for `InitializeAsync` of `IAsyncLifetime` with xUnit. The cleanup method can set the member to null after disposing it.
+* For a member assigned in its declaration or in a constructor, a cleanup method that is called once for each instance: `[OneTimeTearDown]`, `[TestCleanup]`, or `DisposeAsync` of `IAsyncLifetime`. A `[TearDown]` method is not enough, because NUnit shares the instance between the tests by default.
+
+```c#
+public class Tests : IAsyncLifetime
+{
+    private FileStream? stream;
+
+    public Task InitializeAsync()
+    {
+        this.stream = File.OpenRead("file.txt");
+        return Task.CompletedTask;
+    }
+
+    public Task DisposeAsync()
+    {
+        this.stream?.Dispose();
+        return Task.CompletedTask;
+    }
+}
+```
+
 ## Ownership transfer
 
 A value that the type acquires, such as a constructor parameter with the `[AcquireOwnership]` attribute, is handled like a value it creates. An auto-property with the attribute is reported itself, and a parameter of a primary constructor is reported when the members of the type use it or when the compiler declares a property for it. See [Ownership transfer](OwnershipTransfer.md).
