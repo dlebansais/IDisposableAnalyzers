@@ -179,6 +179,14 @@ internal sealed class ReturnValueWalker : PooledWalker<ReturnValueWalker>
 
                     break;
                 case InvocationExpressionSyntax candidate
+                    when IDisposableAnalyzers.Await.AsTask(candidate, this.recursion.SemanticModel, this.recursion.CancellationToken) is { } valueTask:
+                    foreach (var e in Await(valueTask))
+                    {
+                        yield return e;
+                    }
+
+                    break;
+                case InvocationExpressionSyntax candidate
                     when IDisposableAnalyzers.Await.TaskRun(candidate, this.recursion.SemanticModel, this.recursion.CancellationToken) is { } lambda:
                     if (lambda is { ExpressionBody: { } expressionBody })
                     {

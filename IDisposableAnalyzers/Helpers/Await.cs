@@ -59,6 +59,16 @@ internal static class Await
         return null;
     }
 
+    // The ValueTask<T> in valueTask.AsTask(), which has the same value.
+    internal static ExpressionSyntax? AsTask(ExpressionSyntax expression, SemanticModel semanticModel, CancellationToken cancellationToken)
+    {
+        return expression is InvocationExpressionSyntax { Expression: MemberAccessExpressionSyntax { Expression: { } valueTask, Name.Identifier.ValueText: "AsTask" } } invocation &&
+               semanticModel.GetSymbolSafe(invocation, cancellationToken) is { } method &&
+               method.ContainingType == KnownSymbols.ValueTaskOfT
+                   ? valueTask
+                   : null;
+    }
+
     internal static ExpressionSyntax? ConfigureAwait(InvocationExpressionSyntax invocation)
     {
         if (invocation is { ArgumentList.Arguments.Count: 1 } &

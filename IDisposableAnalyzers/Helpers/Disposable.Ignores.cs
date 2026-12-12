@@ -98,6 +98,9 @@ internal static partial class Disposable
             { Parent: ArgumentSyntax { Parent: TupleExpressionSyntax tuple } }
                 => Ignores(tuple, recursion),
             { Parent: ArgumentSyntax argument }
+                when WhenAllWithResult(argument, recursion) is { } whenAll
+                => IgnoresTaskValue(whenAll, recursion),
+            { Parent: ArgumentSyntax argument }
                 when recursion.Target(argument) is { } target
                 => Ignores(target, recursion),
             { }
@@ -106,6 +109,9 @@ internal static partial class Disposable
             { }
                 when IsReceiverAcquiredByExtension(candidate, recursion)
                 => false,
+            { }
+                when Continuation(candidate, recursion) is { } continuation
+                => IsIgnoredByContinuation(continuation, recursion),
             { Parent: MemberAccessExpressionSyntax _ }
                 => WrappedAndIgnored(),
             { Parent: ConditionalAccessExpressionSyntax _ }

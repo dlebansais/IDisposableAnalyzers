@@ -63,6 +63,25 @@ _ = cts.Token.Register(OnCancel); // Not reported.
 using var registration = token.Register(OnCancel); // A token from elsewhere: dispose the registration.
 ```
 
+## Tasks
+
+The value of a created task is followed through `ValueTask<T>.AsTask`, `Task.WhenAll` and `ContinueWith`.
+
+- The values of the tasks passed to `Task.WhenAll<T>` are reported when the array it returns is not used, or when only a property such as `Length` is. What is done with each element is not checked.
+- The value of `task` in `task.ContinueWith(t => ...)` is reported when the lambda does not dispose, store or return it.
+- A task passed to `Task.WhenAny` is reported: the values of the tasks that complete later are lost.
+
+```c#
+var streams = await Task.WhenAll(client.GetStreamAsync(a), client.GetStreamAsync(b)); // Not reported.
+foreach (var stream in streams)
+{
+    stream.Dispose();
+}
+
+await Task.WhenAll(client.GetStreamAsync(a), client.GetStreamAsync(b)); // Reported.
+var first = await Task.WhenAny(client.GetStreamAsync(a), client.GetStreamAsync(b)); // Reported.
+```
+
 ## NSubstitute
 
 A call that configures or checks a substitute of [NSubstitute](https://nsubstitute.github.io/) creates nothing, so it is not reported.

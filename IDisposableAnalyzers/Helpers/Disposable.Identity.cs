@@ -92,6 +92,9 @@ internal static partial class Disposable
                 => invocation,
             { Parent: MemberAccessExpressionSyntax { Name: IdentifierNameSyntax { Identifier.ValueText: "ConfigureAwait" }, Parent: InvocationExpressionSyntax invocation } }
                 => invocation,
+            { Parent: MemberAccessExpressionSyntax { Parent: InvocationExpressionSyntax invocation } }
+                when Await.AsTask(invocation, recursion.SemanticModel, recursion.CancellationToken) is { }
+                => invocation,
             { Parent: MemberAccessExpressionSyntax { Name: IdentifierNameSyntax { Identifier.ValueText: "GetAwaiter" }, Parent: InvocationExpressionSyntax invocation } }
                 => invocation,
             { Parent: MemberAccessExpressionSyntax { Expression: { } expression, Name: IdentifierNameSyntax { Identifier.ValueText: "GetResult" }, Parent: InvocationExpressionSyntax invocation } }
