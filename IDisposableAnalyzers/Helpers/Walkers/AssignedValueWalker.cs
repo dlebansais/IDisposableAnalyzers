@@ -255,8 +255,23 @@ internal sealed class AssignedValueWalker : PooledWalker<AssignedValueWalker>
         return BorrowCore(symbol, context, semanticModel, cancellationToken);
     }
 
+    // Adds the arguments of a call of the method for the values that are parameters of the method.
+    internal void AddArgumentValues(IMethodSymbol method, ArgumentListSyntax argumentList)
+    {
+        var count = this.values.Count;
+        for (var i = 0; i < count; i++)
+        {
+            this.values.Add(ArgumentValue(this.values[i], method, argumentList, this.cancellationToken));
+        }
+    }
+
     internal void HandleInvoke(IMethodSymbol method, ArgumentListSyntax? argumentList)
     {
+        if (!this.CanBeAssignedBy(argumentList))
+        {
+            return;
+        }
+
         if (method.Parameters.TryFirst(x => x.RefKind != RefKind.None, out _) ||
             this.CurrentSymbol.ContainingType?.IsAssignableTo(method.ContainingType, this.semanticModel.Compilation) == true)
         {
@@ -264,12 +279,12 @@ internal sealed class AssignedValueWalker : PooledWalker<AssignedValueWalker>
             {
                 foreach (var value in walker!.values)
                 {
-                    this.values.Add(GetArgumentValue(value));
+                    this.values.Add(ArgumentValue(value, method, argumentList, this.cancellationToken));
                 }
 
                 foreach (var outValue in walker.outValues)
                 {
-                    this.values.Add(GetArgumentValue(outValue));
+                    this.values.Add(ArgumentValue(outValue, method, argumentList, this.cancellationToken));
                 }
             }
             else if (argumentList != null)
@@ -282,7 +297,7 @@ internal sealed class AssignedValueWalker : PooledWalker<AssignedValueWalker>
                             argument.Expression is IdentifierNameSyntax identifierName &&
                             identifierName.Identifier.Text == outParameter.Name)
                         {
-                            this.outValues.Add(GetArgumentValue(argument.Expression));
+                            this.outValues.Add(ArgumentValue(argument.Expression, method, argumentList, this.cancellationToken));
                         }
                     }
                 }
@@ -295,7 +310,7 @@ internal sealed class AssignedValueWalker : PooledWalker<AssignedValueWalker>
                             identifierName.Identifier.Text == this.CurrentSymbol.Name &&
                             argument.RefOrOutKeyword.IsEither(SyntaxKind.RefKeyword, SyntaxKind.OutKeyword))
                         {
-                            this.values.Add(GetArgumentValue(argument.Expression));
+                            this.values.Add(ArgumentValue(argument.Expression, method, argumentList, this.cancellationToken));
                         }
                     }
                 }
@@ -322,7 +337,7 @@ internal sealed class AssignedValueWalker : PooledWalker<AssignedValueWalker>
                     result.context = this.context.Node.TryFirstAncestor<ConstructorDeclarationSyntax>(out _)
                         ? this.context
                         : new Context(declaration, null);
-                    result.memberWalkers.Parent = this.memberWalkers;
+                    result.memberWalkers.Root = this.memberWalkers.Root;
                     if (argumentList != null)
                     {
                         foreach (var argument in argumentList.Arguments)
@@ -349,22 +364,8 @@ internal sealed class AssignedValueWalker : PooledWalker<AssignedValueWalker>
             bool TryGetMatchingParameter(ArgumentSyntax argument, out IParameterSymbol? parameter)
             {
                 parameter = null;
-                if (this.semanticModel.TryGetSymbol(argument.Expression, this.cancellationToken, out var candidate))
-                {
-                    if (SymbolComparer.Equal(candidate, this.CurrentSymbol))
-                    {
-                        return method.TryFindParameter(argument, out parameter);
-                    }
-
-                    if (candidate is IParameterSymbol p &&
-                        (this.refParameters.Contains(p) ||
-                         this.outParameters.Contains(p)))
-                    {
-                        return method.TryFindParameter(argument, out parameter);
-                    }
-                }
-
-                return false;
+                return this.IsTracked(argument.Expression) &&
+                       method.TryFindParameter(argument, out parameter);
             }
 
             bool TryGetKey(out SyntaxNode? node)
@@ -377,29 +378,6 @@ internal sealed class AssignedValueWalker : PooledWalker<AssignedValueWalker>
 
                 return method.TrySingleDeclaration(this.cancellationToken, out node);
             }
-        }
-
-        ExpressionSyntax GetArgumentValue(ExpressionSyntax value)
-        {
-            if (value is IdentifierNameSyntax identifierName &&
-                method.TryFindParameter(identifierName.Identifier.ValueText, out var parameter) &&
-                parameter.RefKind != RefKind.Out)
-            {
-                if (argumentList != null &&
-                    argumentList.TryFind(parameter, out var argument))
-                {
-                    return argument.Expression;
-                }
-
-                if (parameter.HasExplicitDefaultValue &&
-                    parameter.TrySingleDeclaration(this.cancellationToken, out var parameterDeclaration) &&
-                    parameterDeclaration is { Default.Value: { } defaultValue })
-                {
-                    return defaultValue;
-                }
-            }
-
-            return value;
         }
     }
 
@@ -419,6 +397,30 @@ internal sealed class AssignedValueWalker : PooledWalker<AssignedValueWalker>
         this.semanticModel = null!;
         this.cancellationToken = CancellationToken.None;
         this.memberWalkers.Clear();
+    }
+
+    // The argument or the default value if the value is a parameter of the method.
+    private static ExpressionSyntax ArgumentValue(ExpressionSyntax value, IMethodSymbol method, ArgumentListSyntax? argumentList, CancellationToken cancellationToken)
+    {
+        if (value is IdentifierNameSyntax identifierName &&
+            method.TryFindParameter(identifierName.Identifier.ValueText, out var parameter) &&
+            parameter.RefKind != RefKind.Out)
+        {
+            if (argumentList != null &&
+                argumentList.TryFind(parameter, out var argument))
+            {
+                return argument.Expression;
+            }
+
+            if (parameter.HasExplicitDefaultValue &&
+                parameter.TrySingleDeclaration(cancellationToken, out var parameterDeclaration) &&
+                parameterDeclaration is { Default.Value: { } defaultValue })
+            {
+                return defaultValue;
+            }
+        }
+
+        return value;
     }
 
     private static bool IsInObjectInitializer(AssignmentExpressionSyntax assignment)
@@ -462,8 +464,16 @@ internal sealed class AssignedValueWalker : PooledWalker<AssignedValueWalker>
         pooled.context = Context.Create(context, symbol, cancellationToken);
         pooled.semanticModel = semanticModel;
         pooled.cancellationToken = cancellationToken;
+        var location = pooled.CacheLocation();
+        if (AssignedValueCache.TryGet(semanticModel.Compilation, pooled.CurrentSymbol, location, out var cached))
+        {
+            pooled.values.AddRange(cached);
+            return pooled;
+        }
+
         pooled.Run();
         pooled.values.PurgeDuplicates();
+        AssignedValueCache.Add(semanticModel.Compilation, pooled.CurrentSymbol, location, pooled.values);
         return pooled;
     }
 
@@ -476,6 +486,63 @@ internal sealed class AssignedValueWalker : PooledWalker<AssignedValueWalker>
         }
 
         return null;
+    }
+
+    // The values of a member are the same everywhere in a type, except in constructors, in object and with initializers and for the elements of a collection.
+    private SyntaxNode CacheLocation()
+    {
+        if (this.CurrentSymbol.IsEitherKind(SymbolKind.Field, SymbolKind.Property) &&
+            this.context.Node is not ElementAccessExpressionSyntax &&
+            this.AssignmentOfContext() is not { Parent: InitializerExpressionSyntax } &&
+            !this.context.Node.TryFirstAncestorOrSelf<ConstructorDeclarationSyntax>(out _) &&
+            this.context.Node.TryFirstAncestorOrSelf(out TypeDeclarationSyntax? containingType))
+        {
+            return containingType;
+        }
+
+        return this.context.Node;
+    }
+
+    // A method can only assign a local or a parameter of its caller that is passed to it by ref or out.
+    // A nested function can also assign the ones it captures, but it is walked as a part of the member that contains it.
+    private bool CanBeAssignedBy(ArgumentListSyntax? argumentList)
+    {
+        if (!this.CurrentSymbol.IsEitherKind(SymbolKind.Local, SymbolKind.Parameter) ||
+            IsPrimaryConstructorParameter(this.CurrentSymbol))
+        {
+            return true;
+        }
+
+        if (argumentList != null)
+        {
+            foreach (var argument in argumentList.Arguments)
+            {
+                if (argument.RefOrOutKeyword.IsEither(SyntaxKind.RefKeyword, SyntaxKind.OutKeyword) &&
+                    this.IsTracked(argument.Expression))
+                {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+
+        // Any member of the type can assign it.
+        static bool IsPrimaryConstructorParameter(ISymbol symbol)
+        {
+            return symbol is IParameterSymbol { ContainingSymbol: IMethodSymbol { MethodKind: MethodKind.Constructor, DeclaringSyntaxReferences: { Length: 1 } references } } &&
+                   references[0].GetSyntax() is TypeDeclarationSyntax;
+        }
+    }
+
+    // The symbol that is looked up, or a ref or out parameter that stands for it in the method that is walked.
+    private bool IsTracked(ExpressionSyntax expression)
+    {
+        return this.semanticModel.TryGetSymbol(expression, this.cancellationToken, out var candidate) &&
+               (SymbolComparer.Equal(candidate, this.CurrentSymbol) ||
+                (candidate is IParameterSymbol parameter &&
+                 (this.refParameters.Contains(parameter) ||
+                  this.outParameters.Contains(parameter))));
     }
 
     private void Run()
@@ -909,7 +976,7 @@ internal sealed class AssignedValueWalker : PooledWalker<AssignedValueWalker>
                     walker.semanticModel = this.semanticModel;
                     walker.cancellationToken = this.cancellationToken;
                     walker.context = new Context(setter, null);
-                    walker.memberWalkers.Parent = this.memberWalkers;
+                    walker.memberWalkers.Root = this.memberWalkers.Root;
                     walker.Visit(setter);
                 }
             }
@@ -1084,10 +1151,11 @@ internal sealed class AssignedValueWalker : PooledWalker<AssignedValueWalker>
     {
         private readonly Dictionary<SyntaxNode, AssignedValueWalker> map = new();
 
-        internal MemberWalkers? Parent { get; set; }
+        // The walkers of nested calls share the map of the first one.
+        [AllowNull]
+        internal MemberWalkers Root { get => field ?? this; set; }
 
-        private Dictionary<SyntaxNode, AssignedValueWalker> Map => this.Parent?.Map ??
-                                                                   this.map;
+        private Dictionary<SyntaxNode, AssignedValueWalker> Map => this.Root.map;
 
         internal void Add(SyntaxNode location, AssignedValueWalker walker)
         {
@@ -1107,7 +1175,7 @@ internal sealed class AssignedValueWalker : PooledWalker<AssignedValueWalker>
             }
 
             this.map.Clear();
-            this.Parent = null;
+            this.Root = null;
         }
     }
 }

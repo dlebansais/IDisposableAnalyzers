@@ -609,5 +609,165 @@ namespace N
             using var walker = AssignedValueWalker.Borrow(value, semanticModel, CancellationToken.None);
             Assert.That(string.Join(", ", walker.Values), Is.EqualTo("0, result"));
         }
+
+        [Test]
+        public static void LocalNotPassedToMethodWithLocalOfSameName()
+        {
+            var syntaxTree = CSharpSyntaxTree.ParseText(@"
+namespace N
+{
+    internal class C
+    {
+        internal void M(object o)
+        {
+            object value = 1;
+            this.Other(o);
+            var temp = value;
+        }
+
+        private void Other(object o)
+        {
+            if (o is string value)
+            {
+            }
+        }
+    }
+}");
+            var compilation = CSharpCompilation.Create("test", new[] { syntaxTree }, Settings.Default.MetadataReferences);
+            var semanticModel = compilation.GetSemanticModel(syntaxTree);
+            var value = syntaxTree.FindEqualsValueClause("var temp = value").Value;
+            using var walker = AssignedValueWalker.Borrow(value, semanticModel, CancellationToken.None);
+            Assert.That(string.Join(", ", walker.Values), Is.EqualTo("1"));
+        }
+
+        [Test]
+        public static void LocalPassedToOneOfTwoCalls()
+        {
+            var syntaxTree = CSharpSyntaxTree.ParseText(@"
+namespace N
+{
+    internal class C
+    {
+        internal void M()
+        {
+            int value = 1;
+            int other = 2;
+            this.Assign(out other, 3);
+            this.Assign(out value, 4);
+            var temp = value;
+        }
+
+        private void Assign(out int outValue, int arg)
+        {
+            outValue = arg;
+        }
+    }
+}");
+            var compilation = CSharpCompilation.Create("test", new[] { syntaxTree }, Settings.Default.MetadataReferences);
+            var semanticModel = compilation.GetSemanticModel(syntaxTree);
+            var value = syntaxTree.FindEqualsValueClause("var temp = value").Value;
+            using var walker = AssignedValueWalker.Borrow(value, semanticModel, CancellationToken.None);
+            Assert.That(string.Join(", ", walker.Values), Is.EqualTo("1, 4"));
+        }
+
+        [TestCase("this.Run(Function);")]
+        [TestCase("Function();")]
+        public static void LocalCapturedAndPassedInLocalFunction(string call)
+        {
+            var syntaxTree = CSharpSyntaxTree.ParseText(@"
+namespace N
+{
+    using System;
+
+    internal class C
+    {
+        internal void M()
+        {
+            int value = 1;
+
+            void Function()
+            {
+                this.Assign(out value, 2);
+            }
+
+            this.Run(Function);
+            var temp = value;
+        }
+
+        private void Run(Action action) => action();
+
+        private void Assign(out int outValue, int arg)
+        {
+            outValue = arg;
+        }
+    }
+}".AssertReplace(
+                "this.Run(Function);",
+                call));
+            var compilation = CSharpCompilation.Create("test", new[] { syntaxTree }, Settings.Default.MetadataReferences);
+            var semanticModel = compilation.GetSemanticModel(syntaxTree);
+            var value = syntaxTree.FindEqualsValueClause("var temp = value").Value;
+            using var walker = AssignedValueWalker.Borrow(value, semanticModel, CancellationToken.None);
+            Assert.That(string.Join(", ", walker.Values), Is.EqualTo("1, 2"));
+        }
+
+        [Test]
+        public static void LocalCapturedAndPassedInLambda()
+        {
+            var syntaxTree = CSharpSyntaxTree.ParseText(@"
+namespace N
+{
+    using System;
+
+    internal class C
+    {
+        internal void M()
+        {
+            int value = 1;
+            this.Run(() => this.Assign(out value, 2));
+            var temp = value;
+        }
+
+        private void Run(Action action) => action();
+
+        private void Assign(out int outValue, int arg)
+        {
+            outValue = arg;
+        }
+    }
+}");
+            var compilation = CSharpCompilation.Create("test", new[] { syntaxTree }, Settings.Default.MetadataReferences);
+            var semanticModel = compilation.GetSemanticModel(syntaxTree);
+            var value = syntaxTree.FindEqualsValueClause("var temp = value").Value;
+            using var walker = AssignedValueWalker.Borrow(value, semanticModel, CancellationToken.None);
+            Assert.That(string.Join(", ", walker.Values), Is.EqualTo("1, 2"));
+        }
+
+        [Test]
+        public static void PrimaryConstructorParameterAssignedInCalledMethod()
+        {
+            var syntaxTree = CSharpSyntaxTree.ParseText(@"
+namespace N
+{
+    internal class C(int value)
+    {
+        internal void M()
+        {
+            this.Assign();
+            var temp = value;
+        }
+
+        private void Assign()
+        {
+            value = 1;
+        }
+    }
+}");
+            var compilation = CSharpCompilation.Create("test", new[] { syntaxTree }, Settings.Default.MetadataReferences);
+            var semanticModel = compilation.GetSemanticModel(syntaxTree);
+            var value = syntaxTree.FindEqualsValueClause("var temp = value").Value;
+            using var walker = AssignedValueWalker.Borrow(value, semanticModel, CancellationToken.None);
+            Assert.That(string.Join(", ", walker.Values), Is.EqualTo("1"));
+        }
     }
 }

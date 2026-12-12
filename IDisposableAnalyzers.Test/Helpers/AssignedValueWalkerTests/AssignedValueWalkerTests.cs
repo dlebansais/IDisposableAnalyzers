@@ -71,4 +71,55 @@ namespace N
         var actual = string.Join(", ", walker.Values);
         Assert.That(actual, Is.EqualTo("default"));
     }
+
+    [Test]
+    public static void SameFieldAtManyLocationsOfOneCompilation()
+    {
+        var syntaxTree = CSharpSyntaxTree.ParseText(@"
+namespace N
+{
+    internal class C
+    {
+        private int value = 1;
+
+        public C()
+        {
+            var temp1 = this.value;
+            this.value = 2;
+            var temp2 = this.value;
+        }
+
+        internal void M()
+        {
+            var temp3 = this.value;
+            this.value = 3;
+            var temp4 = this.value;
+        }
+    }
+}");
+        var compilation = CSharpCompilation.Create("test", new[] { syntaxTree }, Settings.Default.MetadataReferences);
+        var semanticModel = compilation.GetSemanticModel(syntaxTree);
+        Assert.Multiple(() =>
+        {
+            // Twice, the values of the first time are reused.
+            for (var i = 0; i < 2; i++)
+            {
+                Assert.That(Values("var temp1 = this.value;"), Is.EqualTo("1"));
+                Assert.That(Values("var temp2 = this.value;"), Is.EqualTo("1, 2"));
+                Assert.That(Values("var temp3 = this.value;"), Is.EqualTo("1, 2, 3"));
+                Assert.That(Values("var temp4 = this.value;"), Is.EqualTo("1, 2, 3"));
+            }
+        });
+
+        string Values(string code)
+        {
+            var value = syntaxTree.FindEqualsValueClause(code).Value;
+            using var walker = AssignedValueWalker.Borrow(value, semanticModel, CancellationToken.None);
+            var values = string.Join(", ", walker.Values);
+
+            // A caller that removes values does not change what the next one gets.
+            walker.RemoveAll(_ => true);
+            return values;
+        }
+    }
 }

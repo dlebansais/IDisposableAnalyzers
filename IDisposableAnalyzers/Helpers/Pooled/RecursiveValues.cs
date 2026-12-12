@@ -138,7 +138,7 @@ internal sealed class RecursiveValues : IEnumerator<ExpressionSyntax>
                     this.semanticModel.TryGetSymbol(parameter, this.cancellationToken, out var parameterSymbol))
                 {
                     using var walker = AssignedValueWalker.Borrow(parameterSymbol, this.semanticModel, this.cancellationToken);
-                    walker.HandleInvoke(target, invocation.ArgumentList);
+                    walker.AddArgumentValues(target, invocation.ArgumentList);
                     return this.AddManyRecursively(walker.Values);
                 }
 
