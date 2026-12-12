@@ -840,7 +840,7 @@ internal class AddUsingFix : DocumentEditorCodeFixProvider
 
     private static void ReplaceWithUsing(DocumentEditor editor, InvocationExpressionSyntax invocation, CancellationToken cancellationToken)
     {
-        if (TryFindDisposedLocal(invocation, editor.SemanticModel, cancellationToken, out var declaration, out var localDeclarationStatement, out var expressionStatement))
+        if (TryFindDisposedLocal(invocation, editor.SemanticModel, cancellationToken, out _, out var localDeclarationStatement, out var expressionStatement))
         {
             var awaitKeyword = DisposeCall.MatchDisposeAsync(invocation, editor.SemanticModel, cancellationToken) is { }
                 ? SyntaxFactory.Token(SyntaxKind.AwaitKeyword)
@@ -856,107 +856,182 @@ internal class AddUsingFix : DocumentEditorCodeFixProvider
                 editor.AddUsing(SyntaxFactory.UsingDirective(SyntaxFactory.ParseName("System.Threading.Tasks")));
             }
 
-            if (expressionStatement.Parent is BlockSyntax { Parent: FinallyClauseSyntax { Parent: TryStatementSyntax { Block: { } tryBlock } tryStatement } } &&
+            if (expressionStatement.Parent is BlockSyntax { Parent: FinallyClauseSyntax { Parent: TryStatementSyntax tryStatement } } &&
                 !tryStatement.Catches.Any())
             {
-                if (declaration.Variables.TrySingle(out var declarator) &&
-                    declarator.Initializer?.Value.IsKind(SyntaxKind.NullLiteralExpression) == true &&
-                    tryBlock.Statements.TryFirst(out var statement) &&
-                    statement is ExpressionStatementSyntax { Expression: AssignmentExpressionSyntax assignment })
-                {
-                    var body = tryStatement.Block.WithStatements(tryStatement.Block.Statements.RemoveAt(0));
-                    if (configured is not null)
-                    {
-                        editor.ReplaceNode(
-                            localDeclarationStatement,
-                            localDeclarationStatement.WithDeclaration(
-                                declaration.WithVariables(
-                                    SyntaxFactory.SingletonSeparatedList(
-                                        declarator.WithInitializer(SyntaxFactory.EqualsValueClause(assignment.Right))))));
-                        editor.ReplaceNode(tryStatement, UsingStatement(awaitKeyword, null, configured, body));
-                    }
-                    else
-                    {
-                        editor.ReplaceNode(
-                            tryStatement,
-                            UsingStatement(
-                                awaitKeyword,
-                                SyntaxFactory.VariableDeclaration(
-                                    SyntaxFactory.ParseTypeName("var"),
-                                    SyntaxFactory.SingletonSeparatedList(
-                                        declarator.WithInitializer(SyntaxFactory.EqualsValueClause(assignment.Right)))),
-                                null,
-                                body));
-                        editor.RemoveNode(localDeclarationStatement);
-                    }
-                }
-                else if (configured is not null)
-                {
-                    editor.ReplaceNode(tryStatement, UsingStatement(awaitKeyword, null, configured, tryBlock));
-                }
-                else
-                {
-                    editor.ReplaceNode(tryStatement, UsingStatement(awaitKeyword, declaration.WithoutTrailingTrivia(), null, tryBlock));
-                    editor.RemoveNode(localDeclarationStatement);
-                }
+                ReplaceTryFinallyWithUsing(editor, localDeclarationStatement, tryStatement, awaitKeyword, configured);
             }
             else if (localDeclarationStatement.Parent == expressionStatement.Parent &&
                      TrySiblingStatements(localDeclarationStatement, out var siblings) &&
                      TryFindHoisted(siblings, localDeclarationStatement, expressionStatement, editor.SemanticModel, cancellationToken, out var hoisted))
             {
-                var statements = new List<StatementSyntax>();
-                foreach (var statement in siblings.SkipWhile(x => x != localDeclarationStatement).Skip(1))
-                {
-                    editor.RemoveNode(statement);
-                    if (statement == expressionStatement)
-                    {
-                        break;
-                    }
+                ReplaceSiblingsWithUsing(
+                    editor,
+                    localDeclarationStatement,
+                    expressionStatement,
+                    hoisted.Select(x => (x, HoistedType(x, editor.SemanticModel, cancellationToken))).ToArray(),
+                    awaitKeyword,
+                    configured);
+            }
+        }
+    }
 
+    private static void ReplaceTryFinallyWithUsing(DocumentEditor editor, LocalDeclarationStatementSyntax localDeclarationStatement, TryStatementSyntax tryStatement, SyntaxToken awaitKeyword, ExpressionSyntax? configured)
+    {
+        ReplaceStatements(
+            editor,
+            localDeclarationStatement,
+            tryStatement,
+            (statements, first, last) =>
+            {
+                // The fix is only offered when the try statement follows the declaration, and a fix of another local does not separate them.
+                if (statements[first] is not LocalDeclarationStatementSyntax { Declaration: { } declaration } currentDeclaration ||
+                    statements[last] is not TryStatementSyntax { Block: { } body } ||
+                    last != first + 1)
+                {
+                    return null;
+                }
+
+                if (declaration.Variables.TrySingle(out var declarator) &&
+                    declarator.Initializer?.Value.IsKind(SyntaxKind.NullLiteralExpression) == true &&
+                    body.Statements.TryFirst(out var statement) &&
+                    statement is ExpressionStatementSyntax { Expression: AssignmentExpressionSyntax assignment })
+                {
+                    body = body.WithStatements(body.Statements.RemoveAt(0));
+                    var variables = SyntaxFactory.SingletonSeparatedList(declarator.WithInitializer(SyntaxFactory.EqualsValueClause(assignment.Right)));
+                    declaration = configured is null
+                        ? SyntaxFactory.VariableDeclaration(SyntaxFactory.ParseTypeName("var"), variables)
+                                       .WithLeadingTrivia(currentDeclaration.GetLeadingTrivia())
+                        : declaration.WithVariables(variables);
+                }
+
+                return CreateUsing(currentDeclaration.WithDeclaration(declaration), awaitKeyword, configured, body);
+            });
+    }
+
+    private static void ReplaceSiblingsWithUsing(
+        DocumentEditor editor,
+        LocalDeclarationStatementSyntax localDeclarationStatement,
+        ExpressionStatementSyntax expressionStatement,
+        IReadOnlyList<(LocalDeclarationStatementSyntax Statement, TypeSyntax Type)> hoisted,
+        SyntaxToken awaitKeyword,
+        ExpressionSyntax? configured)
+    {
+        foreach (var (statement, _) in hoisted)
+        {
+            editor.TrackNode(statement);
+        }
+
+        ReplaceStatements(
+            editor,
+            localDeclarationStatement,
+            expressionStatement,
+            (statements, first, last) =>
+            {
+                // The fix of another local can have moved the declaration out of its using statement, the value is then assigned later.
+                if (statements[first] is not LocalDeclarationStatementSyntax { Declaration.Variables: var variables, Parent: { } container } currentDeclaration ||
+                    variables.Any(x => x.Initializer is null))
+                {
+                    return null;
+                }
+
+                var currentHoisted = hoisted.Select(x => (Statement: container.GetCurrentNode(x.Statement), x.Type)).ToArray();
+                var result = new List<StatementSyntax>();
+                var moved = new List<StatementSyntax>();
+                foreach (var statement in statements.Skip(first + 1).Take(last - first - 1))
+                {
                     if (statement is LocalDeclarationStatementSyntax hoistedStatement &&
-                        hoisted.Contains(hoistedStatement))
+                        currentHoisted.TryFirst(x => x.Statement == statement, out var match))
                     {
-                        foreach (var variable in hoistedStatement.Declaration.Variables)
-                        {
-                            if (variable.Initializer is { Value: { } value })
-                            {
-                                statements.Add(
-                                    SyntaxFactory.ExpressionStatement(
-                                        SyntaxFactory.AssignmentExpression(
-                                            SyntaxKind.SimpleAssignmentExpression,
-                                            SyntaxFactory.IdentifierName(variable.Identifier.WithoutTrivia()),
-                                            value.WithoutTrivia())));
-                            }
-                        }
+                        // The annotations are kept for the fix of another local that moves the declaration further out.
+                        result.Add(
+                            hoistedStatement.CopyAnnotationsTo(
+                                SyntaxFactory.LocalDeclarationStatement(
+                                                 SyntaxFactory.VariableDeclaration(
+                                                     match.Type,
+                                                     SyntaxFactory.SeparatedList(hoistedStatement.Declaration.Variables.Select(v => SyntaxFactory.VariableDeclarator(v.Identifier.WithoutTrivia())))))
+                                             .WithAdditionalAnnotations(Formatter.Annotation)));
+                        moved.AddRange(Assignments(hoistedStatement));
                     }
                     else
                     {
-                        statements.Add(statement);
+                        moved.Add(statement);
                     }
                 }
 
-                if (hoisted.Count > 0)
-                {
-                    editor.InsertBefore(
-                        localDeclarationStatement,
-                        hoisted.Select(x => SyntaxFactory.LocalDeclarationStatement(
-                                                             SyntaxFactory.VariableDeclaration(
-                                                                 HoistedType(x, editor.SemanticModel, cancellationToken),
-                                                                 SyntaxFactory.SeparatedList(x.Declaration.Variables.Select(v => SyntaxFactory.VariableDeclarator(v.Identifier.WithoutTrivia())))))
-                                                         .WithAdditionalAnnotations(Formatter.Annotation)));
-                }
+                result.AddRange(CreateUsing(currentDeclaration, awaitKeyword, configured, SyntaxFactory.Block(moved)));
+                return result;
+            });
 
-                var usingBlock = SyntaxFactory.Block(statements).WithAdditionalAnnotations(Formatter.Annotation);
-                if (configured is not null)
+        static IEnumerable<StatementSyntax> Assignments(LocalDeclarationStatementSyntax statement)
+        {
+            foreach (var variable in statement.Declaration.Variables)
+            {
+                if (variable.Initializer is { Value: { } value })
                 {
-                    editor.InsertAfter(localDeclarationStatement, UsingStatement(awaitKeyword, null, configured, usingBlock));
-                }
-                else
-                {
-                    editor.ReplaceNode(localDeclarationStatement, UsingStatement(awaitKeyword, declaration.WithoutTrailingTrivia(), null, usingBlock));
+                    yield return SyntaxFactory.ExpressionStatement(
+                        SyntaxFactory.AssignmentExpression(
+                            SyntaxKind.SimpleAssignmentExpression,
+                            SyntaxFactory.IdentifierName(variable.Identifier.WithoutTrivia()),
+                            value.WithoutTrivia()));
                 }
             }
         }
+    }
+
+    // With Fix All, several fixes share the editor and a statement moved by one fix can be the subject of another.
+    // Each fix therefore replaces the enclosing scope and works on the current version of its statements.
+    // When another fix separated the first statement from the last, as for two locals disposed in the order of their declarations, this one changes nothing.
+    private static void ReplaceStatements(DocumentEditor editor, StatementSyntax firstStatement, StatementSyntax lastStatement, Func<SyntaxList<StatementSyntax>, int, int, IReadOnlyList<StatementSyntax>?> replace)
+    {
+        if (firstStatement.Parent is not { } scope)
+        {
+            return;
+        }
+
+        editor.TrackNode(firstStatement);
+        editor.TrackNode(lastStatement);
+        editor.ReplaceNode(
+            scope,
+            (current, _) =>
+            {
+                if (current.GetCurrentNode(firstStatement) is not { Parent: { } container } currentFirst ||
+                    current.GetCurrentNode(lastStatement) is not { } currentLast ||
+                    currentLast.Parent != container ||
+                    !TrySiblingStatements(currentFirst, out var statements))
+                {
+                    return current;
+                }
+
+                var first = statements.IndexOf(currentFirst);
+                var last = statements.IndexOf(currentLast);
+                if (replace(statements, first, last) is not { } replacement)
+                {
+                    return current;
+                }
+
+                var newStatements = SyntaxFactory.List(statements.Take(first).Concat(replacement).Concat(statements.Skip(last + 1)));
+                SyntaxNode newContainer = container switch
+                {
+                    BlockSyntax block => block.WithStatements(newStatements),
+                    SwitchSectionSyntax switchSection => switchSection.WithStatements(newStatements),
+                    _ => container,
+                };
+
+                return container == current
+                    ? newContainer
+                    : current.ReplaceNode(container, newContainer);
+            });
+    }
+
+    // The configured local stays declared before the using statement, otherwise the using statement declares the local.
+    // It then keeps the annotations of the declaration, because the editor throws when another fix tracks a node that is gone.
+    private static IReadOnlyList<StatementSyntax> CreateUsing(LocalDeclarationStatementSyntax statement, SyntaxToken awaitKeyword, ExpressionSyntax? configured, BlockSyntax block)
+    {
+        block = block.WithAdditionalAnnotations(Formatter.Annotation);
+        return configured is not null
+            ? [statement, UsingStatement(awaitKeyword, null, configured, block)]
+            : [statement.CopyAnnotationsTo(UsingStatement(awaitKeyword, statement.Declaration.WithoutTrivia(), null, block).WithLeadingTrivia(statement.GetLeadingTrivia()))];
     }
 
     private static UsingStatementSyntax UsingStatement(SyntaxToken awaitKeyword, VariableDeclarationSyntax? declaration, ExpressionSyntax? expression, BlockSyntax block)
