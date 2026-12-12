@@ -56,6 +56,21 @@ _ = cts.Token.Register(OnCancel); // Not reported.
 using var registration = token.Register(OnCancel); // A token from elsewhere: dispose the registration.
 ```
 
+## Methods without a body
+
+The analyzer cannot read the body of an interface or abstract method, so the name of the method tells whether it creates the value it returns. A method whose name starts with the word `Create` or `Open` does.
+
+```c#
+public interface IFactory
+{
+    IDisposable Create(); // The caller must dispose the value.
+
+    IDisposable Get(); // Not reported.
+}
+```
+
+A method of a library has no body either. It is taken for one that creates the disposable it returns, with some exceptions, such as a name that starts with `Find` or with `GetOr`: `GetOrCreate`, `GetOrAdd` and the like return a value that a cache keeps.
+
 <!-- start generated config severity -->
 ## Configure severity
 

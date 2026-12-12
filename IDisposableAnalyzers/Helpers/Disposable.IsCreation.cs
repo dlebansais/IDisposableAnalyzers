@@ -155,6 +155,13 @@ internal static partial class Disposable
         return IsAnyCreation(recursive, semanticModel, cancellationToken);
     }
 
+    // An interface or abstract method declared in source has no body to tell whether it creates the value it returns: its name does, as for a method without source.
+    internal static bool IsFactoryWithoutBody(IMethodSymbol method)
+    {
+        return method is { IsAbstract: true, DeclaringSyntaxReferences.IsEmpty: false } &&
+               IsNamedAsCreating(method);
+    }
+
     /// <summary>
     /// Check if any path returns a created IDisposable.
     /// </summary>
@@ -549,17 +556,23 @@ internal static partial class Disposable
 
     private static bool IsNamedAsCreating(IMethodSymbol method)
     {
-        return method.Name.StartsWith("Open", StringComparison.Ordinal) ||
-               method.Name.StartsWith("Create", StringComparison.Ordinal);
+        return StartsWithWord(method.Name, "Open") ||
+               StartsWithWord(method.Name, "Create");
     }
 
     // A method such as GetOrCreate, GetOrAdd or GetOrSet returns a value that a cache keeps and gives to other callers, so this caller does not dispose it.
     private static bool IsNamedAsCached(IMethodSymbol method)
     {
         const string prefix = "GetOr";
-        return method.Name.StartsWith(prefix, StringComparison.Ordinal) &&
-               method.Name.Length > prefix.Length &&
-               char.IsUpper(method.Name[prefix.Length]);
+        return method.Name.Length > prefix.Length &&
+               StartsWithWord(method.Name, prefix);
+    }
+
+    // True for CreateItem and Create, not for CreatedItem.
+    private static bool StartsWithWord(string name, string word)
+    {
+        return name.StartsWith(word, StringComparison.Ordinal) &&
+               (name.Length == word.Length || !char.IsLower(name[word.Length]));
     }
 
     // The annotation of a return type such as T? does not matter, it is still the type argument.

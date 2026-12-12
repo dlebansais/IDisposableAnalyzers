@@ -254,6 +254,10 @@ internal sealed class RecursiveValues : IEnumerator<ExpressionSyntax>
                 case IPropertySymbol { DeclaringSyntaxReferences.Length: 0 }:
                     this.values.Add(assignedValue);
                     return true;
+                case IMethodSymbol method
+                    when Disposable.IsFactoryWithoutBody(method):
+                    this.values.Add(assignedValue);
+                    return true;
                 case IMethodSymbol _
                     when assignedValue is InvocationExpressionSyntax { Expression: MemberAccessExpressionSyntax { Expression: { } receiver } } invocation &&
                          !receiver.IsKind(SyntaxKind.IdentifierName) &&

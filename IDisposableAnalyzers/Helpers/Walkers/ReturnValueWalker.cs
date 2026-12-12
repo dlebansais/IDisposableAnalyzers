@@ -109,7 +109,8 @@ internal sealed class ReturnValueWalker : PooledWalker<ReturnValueWalker>
 
     private void HandleInvocation(Target<InvocationExpressionSyntax, IMethodSymbol, SyntaxNode> target)
     {
-        if (target is { Declaration: { } })
+        if (target is { Declaration: { } } &&
+            !Disposable.IsFactoryWithoutBody(target.Symbol))
         {
             using var recursive = this.Recursive(target);
             foreach (var value in recursive.values)
@@ -198,7 +199,8 @@ internal sealed class ReturnValueWalker : PooledWalker<ReturnValueWalker>
                     yield return result;
                     break;
                 case InvocationExpressionSyntax candidate
-                    when this.recursion.Method(candidate) is { Declaration: { } } target:
+                    when this.recursion.Method(candidate) is { Declaration: { } } target &&
+                         !Disposable.IsFactoryWithoutBody(target.Symbol):
                     {
                         using var recursive = this.Recursive(target);
                         foreach (var value in recursive.values)

@@ -1,3 +1,8 @@
+#### 5.1.0
+
+* An interface or abstract method declared in source is taken for one that creates the value it returns when its name starts with `Create` or `Open`, as for a method of a library ([#521](https://github.com/DotNetAnalyzers/IDisposableAnalyzers/issues/521)). Code that does not dispose a value returned by such a method gets new diagnostics, mainly IDISP001, IDISP002, IDISP004 and IDISP006. Other names, such as `Get`, are still not reported.
+* The name must start with the whole word: `CreatedItem` and `OpenedFile` do not count.
+
 #### 5.0.1
 
 A review of the ownership transfer features added in 5.0.0. All the problems it found are fixed, with regression tests. Code that uses `[AcquireOwnership]` or an `IDisposableAnalyzers.json` file can get new diagnostics, and so can object initializers (IDISP003) and calls with a flag such as `leaveOpen` (IDISP004).
