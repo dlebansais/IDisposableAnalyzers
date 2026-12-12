@@ -92,6 +92,8 @@ public async Task Bar()
 
 The code fix writes these forms. It adds `using System.Threading.Tasks;` when the `ConfigureAwait` extension method of `IAsyncDisposable` is not in scope.
 
+The fix keeps the comments and the directives of the statements it replaces. It is not offered when an `#if` contains only the declaration or only the dispose call, because the value is then not disposed the same way in all configurations.
+
 <!-- start generated config severity -->
 ## Configure severity
 

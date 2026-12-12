@@ -584,19 +584,6 @@ internal class AddUsingFix : DocumentEditorCodeFixProvider
             movedTrivia = movedTrivia.Add(EndOfLine(container));
         }
 
-        static SyntaxTrivia EndOfLine(SyntaxNode node)
-        {
-            foreach (var trivia in node.DescendantTrivia())
-            {
-                if (trivia.IsKind(SyntaxKind.EndOfLineTrivia))
-                {
-                    return trivia;
-                }
-            }
-
-            return SyntaxFactory.ElasticCarriageReturnLineFeed;
-        }
-
         static int OpenedDirectives(SyntaxNode[] items) => items.SelectMany(x => x.DescendantTrivia())
                                                                 .Sum(x => x.Kind() switch
                                                                 {
@@ -622,6 +609,13 @@ internal class AddUsingFix : DocumentEditorCodeFixProvider
             return false;
         }
 
+        // When only the declaration or only the dispose call is in an #if, the value is not disposed the same way in all configurations.
+        if (TryFindDisposedLocal(invocation, semanticModel, cancellationToken, out _, out var disposedDeclaration, out var disposeStatement) &&
+            !HasBalancedConditions(disposedDeclaration, disposeStatement))
+        {
+            return false;
+        }
+
         // The using would also dispose the other locals of the declaration and end their scope.
         if (TryFindDisposedLocal(invocation, semanticModel, cancellationToken, out var declaration, out _, out _) &&
             declaration.Variables.Count > 1)
@@ -643,7 +637,7 @@ internal class AddUsingFix : DocumentEditorCodeFixProvider
 
         if (TryFindDisposedLocal(invocation, semanticModel, cancellationToken, out _, out localDeclarationStatement, out expressionStatement) &&
             localDeclarationStatement.Parent == expressionStatement.Parent &&
-            TrySiblingStatements(localDeclarationStatement, out var siblings))
+            TrySiblingStatements(localDeclarationStatement.Parent, out var siblings))
         {
             return TryFindHoisted(siblings, localDeclarationStatement, expressionStatement, semanticModel, cancellationToken, out _);
         }
@@ -676,9 +670,9 @@ internal class AddUsingFix : DocumentEditorCodeFixProvider
         return false;
     }
 
-    private static bool TrySiblingStatements(StatementSyntax statement, out SyntaxList<StatementSyntax> statements)
+    private static bool TrySiblingStatements(SyntaxNode? container, out SyntaxList<StatementSyntax> statements)
     {
-        switch (statement.Parent)
+        switch (container)
         {
             case BlockSyntax block:
                 statements = block.Statements;
@@ -862,7 +856,7 @@ internal class AddUsingFix : DocumentEditorCodeFixProvider
                 ReplaceTryFinallyWithUsing(editor, localDeclarationStatement, tryStatement, awaitKeyword, configured);
             }
             else if (localDeclarationStatement.Parent == expressionStatement.Parent &&
-                     TrySiblingStatements(localDeclarationStatement, out var siblings) &&
+                     TrySiblingStatements(localDeclarationStatement.Parent, out var siblings) &&
                      TryFindHoisted(siblings, localDeclarationStatement, expressionStatement, editor.SemanticModel, cancellationToken, out var hoisted))
             {
                 ReplaceSiblingsWithUsing(
@@ -878,6 +872,7 @@ internal class AddUsingFix : DocumentEditorCodeFixProvider
 
     private static void ReplaceTryFinallyWithUsing(DocumentEditor editor, LocalDeclarationStatementSyntax localDeclarationStatement, TryStatementSyntax tryStatement, SyntaxToken awaitKeyword, ExpressionSyntax? configured)
     {
+        var endOfLine = EndOfLine(localDeclarationStatement);
         ReplaceStatements(
             editor,
             localDeclarationStatement,
@@ -886,26 +881,58 @@ internal class AddUsingFix : DocumentEditorCodeFixProvider
             {
                 // The fix is only offered when the try statement follows the declaration, and a fix of another local does not separate them.
                 if (statements[first] is not LocalDeclarationStatementSyntax { Declaration: { } declaration } currentDeclaration ||
-                    statements[last] is not TryStatementSyntax { Block: { } body } ||
+                    statements[last] is not TryStatementSyntax { Block: { } body } currentTry ||
                     last != first + 1)
                 {
                     return null;
                 }
 
+                // The comments and directives before the body go before the using statement, or into it when they can contain disabled code that uses the local.
+                var before = Lines(
+                    endOfLine,
+                    currentTry.TryKeyword.LeadingTrivia,
+                    currentTry.TryKeyword.TrailingTrivia,
+                    body.OpenBraceToken.LeadingTrivia);
                 if (declaration.Variables.TrySingle(out var declarator) &&
                     declarator.Initializer?.Value.IsKind(SyntaxKind.NullLiteralExpression) == true &&
                     body.Statements.TryFirst(out var statement) &&
                     statement is ExpressionStatementSyntax { Expression: AssignmentExpressionSyntax assignment })
                 {
+                    before = before.AddRange(Lines(endOfLine, statement.GetLeadingTrivia()));
                     body = body.WithStatements(body.Statements.RemoveAt(0));
-                    var variables = SyntaxFactory.SingletonSeparatedList(declarator.WithInitializer(SyntaxFactory.EqualsValueClause(assignment.Right)));
+                    var variables = SyntaxFactory.SingletonSeparatedList(declarator.WithInitializer(SyntaxFactory.EqualsValueClause(assignment.Right.WithoutTrailingTrivia())));
                     declaration = configured is null
                         ? SyntaxFactory.VariableDeclaration(SyntaxFactory.ParseTypeName("var"), variables)
-                                       .WithLeadingTrivia(currentDeclaration.GetLeadingTrivia())
                         : declaration.WithVariables(variables);
+                    currentDeclaration = currentDeclaration.WithDeclaration(declaration.WithLeadingTrivia(currentDeclaration.GetLeadingTrivia()));
+                    if (statement.GetTrailingTrivia().Any(IsKept))
+                    {
+                        currentDeclaration = currentDeclaration.WithTrailingTrivia(Lines(endOfLine, currentDeclaration.GetTrailingTrivia()).AddRange(statement.GetTrailingTrivia()));
+                    }
                 }
 
-                return CreateUsing(currentDeclaration.WithDeclaration(declaration), awaitKeyword, configured, body);
+                body = body.WithOpenBraceToken(body.OpenBraceToken.WithLeadingTrivia(SyntaxFactory.ElasticMarker));
+                if (before.Any(SyntaxKind.IfDirectiveTrivia))
+                {
+                    var firstToken = body.OpenBraceToken.GetNextToken();
+                    body = body.ReplaceToken(firstToken, firstToken.WithLeadingTrivia(before.AddRange(firstToken.LeadingTrivia)));
+                    before = SyntaxTriviaList.Empty;
+                }
+
+                // The comments and directives of the finally clause stay at the end of the body.
+                var finallyTokens = currentTry.Finally?.DescendantTokens().ToArray() ?? [];
+                var after = Lines(
+                    endOfLine,
+                    [
+                        body.CloseBraceToken.LeadingTrivia,
+                        body.CloseBraceToken.TrailingTrivia,
+                        .. finallyTokens.SelectMany(x => new[] { x.LeadingTrivia, x == currentTry.GetLastToken() ? default : x.TrailingTrivia }),
+                    ]);
+                body = body.WithCloseBraceToken(
+                    body.CloseBraceToken
+                        .WithLeadingTrivia(after.Any() ? after : body.CloseBraceToken.LeadingTrivia)
+                        .WithTrailingTrivia(currentTry.GetTrailingTrivia()));
+                return (CreateUsing(currentDeclaration, awaitKeyword, configured, body, before, endOfLine), SyntaxTriviaList.Empty);
             });
     }
 
@@ -922,6 +949,7 @@ internal class AddUsingFix : DocumentEditorCodeFixProvider
             editor.TrackNode(statement);
         }
 
+        var endOfLine = EndOfLine(localDeclarationStatement);
         ReplaceStatements(
             editor,
             localDeclarationStatement,
@@ -938,51 +966,293 @@ internal class AddUsingFix : DocumentEditorCodeFixProvider
                 var currentHoisted = hoisted.Select(x => (Statement: container.GetCurrentNode(x.Statement), x.Type)).ToArray();
                 var result = new List<StatementSyntax>();
                 var moved = new List<StatementSyntax>();
+                var pending = SyntaxTriviaList.Empty;
                 foreach (var statement in statements.Skip(first + 1).Take(last - first - 1))
                 {
                     if (statement is LocalDeclarationStatementSyntax hoistedStatement &&
                         currentHoisted.TryFirst(x => x.Statement == statement, out var match))
                     {
+                        // The comments and directives stay in the using statement with the assignment.
+                        var hoistedLeading = SyntaxTriviaList.Empty;
+                        if (hoistedStatement.Declaration.Variables.Any(x => x.Initializer is { }))
+                        {
+                            moved.AddRange(Assignments(WithPending(hoistedStatement)));
+                        }
+                        else if (Lines(endOfLine, hoistedStatement.GetLeadingTrivia(), hoistedStatement.GetTrailingTrivia()) is var lines &&
+                                 lines.Any(x => x.IsDirective))
+                        {
+                            pending = pending.AddRange(lines);
+                        }
+                        else
+                        {
+                            hoistedLeading = lines;
+                        }
+
                         // The annotations are kept for the fix of another local that moves the declaration further out.
                         result.Add(
                             hoistedStatement.CopyAnnotationsTo(
-                                SyntaxFactory.LocalDeclarationStatement(
-                                                 SyntaxFactory.VariableDeclaration(
-                                                     match.Type,
-                                                     SyntaxFactory.SeparatedList(hoistedStatement.Declaration.Variables.Select(v => SyntaxFactory.VariableDeclarator(v.Identifier.WithoutTrivia())))))
-                                             .WithAdditionalAnnotations(Formatter.Annotation)));
-                        moved.AddRange(Assignments(hoistedStatement));
+                                Prepend(
+                                    SyntaxFactory.LocalDeclarationStatement(
+                                                     SyntaxFactory.VariableDeclaration(
+                                                         match.Type,
+                                                         SyntaxFactory.SeparatedList(hoistedStatement.Declaration.Variables.Select(v => SyntaxFactory.VariableDeclarator(v.Identifier.WithoutTrivia())))))
+                                                 .WithAdditionalAnnotations(Formatter.Annotation),
+                                    hoistedLeading)));
                     }
                     else
                     {
-                        moved.Add(statement);
+                        moved.Add(WithPending(statement));
                     }
                 }
 
-                result.AddRange(CreateUsing(currentDeclaration, awaitKeyword, configured, SyntaxFactory.Block(moved)));
-                return result;
+                // A directive before the declaration can end code that is not always compiled, the hoisted declarations go after it.
+                var leading = currentDeclaration.GetLeadingTrivia();
+                var count = leading.Count;
+                while (count > 0 &&
+                       !leading[count - 1].IsDirective)
+                {
+                    count--;
+                }
+
+                if (result.Count > 0 &&
+                    count > 0)
+                {
+                    result[0] = Prepend(result[0], leading.Take(count));
+                    currentDeclaration = currentDeclaration.WithLeadingTrivia(leading.Skip(count));
+                }
+
+                var dispose = statements[last];
+                SplitDisposeTrivia(moved, pending.AddRange(dispose.GetLeadingTrivia()), out var inside, out var following);
+                var block = SyntaxFactory.Block(moved);
+                inside = Lines(endOfLine, inside).AddRange(InnerLines(dispose, endOfLine));
+                if (inside.Any())
+                {
+                    block = block.WithCloseBraceToken(block.CloseBraceToken.WithLeadingTrivia(inside));
+                    if (moved.Count == 0)
+                    {
+                        block = block.WithOpenBraceToken(block.OpenBraceToken.WithTrailingTrivia(endOfLine));
+                    }
+                }
+
+                following = Lines(endOfLine, following);
+                if (following.Where(IsKept).Take(1).Any(x => x.IsKind(SyntaxKind.RegionDirectiveTrivia)))
+                {
+                    following = following.Insert(0, endOfLine);
+                }
+
+                if (dispose.GetTrailingTrivia().Any(IsKept))
+                {
+                    block = block.WithTrailingTrivia(dispose.GetTrailingTrivia());
+                }
+                else if (following.Any())
+                {
+                    block = block.WithTrailingTrivia(endOfLine);
+                }
+
+                result.AddRange(CreateUsing(currentDeclaration, awaitKeyword, configured, block, SyntaxTriviaList.Empty, endOfLine));
+                return (result, following);
+
+                T WithPending<T>(T statement)
+                    where T : StatementSyntax
+                {
+                    statement = Prepend(statement, pending);
+                    pending = SyntaxTriviaList.Empty;
+                    return statement;
+                }
             });
 
-        static IEnumerable<StatementSyntax> Assignments(LocalDeclarationStatementSyntax statement)
+        static IReadOnlyList<StatementSyntax> Assignments(LocalDeclarationStatementSyntax statement)
         {
+            var assignments = new List<StatementSyntax>();
             foreach (var variable in statement.Declaration.Variables)
             {
                 if (variable.Initializer is { Value: { } value })
                 {
-                    yield return SyntaxFactory.ExpressionStatement(
-                        SyntaxFactory.AssignmentExpression(
-                            SyntaxKind.SimpleAssignmentExpression,
-                            SyntaxFactory.IdentifierName(variable.Identifier.WithoutTrivia()),
-                            value.WithoutTrivia()));
+                    assignments.Add(
+                        SyntaxFactory.ExpressionStatement(
+                            SyntaxFactory.AssignmentExpression(
+                                SyntaxKind.SimpleAssignmentExpression,
+                                SyntaxFactory.IdentifierName(variable.Identifier.WithoutTrivia()),
+                                value.WithoutTrivia())));
                 }
             }
+
+            if (statement.GetLeadingTrivia().Any(IsKept))
+            {
+                assignments[0] = assignments[0].WithLeadingTrivia(statement.GetLeadingTrivia());
+            }
+
+            if (statement.GetTrailingTrivia().Any(IsKept))
+            {
+                assignments[assignments.Count - 1] = assignments[assignments.Count - 1].WithTrailingTrivia(statement.GetTrailingTrivia());
+            }
+
+            return assignments;
         }
+    }
+
+    // The trivia before the dispose call stays at the end of the using block, except a #region that contains the call
+    // and an #endregion of a region that contains the declaration: they go after the block, so that regions and blocks nest.
+    private static void SplitDisposeTrivia(IReadOnlyList<StatementSyntax> moved, SyntaxTriviaList trivia, out SyntaxTriviaList inside, out SyntaxTriviaList following)
+    {
+        inside = trivia;
+        following = SyntaxTriviaList.Empty;
+
+        // Disabled code can use the local, it must stay in the block.
+        if (trivia.Any(SyntaxKind.IfDirectiveTrivia))
+        {
+            return;
+        }
+
+        var depth = 0;
+        foreach (var descendant in moved.SelectMany(x => x.DescendantTrivia()))
+        {
+            depth = Math.Max(0, depth + RegionChange(descendant));
+        }
+
+        var count = depth == 0 ? 0 : -1;
+        for (var i = 0; i < trivia.Count; i++)
+        {
+            depth += RegionChange(trivia[i]);
+            if (depth < 0)
+            {
+                break;
+            }
+
+            if (depth == 0)
+            {
+                count = i + 1;
+            }
+        }
+
+        if (count < 0 ||
+            count == trivia.Count)
+        {
+            return;
+        }
+
+        while (count > 0 &&
+               trivia[count - 1].IsKind(SyntaxKind.WhitespaceTrivia))
+        {
+            count--;
+        }
+
+        inside = SyntaxFactory.TriviaList(trivia.Take(count));
+        following = SyntaxFactory.TriviaList(trivia.Skip(count));
+
+        static int RegionChange(SyntaxTrivia trivia) => trivia.Kind() switch
+        {
+            SyntaxKind.RegionDirectiveTrivia => 1,
+            SyntaxKind.EndRegionDirectiveTrivia => -1,
+            _ => 0,
+        };
+    }
+
+    private static bool HasBalancedConditions(StatementSyntax first, StatementSyntax last)
+    {
+        if (first.Parent is not { } parent)
+        {
+            return true;
+        }
+
+        var depth = 0;
+        foreach (var trivia in parent.DescendantTrivia(Microsoft.CodeAnalysis.Text.TextSpan.FromBounds(first.SpanStart, last.Span.End)))
+        {
+            if (trivia.SpanStart < first.SpanStart ||
+                trivia.SpanStart >= last.Span.End)
+            {
+                continue;
+            }
+
+            switch (trivia.Kind())
+            {
+                case SyntaxKind.IfDirectiveTrivia:
+                    depth++;
+                    break;
+                case SyntaxKind.EndIfDirectiveTrivia:
+                    depth--;
+                    break;
+                case SyntaxKind.ElseDirectiveTrivia or SyntaxKind.ElifDirectiveTrivia when depth == 0:
+                    return false;
+            }
+
+            if (depth < 0)
+            {
+                return false;
+            }
+        }
+
+        return depth == 0;
+    }
+
+    // Comments, directives and disabled code are kept, white space is left to the formatter.
+    private static bool IsKept(SyntaxTrivia trivia) => !trivia.IsKind(SyntaxKind.WhitespaceTrivia) && !trivia.IsKind(SyntaxKind.EndOfLineTrivia);
+
+    // The parts that have comments or directives, each ending with a single end of line.
+    private static SyntaxTriviaList Lines(SyntaxTrivia endOfLine, params SyntaxTriviaList[] parts)
+    {
+        var lines = SyntaxTriviaList.Empty;
+        foreach (var part in parts)
+        {
+            if (!part.Any(IsKept))
+            {
+                continue;
+            }
+
+            var count = part.Count;
+            while (!IsKept(part[count - 1]))
+            {
+                count--;
+            }
+
+            lines = lines.AddRange(part.Take(count));
+            if (!part[count - 1].ToFullString().EndsWith("\n", StringComparison.Ordinal))
+            {
+                lines = lines.Add(endOfLine);
+            }
+        }
+
+        return lines;
+    }
+
+    private static T Prepend<T>(T node, IEnumerable<SyntaxTrivia> trivia)
+        where T : SyntaxNode
+    {
+        var prepended = SyntaxFactory.TriviaList(trivia);
+        return prepended.Any()
+            ? node.WithLeadingTrivia(prepended.AddRange(node.GetLeadingTrivia()))
+            : node;
+    }
+
+    // The comments between the tokens of the statement.
+    private static SyntaxTriviaList InnerLines(StatementSyntax statement, SyntaxTrivia endOfLine)
+    {
+        var first = statement.GetFirstToken();
+        var last = statement.GetLastToken();
+        return Lines(
+            endOfLine,
+            statement.DescendantTokens()
+                     .SelectMany(x => new[] { x == first ? default : x.LeadingTrivia, x == last ? default : x.TrailingTrivia })
+                     .ToArray());
+    }
+
+    private static SyntaxTrivia EndOfLine(SyntaxNode node)
+    {
+        foreach (var trivia in node.SyntaxTree.GetRoot().DescendantTrivia())
+        {
+            if (trivia.IsKind(SyntaxKind.EndOfLineTrivia))
+            {
+                return trivia;
+            }
+        }
+
+        return SyntaxFactory.ElasticCarriageReturnLineFeed;
     }
 
     // With Fix All, several fixes share the editor and a statement moved by one fix can be the subject of another.
     // Each fix therefore replaces the enclosing scope and works on the current version of its statements.
     // When another fix separated the first statement from the last, as for two locals disposed in the order of their declarations, this one changes nothing.
-    private static void ReplaceStatements(DocumentEditor editor, StatementSyntax firstStatement, StatementSyntax lastStatement, Func<SyntaxList<StatementSyntax>, int, int, IReadOnlyList<StatementSyntax>?> replace)
+    private static void ReplaceStatements(DocumentEditor editor, StatementSyntax firstStatement, StatementSyntax lastStatement, Func<SyntaxList<StatementSyntax>, int, int, (IReadOnlyList<StatementSyntax> Statements, SyntaxTriviaList Following)?> replace)
     {
         if (firstStatement.Parent is not { } scope)
         {
@@ -998,7 +1268,7 @@ internal class AddUsingFix : DocumentEditorCodeFixProvider
                 if (current.GetCurrentNode(firstStatement) is not { Parent: { } container } currentFirst ||
                     current.GetCurrentNode(lastStatement) is not { } currentLast ||
                     currentLast.Parent != container ||
-                    !TrySiblingStatements(currentFirst, out var statements))
+                    !TrySiblingStatements(container, out var statements))
                 {
                     return current;
                 }
@@ -1010,13 +1280,20 @@ internal class AddUsingFix : DocumentEditorCodeFixProvider
                     return current;
                 }
 
-                var newStatements = SyntaxFactory.List(statements.Take(first).Concat(replacement).Concat(statements.Skip(last + 1)));
+                var newStatements = SyntaxFactory.List(statements.Take(first).Concat(replacement.Statements).Concat(statements.Skip(last + 1)));
                 SyntaxNode newContainer = container switch
                 {
                     BlockSyntax block => block.WithStatements(newStatements),
                     SwitchSectionSyntax switchSection => switchSection.WithStatements(newStatements),
                     _ => container,
                 };
+
+                if (replacement.Following.Any() &&
+                    TrySiblingStatements(newContainer, out newStatements))
+                {
+                    var next = newStatements[first + replacement.Statements.Count - 1].GetLastToken().GetNextToken();
+                    newContainer = newContainer.ReplaceToken(next, next.WithLeadingTrivia(replacement.Following.AddRange(next.LeadingTrivia)));
+                }
 
                 return container == current
                     ? newContainer
@@ -1026,12 +1303,29 @@ internal class AddUsingFix : DocumentEditorCodeFixProvider
 
     // The configured local stays declared before the using statement, otherwise the using statement declares the local.
     // It then keeps the annotations of the declaration, because the editor throws when another fix tracks a node that is gone.
-    private static IReadOnlyList<StatementSyntax> CreateUsing(LocalDeclarationStatementSyntax statement, SyntaxToken awaitKeyword, ExpressionSyntax? configured, BlockSyntax block)
+    private static IReadOnlyList<StatementSyntax> CreateUsing(LocalDeclarationStatementSyntax statement, SyntaxToken awaitKeyword, ExpressionSyntax? configured, BlockSyntax block, SyntaxTriviaList before, SyntaxTrivia endOfLine)
     {
         block = block.WithAdditionalAnnotations(Formatter.Annotation);
-        return configured is not null
-            ? [statement, UsingStatement(awaitKeyword, null, configured, block)]
-            : [statement.CopyAnnotationsTo(UsingStatement(awaitKeyword, statement.Declaration.WithoutTrivia(), null, block).WithLeadingTrivia(statement.GetLeadingTrivia()))];
+        if (configured is not null)
+        {
+            return [statement, Prepend(UsingStatement(awaitKeyword, null, configured, block), before)];
+        }
+
+        var usingStatement = UsingStatement(awaitKeyword, statement.Declaration.WithoutTrivia(), null, block);
+        var trailing = Lines(endOfLine, statement.Declaration.GetTrailingTrivia(), statement.SemicolonToken.LeadingTrivia, statement.SemicolonToken.TrailingTrivia);
+        if (trailing.Any())
+        {
+            usingStatement = usingStatement.WithCloseParenToken(usingStatement.CloseParenToken.WithTrailingTrivia(trailing));
+        }
+
+        var leading = statement.GetLeadingTrivia();
+        if (before.Any())
+        {
+            var indentation = leading.Reverse().TakeWhile(x => x.IsKind(SyntaxKind.WhitespaceTrivia)).ToArray();
+            leading = SyntaxFactory.TriviaList(leading.Take(leading.Count - indentation.Length).Concat(before).Concat(indentation));
+        }
+
+        return [statement.CopyAnnotationsTo(usingStatement.WithLeadingTrivia(leading))];
     }
 
     private static UsingStatementSyntax UsingStatement(SyntaxToken awaitKeyword, VariableDeclarationSyntax? declaration, ExpressionSyntax? expression, BlockSyntax block)
