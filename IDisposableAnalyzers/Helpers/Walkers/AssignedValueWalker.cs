@@ -503,6 +503,11 @@ internal sealed class AssignedValueWalker : PooledWalker<AssignedValueWalker>
             this.VisitCopyConstructor(withExpression);
         }
         else if (this.CurrentSymbol.IsEitherKind(SymbolKind.Field, SymbolKind.Property) &&
+                 this.NewInstance() is { } newInstance)
+        {
+            this.VisitNewInstance(newInstance);
+        }
+        else if (this.CurrentSymbol.IsEitherKind(SymbolKind.Field, SymbolKind.Property) &&
                  this.context.Node.TryFirstAncestorOrSelf(out TypeDeclarationSyntax? containingTypeDeclaration) &&
                  this.semanticModel.GetNamedType(containingTypeDeclaration, this.cancellationToken) is { } containingType)
         {
@@ -579,10 +584,7 @@ internal sealed class AssignedValueWalker : PooledWalker<AssignedValueWalker>
                         this.HandleInvoke(method, creation.ArgumentList);
                     }
 
-                    if (!this.IsMemberOfNewInstance())
-                    {
-                        this.VisitObjectCreationExpression(creation);
-                    }
+                    this.VisitObjectCreationExpression(creation);
                 }
 
                 foreach (var ctor in ctorWalker.NonPrivateCtors)
@@ -591,12 +593,7 @@ internal sealed class AssignedValueWalker : PooledWalker<AssignedValueWalker>
                 }
             }
 
-            if (this.IsMemberOfNewInstance())
-            {
-                // The assignments of other initializers are to the members of other instances.
-                this.values.RemoveAll(x => x.Parent is AssignmentExpressionSyntax assignment && (IsInObjectInitializer(assignment) || IsInWithInitializer(assignment)));
-            }
-            else if (this.CurrentSymbol is IFieldSymbol { IsReadOnly: false } or IPropertySymbol { IsReadOnly: false })
+            if (this.CurrentSymbol is IFieldSymbol { IsReadOnly: false } or IPropertySymbol { IsReadOnly: false })
             {
                 if (Scope(this.context.Node) is { } and not ConstructorDeclarationSyntax)
                 {
@@ -633,12 +630,79 @@ internal sealed class AssignedValueWalker : PooledWalker<AssignedValueWalker>
         }
     }
 
-    // new C { Member = value }: only the initializer of the member and the constructor have assigned the member of the new instance before.
-    private bool IsMemberOfNewInstance()
+    // The expression new C { Member = value } of which the context is the member.
+    private BaseObjectCreationExpressionSyntax? NewInstance()
     {
-        return this.context.Node is IdentifierNameSyntax { Parent: AssignmentExpressionSyntax assignment } member &&
-               assignment.Left == member &&
-               IsInObjectInitializer(assignment);
+        return this.AssignmentOfContext() is { Parent: InitializerExpressionSyntax { RawKind: (int)SyntaxKind.ObjectInitializerExpression, Parent: BaseObjectCreationExpressionSyntax creation } }
+            ? creation
+            : null;
+    }
+
+    // new C { Member = value }: only the initializer of the member and the constructor that is called have assigned the member of the new instance before.
+    private void VisitNewInstance(BaseObjectCreationExpressionSyntax creation)
+    {
+        this.context = new Context(creation, null);
+        if (this.CurrentSymbol is IFieldSymbol &&
+            this.CurrentSymbol.TrySingleDeclaration(this.cancellationToken, out FieldDeclarationSyntax? fieldDeclaration))
+        {
+            this.Visit(fieldDeclaration);
+        }
+        else if (this.CurrentSymbol is IPropertySymbol &&
+                 this.CurrentSymbol.TrySingleDeclaration(this.cancellationToken, out PropertyDeclarationSyntax? propertyDeclaration) &&
+                 propertyDeclaration.Initializer is { } initializer)
+        {
+            this.values.Add(initializer.Value);
+        }
+
+        if (this.semanticModel.GetSymbolSafe(creation, this.cancellationToken) is IMethodSymbol constructor)
+        {
+            this.VisitConstructor(constructor, creation.ArgumentList);
+        }
+
+        // The assignments of other initializers are to the members of other instances.
+        this.values.RemoveAll(x => x.Parent is AssignmentExpressionSyntax assignment && (IsInObjectInitializer(assignment) || IsInWithInitializer(assignment)));
+    }
+
+    private void VisitConstructor(IMethodSymbol constructor, ArgumentListSyntax? argumentList)
+    {
+        if (!constructor.TrySingleDeclaration(this.cancellationToken, out SyntaxNode? declaration))
+        {
+            // The constructor that the compiler declares calls the one of the base type.
+            if (constructor.ContainingType.BaseType is { } baseType &&
+                Constructor.TryFindDefault(baseType, Search.Recursive, out var baseConstructor))
+            {
+                this.VisitConstructor(baseConstructor, null);
+            }
+        }
+        else if (declaration is TypeDeclarationSyntax { BaseList.Types: { Count: > 0 } baseTypes })
+        {
+            if (baseTypes[0] is PrimaryConstructorBaseTypeSyntax primaryBase &&
+                this.semanticModel.SemanticModelFor(primaryBase)?.GetSymbolInfo(primaryBase, this.cancellationToken).Symbol is IMethodSymbol primaryBaseConstructor)
+            {
+                this.VisitConstructor(primaryBaseConstructor, primaryBase.ArgumentList);
+            }
+        }
+        else if (TypeSymbolComparer.Equal(constructor.ContainingType, this.CurrentSymbol.ContainingType))
+        {
+            this.HandleInvoke(constructor, argumentList);
+        }
+        else
+        {
+            this.Visit(declaration);
+        }
+    }
+
+    // The assignment of which the context is the member, or the assignment itself.
+    private AssignmentExpressionSyntax? AssignmentOfContext()
+    {
+        return this.context.Node switch
+        {
+            AssignmentExpressionSyntax assignment => assignment,
+            IdentifierNameSyntax { Parent: AssignmentExpressionSyntax assignment } member
+                when assignment.Left == member
+                => assignment,
+            _ => null,
+        };
     }
 
     // A copy constructor does not run the initializers of the members.
@@ -652,13 +716,7 @@ internal sealed class AssignedValueWalker : PooledWalker<AssignedValueWalker>
     // The expression x with { Member = value } of which the context is the member.
     private WithExpressionSyntax? WithExpression()
     {
-        if (this.context.Node is IdentifierNameSyntax { Parent: AssignmentExpressionSyntax assignment } member &&
-            assignment.Left == member)
-        {
-            return assignment.Parent?.Parent as WithExpressionSyntax;
-        }
-
-        return null;
+        return this.AssignmentOfContext()?.Parent?.Parent as WithExpressionSyntax;
     }
 
     // x with { Member = value }: only the copy constructor has assigned the member of the copy before.

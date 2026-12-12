@@ -107,10 +107,10 @@ public static class BasePropertyDeclarationSyntaxExt
     }
 
     /// <summary>
-    /// Tries to get the set accessor.
+    /// Tries to get the set or init accessor.
     /// </summary>
     /// <param name="property">The <see cref="BasePropertyDeclarationSyntax"/>.</param>
-    /// <param name="result">The set accessor if found.</param>
+    /// <param name="result">The set or init accessor if found.</param>
     /// <returns>True if <paramref name="property"/> has a get accessor.</returns>
     public static bool TryGetSetter(this BasePropertyDeclarationSyntax property, [NotNullWhen(true)] out AccessorDeclarationSyntax? result)
     {
@@ -120,7 +120,7 @@ public static class BasePropertyDeclarationSyntaxExt
         }
 
         result = null;
-        return property.AccessorList?.Accessors.TryFirst(x => x.IsKind(SyntaxKind.SetAccessorDeclaration), out result) == true;
+        return property.AccessorList?.Accessors.TryFirst(x => x.IsEither(SyntaxKind.SetAccessorDeclaration, SyntaxKind.InitAccessorDeclaration), out result) == true;
     }
 
     /// <summary>

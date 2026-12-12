@@ -162,4 +162,49 @@ internal static partial class Diagnostics
 
         RoslynAssert.Diagnostics(Analyzer, ExpectedDiagnostic, code);
     }
+
+    [TestCase("set")]
+    [TestCase("init")]
+    public static void WithExpressionWhenTheCopyConstructorCreatesTheBackingField(string accessor)
+    {
+        var code = """
+            namespace N
+            {
+                using System;
+
+                public sealed class A : IDisposable
+                {
+                    public void Dispose()
+                    {
+                    }
+                }
+
+                public sealed record P : IDisposable
+                {
+                    private A? a;
+
+                    public P()
+                    {
+                    }
+
+                    private P(P original)
+                    {
+                        this.a = new A();
+                    }
+
+                    public A? Prop
+                    {
+                        get => this.a;
+                        set => this.a = value;
+                    }
+
+                    public P Copy() => this with { ↓Prop = new A() };
+
+                    public void Dispose() => this.a?.Dispose();
+                }
+            }
+            """.AssertReplace("set =>", accessor + " =>");
+
+        RoslynAssert.Diagnostics(Analyzer, ExpectedDiagnostic, code);
+    }
 }
