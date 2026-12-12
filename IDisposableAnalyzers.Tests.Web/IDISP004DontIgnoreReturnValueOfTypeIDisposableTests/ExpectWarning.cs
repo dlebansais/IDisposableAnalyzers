@@ -52,10 +52,25 @@ InterfaceOrImplementationHere
         const string interfaceDefinition = @"
     public interface IDbConnectionFactory
     {
+        IDbConnection CreateConnection();
+    }";
+        var code = BaseCode.Replace("InterfaceOrImplementationHere", interfaceDefinition, StringComparison.OrdinalIgnoreCase)
+                           .Replace("GetConnection", "CreateConnection", StringComparison.Ordinal);
+
+        RoslynAssert.Diagnostics(new CreationAnalyzer(), ExpectedDiagnostic.Create(Descriptors.IDISP004DoNotIgnoreCreated), code);
+    }
+
+    // The method has no body to tell whether it creates the value, and its name does not say it.
+    [Test]
+    public void IDisposableFromFactoryInterfaceNotNamedAsCreating()
+    {
+        const string interfaceDefinition = @"
+    public interface IDbConnectionFactory
+    {
         IDbConnection GetConnection();
     }";
         var code = BaseCode.Replace("InterfaceOrImplementationHere", interfaceDefinition, StringComparison.OrdinalIgnoreCase);
 
-        RoslynAssert.Diagnostics(new CreationAnalyzer(), ExpectedDiagnostic.Create(Descriptors.IDISP004DoNotIgnoreCreated), code);
+        RoslynAssert.Valid(new CreationAnalyzer(), code);
     }
 }
