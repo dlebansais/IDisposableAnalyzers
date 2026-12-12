@@ -385,6 +385,7 @@ internal static partial class Disposable
                 IMethodSymbol { ContainingType.MetadataName: "RelationalDatabaseFacadeExtensions", MetadataName: "GetDbConnection" } => false,
                 IMethodSymbol { ContainingType.MetadataName: "DbContextTransactionExtensions", MetadataName: "GetDbTransaction" } => false,
                 IMethodSymbol { ContainingType: { MetadataName: "IHttpClientFactory" or "HttpClientFactoryExtensions", ContainingNamespace.Name: "Http" }, MetadataName: "CreateClient" } => false,
+                IMethodSymbol { ContainingType: { MetadataName: "JsonElement", ContainingNamespace.Name: "Json" }, MetadataName: "EnumerateArray" or "EnumerateObject" } => false,
                 IMethodSymbol { ContainingType.MetadataName: "ResourceManager" } => false,
                 IMethodSymbol { ContainingType.MetadataName: "Task" } => false,
                 IMethodSymbol { ContainingType.MetadataName: "Task`1" } => false,
