@@ -81,6 +81,7 @@ These methods of libraries are known not to give a value to dispose, so their re
 | Method | Reason
 | :--    | :--
 | `GetDbConnection` and `GetDbTransaction` of Entity Framework Core | The `DbContext` owns the connection, and the `IDbContextTransaction` owns the transaction.
+| `IHttpClientFactory.CreateClient` | The factory owns the handler, so the client [does not have to be disposed](https://learn.microsoft.com/dotnet/core/extensions/httpclient-factory). Disposing it is not reported either.
 
 <!-- start generated config severity -->
 ## Configure severity
