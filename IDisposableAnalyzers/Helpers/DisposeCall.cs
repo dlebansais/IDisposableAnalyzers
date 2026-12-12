@@ -56,18 +56,66 @@ internal readonly struct DisposeCall
                    : null;
     }
 
+    // The statement using (resource) { } disposes the value that the symbol had when the statement started.
+    internal static bool IsDisposing(UsingStatementSyntax usingStatement, ISymbol symbol, SemanticModel semanticModel, CancellationToken cancellationToken)
+    {
+        return usingStatement.Expression is { } resource &&
+               FindDisposed(resource, semanticModel, cancellationToken) is { } disposed &&
+               semanticModel.TryGetSymbol(disposed, cancellationToken, out var disposedSymbol) &&
+               IsValueOf(disposedSymbol, symbol, semanticModel, cancellationToken);
+    }
+
     internal ExpressionSyntax? FindDisposed(SemanticModel semanticModel, CancellationToken cancellationToken)
     {
         return this.Invocation switch
         {
             { Expression: MemberAccessExpressionSyntax { Expression: { } expression } }
-                when TryGetName(expression, out var candidate)
-                => TryGetRoot(candidate, out var disposedMember) ? disposedMember : null,
+                => FindDisposed(expression, semanticModel, cancellationToken),
             { Expression: MemberBindingExpressionSyntax _, Parent: ConditionalAccessExpressionSyntax { Expression: { } expression } }
-                when TryGetName(expression, out var candidate)
-                => TryGetRoot(candidate, out var disposedMember) ? disposedMember : null,
+                => FindDisposed(expression, semanticModel, cancellationToken),
             _ => null,
         };
+    }
+
+    internal bool IsDisposing(ISymbol symbol, SemanticModel semanticModel, CancellationToken cancellationToken)
+    {
+        if ((this.FindDisposed(semanticModel, cancellationToken) ?? this.FindExchanged(semanticModel, cancellationToken)) is { } disposed &&
+            semanticModel.TryGetSymbol(disposed, cancellationToken, out var disposedSymbol))
+        {
+            return IsValueOf(disposedSymbol, symbol, semanticModel, cancellationToken) ||
+                   IsExchangedValueOf(disposedSymbol, symbol, semanticModel, cancellationToken);
+        }
+
+        return false;
+    }
+
+    // The value put in x by the Interlocked.Exchange(ref x, value) whose previous value of x this call disposes, directly or through a local.
+    // After it, x holds that value and not a disposed instance.
+    internal ExpressionSyntax? FindExchangedValue(SemanticModel semanticModel, CancellationToken cancellationToken)
+    {
+        if (this.FindExchange(semanticModel, cancellationToken) is { } exchange)
+        {
+            return exchange.Value;
+        }
+
+        if (this.FindDisposed(semanticModel, cancellationToken) is { } disposed &&
+            semanticModel.TryGetSymbol(disposed, cancellationToken, out var disposedSymbol) &&
+            (LocalInitializer(disposedSymbol, cancellationToken) ?? PatternMatched(disposedSymbol, cancellationToken)) is { } aliased &&
+            Exchange(aliased, semanticModel, cancellationToken) is { } aliasedExchange)
+        {
+            return aliasedExchange.Value;
+        }
+
+        return null;
+    }
+
+    // The local, parameter or member whose value is the disposed expression.
+    private static ExpressionSyntax? FindDisposed(ExpressionSyntax expression, SemanticModel semanticModel, CancellationToken cancellationToken)
+    {
+        return TryGetName(expression, out var candidate) &&
+               TryGetRoot(candidate, out var disposedMember)
+                   ? disposedMember
+                   : null;
 
         static bool TryGetName(ExpressionSyntax candidate, out ExpressionSyntax name)
         {
@@ -141,64 +189,36 @@ internal readonly struct DisposeCall
         }
     }
 
-    internal bool IsDisposing(ISymbol symbol, SemanticModel semanticModel, CancellationToken cancellationToken)
+    // True when the disposed symbol has the value of the symbol: it is the same member, a property that returns it or a pattern variable that matched it.
+    private static bool IsValueOf(ISymbol disposedSymbol, ISymbol symbol, SemanticModel semanticModel, CancellationToken cancellationToken)
     {
-        if ((this.FindDisposed(semanticModel, cancellationToken) ?? this.FindExchanged(semanticModel, cancellationToken)) is { } disposed &&
-            semanticModel.TryGetSymbol(disposed, cancellationToken, out var disposedSymbol))
+        if (BackingField.MemberOf(disposedSymbol).IsEquivalentTo(BackingField.MemberOf(symbol)))
         {
-            if (BackingField.MemberOf(disposedSymbol).IsEquivalentTo(BackingField.MemberOf(symbol)))
-            {
-                return true;
-            }
-
-            if (disposedSymbol is IPropertySymbol property &&
-                property.TrySingleDeclaration(cancellationToken, out var declaration))
-            {
-                using var walker = ReturnValueWalker.Borrow(declaration, ReturnValueSearch.Member, semanticModel, cancellationToken);
-                return walker.Values.TrySingle(out var returnValue) &&
-                       MemberPath.TrySingle(returnValue, out var expression) &&
-                       semanticModel.TryGetSymbol(expression, cancellationToken, out ISymbol? nested) &&
-                       SymbolComparer.Equal(nested, symbol);
-            }
-
-            if (PatternMatched(disposedSymbol, cancellationToken) is { } matched &&
-                semanticModel.TryGetSymbol(matched, cancellationToken, out var matchedSymbol) &&
-                BackingField.MemberOf(matchedSymbol).IsEquivalentTo(BackingField.MemberOf(symbol)))
-            {
-                return true;
-            }
-
-            // var old = Interlocked.Exchange(ref x, value); old?.Dispose(); disposes the previous value of x.
-            if ((LocalInitializer(disposedSymbol, cancellationToken) ?? PatternMatched(disposedSymbol, cancellationToken)) is { } aliased &&
-                ExchangedLocation(aliased, semanticModel, cancellationToken) is { } exchanged &&
-                semanticModel.TryGetSymbol(exchanged, cancellationToken, out var exchangedSymbol) &&
-                BackingField.MemberOf(exchangedSymbol).IsEquivalentTo(BackingField.MemberOf(symbol)))
-            {
-                return true;
-            }
+            return true;
         }
 
-        return false;
+        if (disposedSymbol is IPropertySymbol property &&
+            property.TrySingleDeclaration(cancellationToken, out var declaration))
+        {
+            using var walker = ReturnValueWalker.Borrow(declaration, ReturnValueSearch.Member, semanticModel, cancellationToken);
+            return walker.Values.TrySingle(out var returnValue) &&
+                   MemberPath.TrySingle(returnValue, out var expression) &&
+                   semanticModel.TryGetSymbol(expression, cancellationToken, out ISymbol? nested) &&
+                   SymbolComparer.Equal(nested, symbol);
+        }
+
+        return PatternMatched(disposedSymbol, cancellationToken) is { } matched &&
+               semanticModel.TryGetSymbol(matched, cancellationToken, out var matchedSymbol) &&
+               BackingField.MemberOf(matchedSymbol).IsEquivalentTo(BackingField.MemberOf(symbol));
     }
 
-    // The value put in x by the Interlocked.Exchange(ref x, value) whose previous value of x this call disposes, directly or through a local.
-    // After it, x holds that value and not a disposed instance.
-    internal ExpressionSyntax? FindExchangedValue(SemanticModel semanticModel, CancellationToken cancellationToken)
+    // var old = Interlocked.Exchange(ref x, value); old?.Dispose(); disposes the previous value of x.
+    private static bool IsExchangedValueOf(ISymbol disposedSymbol, ISymbol symbol, SemanticModel semanticModel, CancellationToken cancellationToken)
     {
-        if (this.FindExchange(semanticModel, cancellationToken) is { } exchange)
-        {
-            return exchange.Value;
-        }
-
-        if (this.FindDisposed(semanticModel, cancellationToken) is { } disposed &&
-            semanticModel.TryGetSymbol(disposed, cancellationToken, out var disposedSymbol) &&
-            (LocalInitializer(disposedSymbol, cancellationToken) ?? PatternMatched(disposedSymbol, cancellationToken)) is { } aliased &&
-            Exchange(aliased, semanticModel, cancellationToken) is { } aliasedExchange)
-        {
-            return aliasedExchange.Value;
-        }
-
-        return null;
+        return (LocalInitializer(disposedSymbol, cancellationToken) ?? PatternMatched(disposedSymbol, cancellationToken)) is { } aliased &&
+               ExchangedLocation(aliased, semanticModel, cancellationToken) is { } exchanged &&
+               semanticModel.TryGetSymbol(exchanged, cancellationToken, out var exchangedSymbol) &&
+               BackingField.MemberOf(exchangedSymbol).IsEquivalentTo(BackingField.MemberOf(symbol));
     }
 
     // The expression matched by `expression is { } local`, `expression is T local`, `switch (expression) { case T local: }` or `expression switch { T local => ... }`, of which the local is an alias.

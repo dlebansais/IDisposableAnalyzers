@@ -6,6 +6,7 @@ using System.Threading;
 using Gu.Roslyn.AnalyzerExtensions;
 
 using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 
 internal static partial class Disposable
@@ -20,12 +21,7 @@ internal static partial class Disposable
             for (var i = walker.Invocations.Count - 1; i >= 0; i--)
             {
                 var invocation = walker.Invocations[i];
-                if (invocation.IsExecutedBefore(expression) == ExecutedBefore.No ||
-                    IsInNestedAnonymousFunction(invocation, block) ||
-                    IsInTypeDeclarationNextToTopLevelStatements(invocation, block) ||
-                    IsOutsideLocalFunctionOfExpression(invocation) ||
-                    IsInLocalFunctionNotContainingExpression(invocation, block) ||
-                    IsLocalRedeclaredInLoopBefore(invocation, block))
+                if (!IsKnownToRunBefore(invocation, block))
                 {
                     continue;
                 }
@@ -33,7 +29,7 @@ internal static partial class Disposable
                 if (DisposeCall.MatchAny(invocation, semanticModel, cancellationToken) is { } dispose &&
                     dispose.IsDisposing(symbol, semanticModel, cancellationToken) &&
                     !IsExchangedWithCreation(dispose) &&
-                    !IsReassignedAfter(block, dispose))
+                    !IsReassignedAfter(block, invocation))
                 {
                     return true;
                 }
@@ -42,6 +38,11 @@ internal static partial class Disposable
                 {
                     return true;
                 }
+            }
+
+            if (block.DescendantNodes().OfType<UsingStatementSyntax>().Any(x => IsDisposedByUsing(x, block)))
+            {
+                return true;
             }
         }
 
@@ -55,10 +56,18 @@ internal static partial class Disposable
                 if (DisposeCall.MatchAny(invocation, semanticModel, cancellationToken) is { } dispose &&
                     (dispose.IsDisposing(symbol, semanticModel, cancellationToken) ||
                      dispose.IsDisposing(property, semanticModel, cancellationToken)) &&
-                    !IsReassignedAfter(setter, dispose))
+                    !IsReassignedAfter(setter, invocation))
                 {
                     return true;
                 }
+            }
+
+            if (setter.DescendantNodes().OfType<UsingStatementSyntax>().Any(x => x is { Expression: { } resource } &&
+                                                                                 (DisposeCall.IsDisposing(x, symbol, semanticModel, cancellationToken) ||
+                                                                                  DisposeCall.IsDisposing(x, property, semanticModel, cancellationToken)) &&
+                                                                                 !IsReassignedAfter(setter, resource)))
+            {
+                return true;
             }
         }
 
@@ -85,6 +94,49 @@ internal static partial class Disposable
             return node.FirstAncestor<GlobalStatementSyntax>()?.Parent;
         }
 
+        bool IsKnownToRunBefore(ExpressionSyntax node, SyntaxNode scope)
+        {
+            return node.IsExecutedBefore(expression) != ExecutedBefore.No &&
+                   !IsInNestedAnonymousFunction(node, scope) &&
+                   !IsInTypeDeclarationNextToTopLevelStatements(node, scope) &&
+                   !IsOutsideLocalFunctionOfExpression(node) &&
+                   !IsInLocalFunctionNotContainingExpression(node, scope) &&
+                   !IsLocalRedeclaredInLoopBefore(node, scope);
+        }
+
+        bool IsDisposedByUsing(UsingStatementSyntax usingStatement, SyntaxNode scope)
+        {
+            // The statement using (x) { x = null; } disposes the value that x had when it started, also when x is assigned in it.
+            // A value that is returned in it is not disposed yet.
+            return usingStatement.Expression is { } resource &&
+                   !resource.Contains(expression) &&
+                   (!usingStatement.Contains(expression) || IsAssigning()) &&
+                   IsKnownToRunBefore(resource, scope) &&
+                   DisposeCall.IsDisposing(usingStatement, symbol, semanticModel, cancellationToken) &&
+                   IsSameInstance(resource) &&
+                   !IsReassignedAfter(scope, resource);
+
+            bool IsAssigning()
+            {
+                return expression is AssignmentExpressionSyntax ||
+                       (expression is InvocationExpressionSyntax { ArgumentList.Arguments: { } arguments } && arguments.Any(x => x.RefKindKeyword.IsEither(SyntaxKind.RefKeyword, SyntaxKind.OutKeyword)));
+            }
+        }
+
+        bool IsSameInstance(ExpressionSyntax resource)
+        {
+            // The same member of another object holds another value: using (other.x) { } x = null.
+            if (symbol.IsStatic ||
+                symbol is not (IFieldSymbol or IPropertySymbol) ||
+                resource is not MemberAccessExpressionSyntax { Expression: not (ThisExpressionSyntax or BaseExpressionSyntax) })
+            {
+                return true;
+            }
+
+            return expression is AssignmentExpressionSyntax { Left: { } assigned } &&
+                   MemberPath.Equals(resource, assigned);
+        }
+
         bool IsDisposedByInstanceMethod(InvocationExpressionSyntax invocation)
         {
             // A method of the same instance, such as Close() or Reset(), that disposes the member and does not assign it a new created value.
@@ -100,7 +152,9 @@ internal static partial class Disposable
 
             using var disposeWalker = DisposeWalker.Borrow(declaration, semanticModel, cancellationToken);
             if (!disposeWalker.Invocations.Any(x => !IsInNestedAnonymousFunction(x.Invocation, declaration) &&
-                                                    x.IsDisposing(symbol, semanticModel, cancellationToken)))
+                                                    x.IsDisposing(symbol, semanticModel, cancellationToken)) &&
+                !disposeWalker.UsingStatements.Any(x => !IsInNestedAnonymousFunction(x, declaration) &&
+                                                        DisposeCall.IsDisposing(x, symbol, semanticModel, cancellationToken)))
             {
                 return false;
             }
@@ -151,14 +205,14 @@ internal static partial class Disposable
                    !localFunction.Contains(expression);
         }
 
-        bool IsLocalRedeclaredInLoopBefore(InvocationExpressionSyntax invocation, SyntaxNode scope)
+        bool IsLocalRedeclaredInLoopBefore(SyntaxNode dispose, SyntaxNode scope)
         {
             // A dispose after the expression only runs before it through the back edge of a loop.
             // When the local is declared inside the body of that loop, the back edge declares a new instance.
             // An assignment is about the previous value of the local, which this does not apply to.
             if (symbol is not ILocalSymbol ||
                 expression is AssignmentExpressionSyntax ||
-                invocation.SpanStart < expression.SpanStart ||
+                dispose.SpanStart < expression.SpanStart ||
                 symbol.DeclaringSyntaxReferences.Length != 1)
             {
                 return false;
@@ -174,7 +228,7 @@ internal static partial class Disposable
 
                 if (LoopBody(ancestor) is { } body)
                 {
-                    return body.Contains(invocation) &&
+                    return body.Contains(dispose) &&
                            body.Contains(declaration);
                 }
             }
@@ -201,13 +255,14 @@ internal static partial class Disposable
                    IsCreation(value, semanticModel, cancellationToken);
         }
 
-        bool IsReassignedAfter(SyntaxNode scope, DisposeCall disposeCall)
+        bool IsReassignedAfter(SyntaxNode scope, ExpressionSyntax dispose)
         {
+            // The dispose is the call, or the resource of a using statement: its value is read before the body runs.
             using var walker = AssignmentWalker.Borrow(scope);
             foreach (var assignment in walker.Assignments)
             {
                 if (assignment.TryFirstAncestor(out StatementSyntax? statement) &&
-                    disposeCall.Invocation.IsExecutedBefore(statement) == ExecutedBefore.Yes &&
+                    dispose.IsExecutedBefore(statement) == ExecutedBefore.Yes &&
                     IsExecutedBefore(statement) &&
                     semanticModel.TryGetSymbol(assignment.Left, cancellationToken, out var assigned) &&
                     SymbolComparer.Equal(assigned, symbol) &&
@@ -235,7 +290,7 @@ internal static partial class Disposable
                         return false;
                     }
 
-                    if (disposeCall.Invocation.FirstAncestor<ExpressionStatementSyntax>() is { } disposeStatement &&
+                    if ((dispose.Parent as UsingStatementSyntax ?? (StatementSyntax?)dispose.FirstAncestor<ExpressionStatementSyntax>()) is { } disposeStatement &&
                         assignStatement.Parent == disposeStatement.Parent)
                     {
                         return true;

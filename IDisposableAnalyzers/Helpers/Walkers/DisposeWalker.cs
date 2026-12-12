@@ -10,6 +10,7 @@ internal sealed class DisposeWalker : ExecutionWalker<DisposeWalker>
 {
     private readonly List<DisposeCall> invocations = new();
     private readonly List<IdentifierNameSyntax> identifiers = new();
+    private readonly List<UsingStatementSyntax> usingStatements = new();
 
     private DisposeWalker()
     {
@@ -19,6 +20,14 @@ internal sealed class DisposeWalker : ExecutionWalker<DisposeWalker>
     internal IReadOnlyList<DisposeCall> Invocations => this.invocations;
 
     internal IReadOnlyList<IdentifierNameSyntax> Identifiers => this.identifiers;
+
+    internal IReadOnlyList<UsingStatementSyntax> UsingStatements => this.usingStatements;
+
+    public override void VisitUsingStatement(UsingStatementSyntax node)
+    {
+        this.usingStatements.Add(node);
+        base.VisitUsingStatement(node);
+    }
 
     public override void VisitIdentifierName(IdentifierNameSyntax node)
     {
@@ -102,6 +111,7 @@ internal sealed class DisposeWalker : ExecutionWalker<DisposeWalker>
     {
         this.invocations.Clear();
         this.identifiers.Clear();
+        this.usingStatements.Clear();
         base.Clear();
     }
 }
