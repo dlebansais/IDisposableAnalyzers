@@ -38,7 +38,7 @@ internal class ArgumentAnalyzer : DiagnosticAnalyzer
         {
             if (symbol.Kind == SymbolKind.Discard ||
                 (LocalOrParameter.TryCreate(symbol, out var localOrParameter) &&
-                 Disposable.ShouldDispose(localOrParameter, context.SemanticModel, context.CancellationToken)))
+                 Disposable.ShouldDispose(localOrParameter, argument, context.SemanticModel, context.CancellationToken)))
             {
                 context.ReportDiagnostic(Diagnostic.Create(Descriptors.IDISP001DisposeCreated, argument.GetLocation()));
             }

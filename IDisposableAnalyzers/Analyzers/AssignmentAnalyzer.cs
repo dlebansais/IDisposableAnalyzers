@@ -109,7 +109,7 @@ internal class AssignmentAnalyzer : DiagnosticAnalyzer
         {
             if (LocalOrParameter.TryCreate(assignedSymbol, out var localOrParameter) &&
                 Disposable.IsCreation(right, context.SemanticModel, context.CancellationToken) &&
-                Disposable.ShouldDispose(localOrParameter, context.SemanticModel, context.CancellationToken))
+                Disposable.ShouldDispose(localOrParameter, assignment, context.SemanticModel, context.CancellationToken))
             {
                 context.ReportDiagnostic(Diagnostic.Create(Descriptors.IDISP001DisposeCreated, assignment.GetLocation()));
             }
@@ -152,7 +152,7 @@ internal class AssignmentAnalyzer : DiagnosticAnalyzer
                     if (IsCreatedElement(elementValue, isCreatedElement, context) &&
                         context.SemanticModel.TryGetSymbol(element, context.CancellationToken, out var assignedSymbol) &&
                         LocalOrParameter.TryCreate(assignedSymbol, out var localOrParameter) &&
-                        Disposable.ShouldDispose(localOrParameter, context.SemanticModel, context.CancellationToken))
+                        Disposable.ShouldDispose(localOrParameter, assignment, context.SemanticModel, context.CancellationToken))
                     {
                         context.ReportDiagnostic(Diagnostic.Create(Descriptors.IDISP001DisposeCreated, element.GetLocation()));
                     }
@@ -189,7 +189,7 @@ internal class AssignmentAnalyzer : DiagnosticAnalyzer
     {
         if (IsCreatedElement(value, isCreatedElement, context) &&
             context.SemanticModel.GetDeclaredSymbol(designation, context.CancellationToken) is ILocalSymbol local &&
-            Disposable.ShouldDispose(new LocalOrParameter(local), context.SemanticModel, context.CancellationToken))
+            Disposable.ShouldDispose(new LocalOrParameter(local), creation: null, context.SemanticModel, context.CancellationToken))
         {
             context.ReportDiagnostic(Diagnostic.Create(Descriptors.IDISP001DisposeCreated, location.GetLocation()));
         }

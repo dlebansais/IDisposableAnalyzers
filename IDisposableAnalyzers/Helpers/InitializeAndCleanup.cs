@@ -21,7 +21,8 @@ internal static class InitializeAndCleanup
                           FindCleanup(KnownSymbols.NUnit.OneTimeSetUpAttribute, KnownSymbols.NUnit.OneTimeTearDownAttribute) ??
                           FindCleanup(KnownSymbols.TestInitializeAttribute, KnownSymbols.TestCleanupAttribute) ??
                           FindCleanup(KnownSymbols.ClassInitializeAttribute, KnownSymbols.ClassCleanupAttribute) ??
-                FindStopAsync();
+                          FindStopAsync() ??
+                          FindOnExit();
             return cleanup is { } &&
                    DisposableMember.IsDisposed(fieldOrProperty, cleanup, semanticModel, cancellationToken);
         }
@@ -46,6 +47,14 @@ internal static class InitializeAndCleanup
             return IsStartAsync(methodDeclaration, semanticModel, cancellationToken) &&
                    fieldOrProperty.ContainingType.TryFindFirstMethod("StopAsync", x => x == KnownSymbols.IHostedService.StopAsync, out var stopAsync)
                        ? stopAsync
+                       : null;
+        }
+
+        IMethodSymbol? FindOnExit()
+        {
+            return semanticModel.GetDeclaredSymbolSafe(methodDeclaration, cancellationToken) is IMethodSymbol method &&
+                   IsOverrideOfApplication(method, "OnStartup")
+                       ? fieldOrProperty.ContainingType.GetMembers("OnExit").OfType<IMethodSymbol>().FirstOrDefault(x => IsOverrideOfApplication(x, "OnExit"))
                        : null;
         }
     }
@@ -192,8 +201,9 @@ internal static class InitializeAndCleanup
         }
     }
 
-    // The methods that a test framework calls once for each instance of the type, after its last test: they can dispose what the instance creates, in its initializers and constructor too.
+    // The methods that a framework calls once for each instance of the type, after its last use: they can dispose what the instance creates, in its initializers and constructor too.
     // NUnit shares the instance between the tests by default, so TearDown is not one of them. MSTest creates an instance for each test.
+    // WPF calls Application.OnExit once, and never disposes the application.
     internal static IEnumerable<MethodDeclarationSyntax> InstanceCleanups(INamedTypeSymbol type, CancellationToken cancellationToken)
     {
         foreach (var member in type.GetMembers())
@@ -218,7 +228,7 @@ internal static class InitializeAndCleanup
                 }
             }
 
-            return false;
+            return IsOverrideOfApplication(method, "OnExit");
         }
     }
 
@@ -268,6 +278,20 @@ internal static class InitializeAndCleanup
                    semanticModel.TryGetSymbol(location.Expression, cancellationToken, out var locationSymbol) &&
                    SymbolComparer.Equal(locationSymbol, symbol);
         }
+    }
+
+    private static bool IsOverrideOfApplication(IMethodSymbol method, string name)
+    {
+        for (var current = method.OverriddenMethod; current is { }; current = current.OverriddenMethod)
+        {
+            if (current.Name == name &&
+                current.ContainingType == KnownSymbols.SystemWindowsApplication)
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private static IEnumerable<TypeDeclarationSyntax> TypeDeclarations(INamedTypeSymbol type, CancellationToken cancellationToken)

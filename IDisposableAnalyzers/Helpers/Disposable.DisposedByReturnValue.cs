@@ -166,6 +166,13 @@ internal static partial class Disposable
             return true;
         }
 
+        // ASP.NET Core disposes the stream after it has written the response, the result itself is not disposable.
+        if (constructor.ContainingType == KnownSymbols.FileStreamResult &&
+            target.Symbol.Type == KnownSymbols.Stream)
+        {
+            return true;
+        }
+
         if (!Disposable.IsAssignableFrom(target.Symbol.ContainingType, recursion.SemanticModel.Compilation) &&
             !target.Symbol.ContainingType.IsAssignableTo(KnownSymbols.IAsyncDisposable, recursion.SemanticModel.Compilation))
         {
@@ -296,6 +303,7 @@ internal static partial class Disposable
     }
 
     // The overloads without the flag: the readers and writers of XmlDictionaryReader, XmlDictionaryWriter and JsonReaderWriterFactory own the stream, reader or writer that is their first argument, and WebSocketStream.Create with a close timeout owns its WebSocket.
+    // ASP.NET Core disposes the stream of a file result after it has written the response.
     private static bool OwnsByDefault(IMethodSymbol method, IParameterSymbol parameter)
     {
         if (method.ContainingType == KnownSymbols.XmlDictionaryReader ||
@@ -306,10 +314,31 @@ internal static partial class Disposable
                    parameter.Ordinal == 0;
         }
 
+        if (parameter.Type == KnownSymbols.Stream &&
+            IsFileResultFactory(method))
+        {
+            return true;
+        }
+
         return method.ContainingType == KnownSymbols.WebSocketStream &&
                method.Name == "Create" &&
                method.Parameters.TryElementAt(2, out var closeTimeout) &&
                closeTimeout.Type == KnownSymbols.TimeSpan;
+
+        static bool IsFileResultFactory(IMethodSymbol method)
+        {
+            return method.Name switch
+            {
+                "File" => method.ContainingType == KnownSymbols.ControllerBase ||
+                          method.ContainingType == KnownSymbols.PageBase ||
+                          method.ContainingType == KnownSymbols.PageModel ||
+                          method.ContainingType == KnownSymbols.Results ||
+                          method.ContainingType == KnownSymbols.TypedResults,
+                "Stream" => method.ContainingType == KnownSymbols.Results ||
+                            method.ContainingType == KnownSymbols.TypedResults,
+                _ => false,
+            };
+        }
     }
 
     private static bool DisposedByReturnValue<TSource, TSymbol, TNode>(Target<TSource, TSymbol, TNode> target, Recursion recursion)

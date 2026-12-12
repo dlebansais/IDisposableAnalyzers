@@ -34,7 +34,7 @@ internal static partial class Disposable
         var scope = LocalScope(declarator);
         foreach (var position in positions)
         {
-            if (ShouldDispose(ElementUsages(position), () => scope, local.Name, ShouldNotDisposeElement, recursion))
+            if (ShouldDispose(ElementUsages(position), () => scope, local.Name, creation: null, ShouldNotDisposeElement, recursion))
             {
                 return true;
             }

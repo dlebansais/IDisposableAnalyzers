@@ -12,7 +12,8 @@ using Microsoft.CodeAnalysis.CSharp.Syntax;
 
 internal static partial class Disposable
 {
-    internal static bool ShouldDispose(LocalOrParameter localOrParameter, SemanticModel semanticModel, CancellationToken cancellationToken)
+    // The creation is the assignment or the argument that gives the local or parameter its value, or null when it is the declaration of the local.
+    internal static bool ShouldDispose(LocalOrParameter localOrParameter, SyntaxNode? creation, SemanticModel semanticModel, CancellationToken cancellationToken)
     {
         if (localOrParameter.Symbol is IParameterSymbol { RefKind: not RefKind.None })
         {
@@ -31,7 +32,7 @@ internal static partial class Disposable
 
         using var recursion = Recursion.Borrow(localOrParameter.Symbol.ContainingType, semanticModel, cancellationToken);
         using var walker = UsagesWalker.Borrow(localOrParameter, semanticModel, cancellationToken);
-        return ShouldDispose(walker.Usages, Scope, localOrParameter.Name, ShouldNotDispose, recursion);
+        return ShouldDispose(walker.Usages, Scope, localOrParameter.Name, creation, ShouldNotDispose, recursion);
 
         SyntaxNode? Scope()
         {
@@ -46,8 +47,9 @@ internal static partial class Disposable
         }
     }
 
-    // True when no usage disposes or hands off the instance. A usage in one branch of an if statement only counts when the other branch handles the instance too.
-    private static bool ShouldDispose(IReadOnlyList<ExpressionSyntax> usages, Func<SyntaxNode?> scopeOf, string name, Func<ExpressionSyntax, Recursion, bool> shouldNotDispose, Recursion recursion)
+    // True when no usage disposes or hands off the instance. A usage in one branch of an if statement only counts when the other branch handles the instance too,
+    // unless the instance is created before it in the same branch: the other branch has nothing to handle.
+    private static bool ShouldDispose(IReadOnlyList<ExpressionSyntax> usages, Func<SyntaxNode?> scopeOf, string name, SyntaxNode? creation, Func<ExpressionSyntax, Recursion, bool> shouldNotDispose, Recursion recursion)
     {
         foreach (var usage in usages)
         {
@@ -59,6 +61,11 @@ internal static partial class Disposable
                 {
                     if (usage.Parent is IsPatternExpressionSyntax &&
                         ifStatement.Condition.Contains(usage))
+                    {
+                        return false;
+                    }
+
+                    if (IsCreatedBeforeInBranch(ifStatement, usage))
                     {
                         return false;
                     }
@@ -105,6 +112,16 @@ internal static partial class Disposable
         }
 
         return true;
+
+        bool IsCreatedBeforeInBranch(IfStatementSyntax ifStatement, ExpressionSyntax usage)
+        {
+            SyntaxNode? branch = ifStatement.Statement.Contains(usage) ? ifStatement.Statement : ifStatement.Else;
+            return creation is { } &&
+                   branch is { } &&
+                   branch.Contains(usage) &&
+                   branch.Contains(creation) &&
+                   creation.Span.End < usage.SpanStart;
+        }
 
         static bool IsNotNullCheck(ExpressionSyntax condition, string name)
         {

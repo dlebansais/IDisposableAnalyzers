@@ -20,6 +20,9 @@ internal static class WebSettings
                                            typeof(Microsoft.AspNetCore.Builder.StaticFileExtensions),
                                            typeof(Microsoft.AspNetCore.Builder.HttpsPolicyBuilderExtensions),
                                            typeof(Microsoft.AspNetCore.Builder.AuthorizationAppBuilderExtensions),
-                                           typeof(Microsoft.AspNetCore.Builder.DeveloperExceptionPageExtensions)));
+                                           typeof(Microsoft.AspNetCore.Builder.DeveloperExceptionPageExtensions),
+                                           typeof(Microsoft.AspNetCore.Http.Results),
+                                           typeof(Microsoft.AspNetCore.Mvc.Controller),
+                                           typeof(Microsoft.AspNetCore.Mvc.RazorPages.PageModel)));
     }
 }

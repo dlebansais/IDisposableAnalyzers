@@ -39,7 +39,7 @@ internal class LocalDeclarationAnalyzer : DiagnosticAnalyzer
                     if (declarator.Initializer is { Value: { } value } &&
                         Disposable.IsCreation(value, context.SemanticModel, context.CancellationToken) &&
                         context.SemanticModel.TryGetSymbol(declarator, context.CancellationToken, out ILocalSymbol? local) &&
-                        Disposable.ShouldDispose(new LocalOrParameter(local), context.SemanticModel, context.CancellationToken))
+                        Disposable.ShouldDispose(new LocalOrParameter(local), creation: null, context.SemanticModel, context.CancellationToken))
                     {
                         context.ReportDiagnostic(Diagnostic.Create(Descriptors.IDISP001DisposeCreated, localDeclaration.GetLocation()));
                     }

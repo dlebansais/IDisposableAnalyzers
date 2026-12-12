@@ -178,6 +178,11 @@ internal class ReturnValueAnalyzer : DiagnosticAnalyzer
                     return false;
                 }
 
+                if (IsStaticReadonlyMember(context, returnValue))
+                {
+                    return false;
+                }
+
                 return returnValue switch
                 {
                     InvocationExpressionSyntax invocation
@@ -201,6 +206,16 @@ internal class ReturnValueAnalyzer : DiagnosticAnalyzer
             }
 
             return false;
+        }
+
+        // A task that a static member got when its type was initialized does not use what the method creates.
+        static bool IsStaticReadonlyMember(SyntaxNodeAnalysisContext context, ExpressionSyntax returnValue)
+        {
+            return returnValue is IdentifierNameSyntax or MemberAccessExpressionSyntax &&
+                   context.SemanticModel.TryGetSymbol(returnValue, context.CancellationToken, out var symbol) &&
+                   symbol is IFieldSymbol { IsStatic: true, IsReadOnly: true } or
+                             IPropertySymbol { IsStatic: true, IsReadOnly: true, IsAbstract: false } &&
+                   (symbol is not IPropertySymbol property || property.IsAutoProperty());
         }
     }
 

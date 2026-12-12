@@ -297,4 +297,31 @@ internal static class Diagnostics
             """.AssertReplace("new ValueTask<int>(stream.ReadAsync(new byte[1], 0, 1))", expression);
         RoslynAssert.Diagnostics(Analyzer, ExpectedDiagnostic, code);
     }
+
+    [TestCase("private static Task<int> task = Task.FromResult(1);")]
+    [TestCase("private static Task<int> task { get; set; } = Task.FromResult(1);")]
+    [TestCase("private readonly Task<int> task = Task.FromResult(1);")]
+    [TestCase("private static Task<int> task => Task.Run(() => 1);")]
+    public static void MemberThatIsNotStaticReadonly(string member)
+    {
+        var code = """
+            namespace N
+            {
+                using System.IO;
+                using System.Threading.Tasks;
+
+                public class C
+                {
+                    MEMBER
+
+                    public Task<int> M()
+                    {
+                        using var stream = File.OpenRead(string.Empty);
+                        return ↓task;
+                    }
+                }
+            }
+            """.AssertReplace("MEMBER", member);
+        RoslynAssert.Diagnostics(Analyzer, ExpectedDiagnostic, code);
+    }
 }

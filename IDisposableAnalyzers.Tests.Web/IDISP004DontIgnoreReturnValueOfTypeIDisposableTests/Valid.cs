@@ -5,7 +5,7 @@ using Gu.Roslyn.Asserts;
 using Microsoft.CodeAnalysis.Diagnostics;
 using NUnit.Framework;
 
-internal static class Valid
+internal static partial class Valid
 {
     private static readonly DiagnosticAnalyzer Analyzer = new CreationAnalyzer();
 

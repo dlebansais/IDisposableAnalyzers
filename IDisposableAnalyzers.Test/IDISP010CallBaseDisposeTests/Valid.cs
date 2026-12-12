@@ -1034,4 +1034,33 @@ namespace N
 }";
         RoslynAssert.Valid(Analyzer, DisposableCode, code);
     }
+
+    // https://github.com/DotNetAnalyzers/IDisposableAnalyzers/issues/575
+    [Test]
+    public static void WhenBaseMethodWithoutSourceIsAbstract()
+    {
+        var code = """
+            namespace N
+            {
+                using System;
+                using System.Buffers;
+
+                public sealed class C : MemoryManager<byte>
+                {
+                    public override Span<byte> GetSpan() => default;
+
+                    public override MemoryHandle Pin(int elementIndex = 0) => default;
+
+                    public override void Unpin()
+                    {
+                    }
+
+                    protected override void Dispose(bool disposing)
+                    {
+                    }
+                }
+            }
+            """;
+        RoslynAssert.Valid(Analyzer, code);
+    }
 }

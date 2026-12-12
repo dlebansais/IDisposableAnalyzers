@@ -98,10 +98,17 @@ internal static class KnownSymbols
     internal static readonly QualifiedType ReactiveUiSingleDisposable = new("ReactiveUI.Primitives.Disposables.SingleDisposable");
 
     internal static readonly PasswordBoxType PasswordBox = new();
+    internal static readonly QualifiedType SystemWindowsApplication = new("System.Windows.Application");
     internal static readonly QualifiedType SystemWindowsFormsForm = new("System.Windows.Forms.Form");
     internal static readonly WinformsControlType SystemWindowsFormsControl = new();
     internal static readonly HostingAbstractionsHostExtensionsType HostingAbstractionsHostExtensions = new();
     internal static readonly WebApplication WebApplication = new();
+    internal static readonly QualifiedType FileStreamResult = new("Microsoft.AspNetCore.Mvc.FileStreamResult");
+    internal static readonly QualifiedType ControllerBase = new("Microsoft.AspNetCore.Mvc.ControllerBase");
+    internal static readonly QualifiedType PageBase = new("Microsoft.AspNetCore.Mvc.RazorPages.PageBase");
+    internal static readonly QualifiedType PageModel = new("Microsoft.AspNetCore.Mvc.RazorPages.PageModel");
+    internal static readonly QualifiedType Results = new("Microsoft.AspNetCore.Http.Results");
+    internal static readonly QualifiedType TypedResults = new("Microsoft.AspNetCore.Http.TypedResults");
 
     internal static readonly QualifiedType TestInitializeAttribute = new("Microsoft.VisualStudio.TestTools.UnitTesting.TestInitializeAttribute");
     internal static readonly QualifiedType ClassInitializeAttribute = new("Microsoft.VisualStudio.TestTools.UnitTesting.ClassInitializeAttribute");
