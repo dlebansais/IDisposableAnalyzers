@@ -57,6 +57,8 @@ public sealed class Foo : IDisposable
 }
 ```
 
+The code fix writes the dispose call before the statement. It is not offered when the statement reads the old value before the assignment is done, as in `this.stream = File.OpenRead(this.stream.Name)`: create the new value in a local first.
+
 ## Previous value with another owner
 
 There is no diagnostic when something else owns the previous value, because disposing it would break its new owner:

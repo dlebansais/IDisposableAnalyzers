@@ -48,7 +48,8 @@ internal class DisposeBeforeAssignFix : DocumentEditorCodeFixProvider
                     when IsAsyncOnly(expression):
                     break;
                 case AssignmentExpressionSyntax { Left: { } left } assignment
-                    when InsertionTarget(assignment) is { } target:
+                    when InsertionTarget(assignment) is { } target &&
+                         !IsReadBefore(left, assignment, target):
                     context.RegisterCodeFix(
                         "Dispose before re-assigning.",
                         (editor, cancellationToken) => DisposeBefore(editor, left, target, cancellationToken),
@@ -56,7 +57,8 @@ internal class DisposeBeforeAssignFix : DocumentEditorCodeFixProvider
                         diagnostic);
                     break;
                 case ArgumentSyntax { Expression: { } expression } argument
-                    when InsertionTarget(argument) is { } target:
+                    when InsertionTarget(argument) is { } target &&
+                         !IsReadBefore(expression, (SyntaxNode?)argument.FirstAncestor<InvocationExpressionSyntax>() ?? argument, target):
                     context.RegisterCodeFix(
                         "Dispose before re-assigning.",
                         (editor, cancellationToken) => DisposeBefore(editor, expression, target, cancellationToken),
@@ -64,6 +66,39 @@ internal class DisposeBeforeAssignFix : DocumentEditorCodeFixProvider
                         diagnostic);
                     break;
             }
+        }
+
+        // The dispose call goes before the whole target, where an expression evaluated until the assignment is done, such as its right side, would read the disposed value.
+        bool IsReadBefore(ExpressionSyntax assigned, SyntaxNode assignment, SyntaxNode target)
+        {
+            if (semanticModel?.GetSymbolInfo(assigned, context.CancellationToken).Symbol is not { } symbol)
+            {
+                return false;
+            }
+
+            return target.DescendantNodes(x => x.SpanStart < assignment.Span.End)
+                         .OfType<IdentifierNameSyntax>()
+                         .Any(x => x.Identifier.ValueText == symbol.Name &&
+                                   x.SpanStart < assignment.Span.End &&
+                                   !assigned.Contains(x) &&
+                                   SymbolEqualityComparer.Default.Equals(semanticModel.GetSymbolInfo(x, context.CancellationToken).Symbol, symbol) &&
+                                   (symbol.IsStatic || symbol is ILocalSymbol or IParameterSymbol || MemberPath.Equals(assigned, Path(x))) &&
+                                   !IsInNameOf(x));
+        }
+
+        static ExpressionSyntax Path(IdentifierNameSyntax identifier)
+        {
+            return identifier.Parent is MemberAccessExpressionSyntax memberAccess && memberAccess.Name == identifier
+                ? memberAccess
+                : identifier;
+        }
+
+        bool IsInNameOf(IdentifierNameSyntax identifier)
+        {
+            return identifier.Ancestors()
+                             .OfType<InvocationExpressionSyntax>()
+                             .Any(x => x.Expression is IdentifierNameSyntax { Identifier.ValueText: "nameof" } &&
+                                       semanticModel?.GetConstantValue(x, context.CancellationToken).HasValue == true);
         }
 
         // A field or property declared as object can hold values that implement only IAsyncDisposable.
