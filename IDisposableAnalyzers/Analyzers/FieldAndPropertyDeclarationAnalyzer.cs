@@ -3,6 +3,7 @@
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
+using System.Linq;
 
 using Gu.Roslyn.AnalyzerExtensions;
 
@@ -183,6 +184,11 @@ internal class FieldAndPropertyDeclarationAnalyzer : DiagnosticAnalyzer
     // Reports a value that the type owns and does not dispose, on the declaration that is analyzed.
     private static void ReportUndisposed(SyntaxNodeAnalysisContext context, INamedTypeSymbol containingType, Func<bool> isAsyncOnly, Func<bool> isDisposedInType, Func<MethodDeclarationSyntax, bool> isDisposedIn)
     {
+        if (InitializeAndCleanup.InstanceCleanups(containingType, context.CancellationToken).Any(x => isDisposedIn(x)))
+        {
+            return;
+        }
+
         var disposeAsync = DisposeMethod.FindDisposeAsync(containingType, context.Compilation, Search.TopLevel);
         if (disposeAsync is { } &&
             !IsDisposedInMethod(disposeAsync))
@@ -272,7 +278,7 @@ internal class FieldAndPropertyDeclarationAnalyzer : DiagnosticAnalyzer
         {
             context.ReportDiagnostic(Diagnostic.Create(Descriptors.IDISP008DoNotMixInjectedAndCreatedForMember, context.Node.GetLocation()));
         }
-        else
+        else if (!InitializeAndCleanup.InstanceCleanups(fieldOrProperty.ContainingType, context.CancellationToken).Any(x => IsDisposedInCleanup(x)))
         {
             var disposeAsync = DisposeMethod.FindDisposeAsync(fieldOrProperty.ContainingType, context.Compilation, Search.TopLevel);
             if (disposeAsync is { } &&
@@ -339,13 +345,14 @@ internal class FieldAndPropertyDeclarationAnalyzer : DiagnosticAnalyzer
 
         bool IsDisposedInStopAsync()
         {
-            if (InitializeAndCleanup.FindStopAsync(fieldOrProperty.ContainingType, context.SemanticModel, context.CancellationToken) is { } stopAsync)
-            {
-                using var walker = DisposeWalker.Borrow(stopAsync, context.SemanticModel, context.CancellationToken);
-                return Undisposed(created, walker).Count == 0;
-            }
+            return InitializeAndCleanup.FindStopAsync(fieldOrProperty.ContainingType, context.SemanticModel, context.CancellationToken) is { } stopAsync &&
+                   IsDisposedInCleanup(stopAsync);
+        }
 
-            return false;
+        bool IsDisposedInCleanup(MethodDeclarationSyntax cleanup)
+        {
+            using var walker = DisposeWalker.Borrow(cleanup, context.SemanticModel, context.CancellationToken);
+            return Undisposed(created, walker).Count == 0;
         }
 
         // NUnit disposes a fixture that implements IDisposable or IAsyncDisposable once, after OneTimeTearDown, so it is a valid cleanup for OneTimeSetUp.

@@ -22,6 +22,7 @@ A review of the ownership transfer features added in 5.0.0. All the problems it 
 * IDISP003 is no longer reported for an object initializer, such as `new P { Content = new A() }`, written inside the type it creates.
 * IDISP003 knows what a new instance holds before its object initializer runs: only what the initializer of the member and the constructor that is called have assigned. It is also reported when the constructor, the setter or the `init` accessor of the property has a body, and no longer because of another constructor.
 * IDISP003 is no longer reported for a `with` expression, such as `this with { Content = new A() }`: the original keeps its value. The exception is a copy constructor that creates the value, which is lost. In the copy constructor of a record, the initializers of the members no longer count, because it does not run them.
+* IDISP002 and IDISP006 accept a member created by its initializer or by the constructor and disposed in an NUnit `[OneTimeTearDown]` or an MSTest `[TestCleanup]` method, which run once for each instance: the fixture does not need to implement `IDisposable`. NUnit's `[TearDown]` is still not enough, because the tests share the instance by default.
 * **Package.** The `install.ps1` and `uninstall.ps1` scripts, only used by `packages.config` projects, are removed.
 
 #### 5.0.0

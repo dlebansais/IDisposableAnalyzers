@@ -192,6 +192,36 @@ internal static class InitializeAndCleanup
         }
     }
 
+    // The methods that a test framework calls once for each instance of the type, after its last test: they can dispose what the instance creates, in its initializers and constructor too.
+    // NUnit shares the instance between the tests by default, so TearDown is not one of them. MSTest creates an instance for each test.
+    internal static IEnumerable<MethodDeclarationSyntax> InstanceCleanups(INamedTypeSymbol type, CancellationToken cancellationToken)
+    {
+        foreach (var member in type.GetMembers())
+        {
+            if (member is IMethodSymbol { IsStatic: false } method &&
+                IsInstanceCleanup(method) &&
+                (method.PartialImplementationPart ?? method).TrySingleDeclaration(cancellationToken, out MethodDeclarationSyntax? declaration))
+            {
+                yield return declaration;
+            }
+        }
+
+        static bool IsInstanceCleanup(IMethodSymbol method)
+        {
+            // The attributes are inherited.
+            for (var current = method; current is { }; current = current.OverriddenMethod)
+            {
+                if (current.GetAttributes().Any(x => x.AttributeClass == KnownSymbols.NUnit.OneTimeTearDownAttribute ||
+                                                     x.AttributeClass == KnownSymbols.TestCleanupAttribute))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+    }
+
     internal static MethodDeclarationSyntax? FindStopAsync(INamedTypeSymbol type, SemanticModel semanticModel, CancellationToken cancellationToken)
     {
         foreach (var methodDeclaration in MethodDeclarations(type, cancellationToken))
