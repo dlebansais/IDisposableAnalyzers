@@ -1,5 +1,6 @@
 ﻿namespace IDisposableAnalyzers;
 
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
@@ -87,6 +88,11 @@ internal static partial class Disposable
             {
                 switch (parent)
                 {
+                    case WhileStatementSyntax whileStatement
+                        when node == whileStatement.Statement &&
+                             IsMovedToLocalIn(whileStatement.Condition, isTrue: true, out _):
+                        return true;
+
                     // Another run of the loop, or a jump to the label, can give another value to the symbol before the location.
                     case WhileStatementSyntax or DoStatementSyntax or ForStatementSyntax or CommonForEachStatementSyntax or LabeledStatementSyntax:
                     case AnonymousFunctionExpressionSyntax or LocalFunctionStatementSyntax or (MemberDeclarationSyntax and not GlobalStatementSyntax):
@@ -98,6 +104,24 @@ internal static partial class Disposable
                             isAssignedInResource)
                         {
                             return !isAssignedInResource;
+                        }
+
+                        break;
+                    case IfStatementSyntax ifStatement
+                        when node != ifStatement.Condition:
+                        if (IsMovedToLocalIn(ifStatement.Condition, node == ifStatement.Statement, out var isAssignedInCondition) ||
+                            isAssignedInCondition)
+                        {
+                            return !isAssignedInCondition;
+                        }
+
+                        break;
+                    case SwitchStatementSyntax switchStatement
+                        when node != switchStatement.Expression:
+                        if (IsMovedToLocalIn(switchStatement.Expression, isTrue: null, out var isAssignedInExpression) ||
+                            isAssignedInExpression)
+                        {
+                            return !isAssignedInExpression;
                         }
 
                         break;
@@ -127,6 +151,41 @@ internal static partial class Disposable
             return false;
         }
 
+        // The value is moved to a local by the condition of the statement that contains the location. The branch of the location is the one that runs when the condition is true or false.
+        bool IsMovedToLocalIn(ExpressionSyntax condition, bool? isTrue, out bool isAssigned)
+        {
+            isAssigned = false;
+            foreach (var identifier in condition.DescendantNodesAndSelf().OfType<IdentifierNameSyntax>().Reverse())
+            {
+                if (Value(identifier) is not { } value)
+                {
+                    continue;
+                }
+
+                if (IsAssigned(value))
+                {
+                    isAssigned = true;
+                    return false;
+                }
+
+                if (IsMovedToLocal(value, () => IsAlwaysEvaluatedInBranch(value, condition, isTrue)))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        // A local that gets the value owns it when it is disposed or given away. A pattern variable can only be used where its pattern matched, so the value was always read.
+        bool IsMovedToLocal(ExpressionSyntax value, Func<bool> isAlwaysEvaluated)
+        {
+            return !IsInAssignmentOfSymbol(value) &&
+                   FindHolder(value, location, Restart(recursion), out var isPatternVariable) is { } holder &&
+                   (isPatternVariable || isAlwaysEvaluated()) &&
+                   IsHandledByHolder(holder, value, location, recursion);
+        }
+
         bool IsGivenAwayIn(SyntaxNode statement, out bool isAssigned)
         {
             isAssigned = false;
@@ -143,7 +202,14 @@ internal static partial class Disposable
                     return false;
                 }
 
-                if (IsAlwaysEvaluated(value, statement) &&
+                if (IsMovedToLocal(value, () => IsAlwaysEvaluated(value, statement)))
+                {
+                    return true;
+                }
+
+                // The usages of a declared local are checked above, with their place before or after the location.
+                if (!IsInitializerOfLocal(value) &&
+                    IsAlwaysEvaluated(value, statement) &&
                     !IsInAssignmentOfSymbol(value) &&
                     (IsGivenToOwner(value) || IsHandedOff(value, recursion)))
                 {
@@ -153,6 +219,8 @@ internal static partial class Disposable
 
             return false;
         }
+
+        bool IsInitializerOfLocal(ExpressionSyntax value) => (Identity(value, Restart(recursion)) ?? value).Parent is EqualsValueClauseSyntax { Parent: VariableDeclaratorSyntax };
 
         // The assignment replaces the value after it is read.
         bool IsInAssignmentOfSymbol(ExpressionSyntax value)

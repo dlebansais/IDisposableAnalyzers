@@ -65,6 +65,7 @@ There is no diagnostic when something else owns the previous value, because disp
 
 * The new value owns it, as in the following example. The rule is the same for each branch of a conditional or `switch` expression, where the result can also be the previous value itself.
 * A statement that always runs before the assignment gave it away: it was passed to an owner such as a `StreamReader`, added to a collection, or assigned to a member.
+* It was moved to a local, with a declaration, an assignment or a pattern such as `this.stream is { } old`, and the local is disposed, returned or given away.
 
 ```c#
 Stream stream = File.OpenRead(path);
@@ -75,6 +76,15 @@ if (isCompressed)
 
 StreamReader reader = new StreamReader(stream);
 stream = null;
+```
+
+```c#
+public FileStream? Detach()
+{
+    FileStream? result = this.stream;
+    this.stream = null;
+    return result;
+}
 ```
 
 The previous value is still reported when it is not owned, such as with `leaveOpen: true`, or when it is given away in one branch only. When nothing disposes the new value, [IDISP001](IDISP001.md) is reported for it.
