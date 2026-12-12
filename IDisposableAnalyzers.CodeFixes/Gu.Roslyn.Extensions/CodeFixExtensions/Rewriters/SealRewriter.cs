@@ -100,6 +100,48 @@ public sealed class SealRewriter : CSharpSyntaxRewriter
     }
 
     /// <inheritdoc />
+    public override SyntaxNode VisitEventFieldDeclaration(EventFieldDeclarationSyntax node)
+    {
+        if (node is null)
+        {
+            throw new System.ArgumentNullException(nameof(node));
+        }
+
+        return TryUpdate(node.Modifiers, out var modifiers)
+            ? node.WithModifiers(modifiers)
+            : node;
+    }
+
+    /// <inheritdoc />
+    public override SyntaxNode VisitConstructorDeclaration(ConstructorDeclarationSyntax node)
+    {
+        if (node is null)
+        {
+            throw new System.ArgumentNullException(nameof(node));
+        }
+
+        return TryUpdate(node.Modifiers, out var modifiers)
+            ? node.WithModifiers(modifiers)
+            : node;
+    }
+
+    /// <inheritdoc />
+    public override SyntaxNode VisitIndexerDeclaration(IndexerDeclarationSyntax node)
+    {
+        if (node is null)
+        {
+            throw new System.ArgumentNullException(nameof(node));
+        }
+
+        if (TryUpdate(node.Modifiers, out var modifiers))
+        {
+            node = node.WithModifiers(modifiers);
+        }
+
+        return base.VisitIndexerDeclaration(node)!;
+    }
+
+    /// <inheritdoc />
     public override SyntaxNode VisitEventDeclaration(EventDeclarationSyntax node)
     {
         if (node is null)
@@ -146,10 +188,14 @@ public sealed class SealRewriter : CSharpSyntaxRewriter
                 return node;
             }
 
+            // The accessor of a private property cannot have an accessibility of its own (CS0273): remove private and private protected.
             if (parent.Modifiers.Any(SyntaxKind.PrivateKeyword) &&
                 node.Modifiers.TrySingle(x => x.IsKind(SyntaxKind.PrivateKeyword), out var modifier))
             {
-                return RemoveModifier(node, modifier);
+                node = RemoveModifier(node, modifier);
+                return node.Modifiers.TrySingle(x => x.IsKind(SyntaxKind.ProtectedKeyword), out modifier)
+                    ? RemoveModifier(node, modifier)
+                    : node;
             }
 
             // A protected internal property becomes internal: an internal accessor is then as accessible as the property (CS0273).
