@@ -34,6 +34,11 @@ internal static partial class Disposable
 
     private static bool Ignores(ExpressionSyntax candidate, Recursion recursion)
     {
+        if (IsSetupOrCheckOfSubstitute(candidate, recursion))
+        {
+            return false;
+        }
+
         using (var temp = Recursion.Borrow(recursion.ContainingType, recursion.SemanticModel, recursion.CancellationToken))
         {
             if (Disposes(candidate, temp))

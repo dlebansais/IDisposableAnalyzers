@@ -63,6 +63,16 @@ _ = cts.Token.Register(OnCancel); // Not reported.
 using var registration = token.Register(OnCancel); // A token from elsewhere: dispose the registration.
 ```
 
+## NSubstitute
+
+A call that configures or checks a substitute of [NSubstitute](https://nsubstitute.github.io/) creates nothing, so it is not reported.
+
+```c#
+factory.Create().Returns(disposable); // Not reported.
+factory.Received(1).Create(); // Not reported.
+Received.InOrder(() => { factory.Create(); }); // Not reported.
+```
+
 <!-- start generated config severity -->
 ## Configure severity
 
