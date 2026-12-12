@@ -34,7 +34,7 @@ internal static partial class Disposable
                     return true;
                 }
 
-                if (IsDisposedByInstanceMethod(invocation))
+                if (IsDisposedByHelper(invocation))
                 {
                     return true;
                 }
@@ -137,20 +137,24 @@ internal static partial class Disposable
                    MemberPath.Equals(resource, assigned);
         }
 
-        bool IsDisposedByInstanceMethod(InvocationExpressionSyntax invocation)
+        bool IsDisposedByHelper(InvocationExpressionSyntax invocation)
         {
             // A method of the same instance, such as Close() or Reset(), that disposes the member and does not assign it a new created value.
             // A captured parameter of a primary constructor is like a field, the methods of the instance do not see another parameter.
-            if (symbol is not (IFieldSymbol { IsStatic: false } or IPropertySymbol { IsStatic: false } or IParameterSymbol) ||
-                invocation.Expression is not (IdentifierNameSyntax or MemberAccessExpressionSyntax { Expression: ThisExpressionSyntax or BaseExpressionSyntax }) ||
-                semanticModel.GetSymbolSafe(invocation, cancellationToken) is not IMethodSymbol { IsStatic: false } method ||
+            // A static method has no instance, it can only dispose a static member. It cannot be overridden and can be called with the name of its type.
+            if (symbol is not (IFieldSymbol or IPropertySymbol or IParameterSymbol) ||
+                semanticModel.GetSymbolSafe(invocation, cancellationToken) is not IMethodSymbol method ||
+                (method.IsStatic && !symbol.IsStatic) ||
+                (!method.IsStatic && !IsCalledOnThis(invocation)) ||
                 IsOverridable(invocation, method) ||
                 !method.TrySingleDeclaration(cancellationToken, out MethodDeclarationSyntax? declaration))
             {
                 return false;
             }
 
-            using var disposeWalker = DisposeWalker.Borrow(declaration, semanticModel, cancellationToken);
+            // The static methods that the helper calls can dispose or assign a static member too.
+            var searchScope = symbol.IsStatic ? SearchScope.Type : SearchScope.Instance;
+            using var disposeWalker = DisposeWalker.Borrow(declaration, searchScope, semanticModel, cancellationToken);
             if (!disposeWalker.Invocations.Any(x => !IsInNestedAnonymousFunction(x.Invocation, declaration) &&
                                                     x.IsDisposing(symbol, semanticModel, cancellationToken)) &&
                 !disposeWalker.UsingStatements.Any(x => !IsInNestedAnonymousFunction(x, declaration) &&
@@ -159,9 +163,11 @@ internal static partial class Disposable
                 return false;
             }
 
-            using var assignmentWalker = AssignmentExecutionWalker.For(symbol, declaration, SearchScope.Instance, semanticModel, cancellationToken);
+            using var assignmentWalker = AssignmentExecutionWalker.For(symbol, declaration, searchScope, semanticModel, cancellationToken);
             return !assignmentWalker.Assignments.Any(x => IsCreation(x.Right, semanticModel, cancellationToken));
         }
+
+        static bool IsCalledOnThis(InvocationExpressionSyntax invocation) => invocation.Expression is IdentifierNameSyntax or MemberAccessExpressionSyntax { Expression: ThisExpressionSyntax or BaseExpressionSyntax };
 
         bool IsOverridable(InvocationExpressionSyntax invocation, IMethodSymbol method)
         {

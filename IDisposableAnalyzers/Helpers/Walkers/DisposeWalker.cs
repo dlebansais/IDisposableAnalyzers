@@ -66,7 +66,12 @@ internal sealed class DisposeWalker : ExecutionWalker<DisposeWalker>
 
     internal static DisposeWalker Borrow(MethodDeclarationSyntax disposeMethod, SemanticModel semanticModel, CancellationToken cancellationToken)
     {
-        return BorrowAndVisit(disposeMethod, SearchScope.Instance, semanticModel, cancellationToken, () => new DisposeWalker());
+        return Borrow(disposeMethod, SearchScope.Instance, semanticModel, cancellationToken);
+    }
+
+    internal static DisposeWalker Borrow(MethodDeclarationSyntax disposeMethod, SearchScope scope, SemanticModel semanticModel, CancellationToken cancellationToken)
+    {
+        return BorrowAndVisit(disposeMethod, scope, semanticModel, cancellationToken, () => new DisposeWalker());
     }
 
     internal bool IsMemberDisposed(ISymbol member)
