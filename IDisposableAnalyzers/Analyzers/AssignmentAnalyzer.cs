@@ -48,6 +48,11 @@ internal class AssignmentAnalyzer : DiagnosticAnalyzer
                 return true;
             }
 
+            if (InitializeAndCleanup.IsFirstValueInInitializeAndDisposed(fieldOrProperty, location, semanticModel, cancellationToken))
+            {
+                return true;
+            }
+
             if (Disposable.IsAssignedWithInjected(fieldOrProperty.Symbol, location, semanticModel, cancellationToken))
             {
                 return true;
@@ -408,7 +413,7 @@ internal class AssignmentAnalyzer : DiagnosticAnalyzer
             if (symbol is not ILocalSymbol ||
                 !symbol.TrySingleDeclaration(cancellationToken, out VariableDeclaratorSyntax? declarator) ||
                 declarator is not { Parent.Parent: LocalDeclarationStatementSyntax { Parent: { } parent } } ||
-                (declarator.Initializer is { } initializer && !IsNull(initializer.Value)))
+                (declarator.Initializer is { } initializer && !NullValue.Is(initializer.Value)))
             {
                 return false;
             }
@@ -437,7 +442,7 @@ internal class AssignmentAnalyzer : DiagnosticAnalyzer
             {
                 if (node.SpanStart < context.SpanStart &&
                     IsGivenValueBy(node) &&
-                    CanRunAfter(node))
+                    Branch.CanRunAfter(context, node))
                 {
                     return true;
                 }
@@ -450,61 +455,13 @@ internal class AssignmentAnalyzer : DiagnosticAnalyzer
                 return node switch
                 {
                     AssignmentExpressionSyntax { Left: TupleExpressionSyntax tuple } => tuple.DescendantNodes().OfType<ArgumentSyntax>().Any(x => IsSymbol(x.Expression)),
-                    AssignmentExpressionSyntax assignment => IsSymbol(assignment.Left) && !IsNull(assignment.Right),
+                    AssignmentExpressionSyntax assignment => IsSymbol(assignment.Left) && !NullValue.Is(assignment.Right),
                     ArgumentSyntax argument => !argument.RefKindKeyword.IsKind(SyntaxKind.None) &&
                                                !argument.RefKindKeyword.IsKind(SyntaxKind.InKeyword) &&
                                                IsSymbol(argument.Expression),
                     _ => false,
                 };
             }
-        }
-
-        bool IsNull(ExpressionSyntax expression)
-        {
-            return semanticModel.GetConstantValue(expression, cancellationToken) is { HasValue: true, Value: null };
-        }
-
-        // False when the earlier node is in another branch than the context, or in a block that exits.
-        bool CanRunAfter(SyntaxNode earlier)
-        {
-            var isExiting = false;
-            var child = earlier;
-            foreach (var ancestor in earlier.Ancestors())
-            {
-                if (IsAround(ancestor))
-                {
-                    return ancestor switch
-                    {
-                        IfStatementSyntax { Else: { } elseClause } candidate
-                            when child == candidate.Statement => !IsAround(elseClause),
-                        ConditionalExpressionSyntax conditional
-                            when child == conditional.WhenTrue => !IsAround(conditional.WhenFalse),
-                        SwitchStatementSyntax => child is not SwitchSectionSyntax,
-                        SwitchExpressionSyntax => child is not SwitchExpressionArmSyntax,
-                        TryStatementSyntax => true,
-                        _ => !isExiting,
-                    };
-                }
-
-                switch (ancestor)
-                {
-                    case AnonymousFunctionExpressionSyntax:
-                    case LocalFunctionStatementSyntax:
-                    case MemberDeclarationSyntax:
-                        return true;
-                    case TryStatementSyntax { Catches.Count: > 0 }:
-                        isExiting = false;
-                        break;
-                    case StatementSyntax statement
-                        when IsExit(statement):
-                        isExiting = true;
-                        break;
-                }
-
-                child = ancestor;
-            }
-
-            return true;
         }
 
         bool IsAfterNotNullGuard()
@@ -522,7 +479,7 @@ internal class AssignmentAnalyzer : DiagnosticAnalyzer
                             }
 
                             if (statement is IfStatementSyntax { Else: null } guard &&
-                                IsExit(guard.Statement) &&
+                                Branch.IsExit(guard.Statement) &&
                                 IsNotNullCheck(guard.Condition) &&
                                 !IsAssignedAfter(guard, block))
                             {
@@ -543,18 +500,6 @@ internal class AssignmentAnalyzer : DiagnosticAnalyzer
             }
 
             return false;
-        }
-
-        static bool IsExit(StatementSyntax statement)
-        {
-            return statement switch
-            {
-                ReturnStatementSyntax or ThrowStatementSyntax => true,
-                BlockSyntax { Statements: { Count: > 0 } statements } block
-                    => statements.Last() is ReturnStatementSyntax or ThrowStatementSyntax &&
-                       !block.DescendantNodes().Any(x => x is BreakStatementSyntax or ContinueStatementSyntax or GotoStatementSyntax),
-                _ => false,
-            };
         }
 
         // True when the symbol is null if the condition is false.
@@ -593,7 +538,7 @@ internal class AssignmentAnalyzer : DiagnosticAnalyzer
                 if (IsSymbol(assignment.Left) &&
                     assignment.SpanStart > guard.Span.End &&
                     assignment.SpanStart < context.SpanStart &&
-                    CanRunAfter(assignment))
+                    Branch.CanRunAfter(context, assignment))
                 {
                     return true;
                 }

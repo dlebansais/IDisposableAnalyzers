@@ -78,6 +78,26 @@ while (stream is null && retries-- > 0)
 
 The assignment is still reported when a loop that does not check the value is between the condition and the assignment, because it can run more than once.
 
+## Test classes
+
+There is no diagnostic for a member that a setup method assigns when the matching cleanup method disposes it, because the framework runs the cleanup method before the next call of the setup method. This is the case of `[SetUp]` and `[TearDown]`, `[OneTimeSetUp]` and `[OneTimeTearDown]` with NUnit, and of `[TestInitialize]` and `[TestCleanup]`, `[ClassInitialize]` and `[ClassCleanup]` with MSTest.
+
+The cleanup method can set the member to null after disposing it, and the setup method can assign it in several branches, or in a private method that is called only there.
+
+```c#
+[SetUp]
+public void SetUp() => this.stream = File.OpenRead("file.txt");
+
+[TearDown]
+public void TearDown()
+{
+    this.stream?.Dispose();
+    this.stream = null;
+}
+```
+
+An assignment in another method, such as a test, is reported.
+
 ## Previous value with another owner
 
 There is no diagnostic when something else owns the previous value, because disposing it would break its new owner:

@@ -113,8 +113,15 @@ internal class FieldAndPropertyDeclarationAnalyzer : DiagnosticAnalyzer
                     context.ReportDiagnostic(Diagnostic.Create(Descriptors.IDISP002DisposeMember, context.Node.GetLocation()));
                 }
             }
-            else if (Disposable.IsAnyCachedOrInjected(recursive, context.SemanticModel, context.CancellationToken) ||
-                     (!isAcquiring && IsMutableFromOutside(member)))
+            else if (Disposable.IsAnyCachedOrInjected(recursive, context.SemanticModel, context.CancellationToken))
+            {
+                context.ReportDiagnostic(Diagnostic.Create(Descriptors.IDISP008DoNotMixInjectedAndCreatedForMember, context.Node.GetLocation()));
+            }
+            else if (InitializeAndCleanup.IsGivenValueInInitializeAndDisposed(member, context.SemanticModel, context.CancellationToken))
+            {
+                return;
+            }
+            else if (!isAcquiring && IsMutableFromOutside(member))
             {
                 context.ReportDiagnostic(Diagnostic.Create(Descriptors.IDISP008DoNotMixInjectedAndCreatedForMember, context.Node.GetLocation()));
             }

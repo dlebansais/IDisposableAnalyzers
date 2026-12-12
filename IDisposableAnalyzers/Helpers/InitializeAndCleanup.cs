@@ -10,7 +10,7 @@ using Gu.Roslyn.AnalyzerExtensions;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 
-internal static class InitializeAndCleanup
+internal static partial class InitializeAndCleanup
 {
     internal static bool IsAssignedAndDisposed(FieldOrProperty fieldOrProperty, TypeDeclarationSyntax scope, SemanticModel semanticModel, CancellationToken cancellationToken)
     {
@@ -109,6 +109,11 @@ internal static class InitializeAndCleanup
     // NUnit disposes a fixture that implements IDisposable or IAsyncDisposable once, after OneTimeTearDown, so it is a valid cleanup for OneTimeSetUp.
     internal static bool IsDisposedInFixtureDispose(FieldOrProperty fieldOrProperty, MethodDeclarationSyntax initialize, SemanticModel semanticModel, CancellationToken cancellationToken)
     {
+        return IsDisposedInFixtureDispose(fieldOrProperty, initialize, isNullAssignmentIgnored: false, semanticModel, cancellationToken);
+    }
+
+    internal static bool IsDisposedInFixtureDispose(FieldOrProperty fieldOrProperty, MethodDeclarationSyntax initialize, bool isNullAssignmentIgnored, SemanticModel semanticModel, CancellationToken cancellationToken)
+    {
         return Attribute.TryFind(initialize, KnownSymbols.NUnit.OneTimeSetUpAttribute, semanticModel, cancellationToken, out _) &&
                (IsDisposedIn(DisposeMethod.FindFirst(fieldOrProperty.ContainingType, semanticModel.Compilation, Search.TopLevel)) ||
                 IsDisposedIn(DisposeMethod.FindDisposeAsync(fieldOrProperty.ContainingType, semanticModel.Compilation, Search.TopLevel)));
@@ -116,7 +121,8 @@ internal static class InitializeAndCleanup
         bool IsDisposedIn(IMethodSymbol? dispose)
         {
             return dispose is { } &&
-                   DisposableMember.IsDisposed(fieldOrProperty, dispose, semanticModel, cancellationToken);
+                   dispose.TrySingleMethodDeclaration(cancellationToken, out var declaration) &&
+                   DisposableMember.IsDisposed(fieldOrProperty, declaration, isNullAssignmentIgnored, semanticModel, cancellationToken);
         }
     }
 
