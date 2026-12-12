@@ -32,4 +32,44 @@ internal static partial class Diagnostics
             """;
         RoslynAssert.Diagnostics(new CreationAnalyzer(), ExpectedDiagnostic.Create(Descriptors.IDISP004DoNotIgnoreCreated), factory, code);
     }
+
+    [TestCase("IFactory factory", "factory.Create()")]
+    [TestCase("IFactory factory", "factory.OpenNamed(string.Empty)")]
+    [TestCase("FactoryBase factory", "factory.Create()")]
+    public static void ArgumentCreatedByMethodWithoutBody(string parameter, string expression)
+    {
+        var factory = """
+            namespace N
+            {
+                using System;
+
+                public interface IFactory
+                {
+                    IDisposable Create();
+
+                    IDisposable OpenNamed(string name);
+                }
+
+                public abstract class FactoryBase
+                {
+                    public abstract IDisposable Create();
+                }
+            }
+            """;
+
+        var code = """
+            namespace N
+            {
+                using System;
+
+                public class C
+                {
+                    public int M(IFactory factory) => Use(↓EXPRESSION);
+
+                    private static int Use(IDisposable disposable) => disposable.GetHashCode();
+                }
+            }
+            """.AssertReplace("IFactory factory", parameter).AssertReplace("EXPRESSION", expression);
+        RoslynAssert.Diagnostics(new CreationAnalyzer(), ExpectedDiagnostic.Create(Descriptors.IDISP004DoNotIgnoreCreated), factory, code);
+    }
 }

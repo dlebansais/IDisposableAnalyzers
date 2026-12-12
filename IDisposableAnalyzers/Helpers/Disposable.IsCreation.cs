@@ -203,22 +203,6 @@ internal static partial class Disposable
             return true;
         }
 
-        if (candidate.Parent is ArgumentSyntax arg &&
-            semanticModel.Compilation.ContainsSyntaxTree(arg.SyntaxTree))
-        {
-            // arg may originate from another syntax tree during recursion; use the model for its tree.
-            // Guard with ContainsSyntaxTree: in multi-targeted compilations the tree can belong to a
-            // different compilation, and GetSemanticModel/GetSymbolInfo would otherwise throw (AD0001).
-            var argModel = semanticModel.SyntaxTree == arg.SyntaxTree
-                ? semanticModel
-                : semanticModel.Compilation.GetSemanticModel(arg.SyntaxTree);
-            if (argModel.GetSymbolInfo(arg.Expression, cancellationToken).Symbol is IMethodSymbol { IsAbstract: true } methodSymbol &&
-                IsAssignableFrom(methodSymbol.ReturnType, argModel.Compilation))
-            {
-                return true;
-            }
-        }
-
         using var recursive = RecursiveValues.Borrow(new[] { candidate }, semanticModel, cancellationToken);
         return IsAnyCreation(recursive, semanticModel, cancellationToken);
     }
