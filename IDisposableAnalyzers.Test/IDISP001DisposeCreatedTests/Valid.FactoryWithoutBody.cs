@@ -66,6 +66,32 @@ internal static partial class Valid<T>
         }
         """;
 
+    private const string TupleFactoryTypes = """
+        namespace N
+        {
+            using System.Threading.Tasks;
+
+            public interface ITupleFactory
+            {
+                (Disposable A, Disposable B) CreatePair();
+
+                System.Tuple<Disposable, Disposable> CreateReferencePair();
+
+                (int Number, Disposable B) OpenNumbered();
+
+                (object A, object B) CreateObjects();
+
+                (Disposable A, Disposable B) GetPair();
+
+                Task<(Disposable A, Disposable B)> CreatePairAsync();
+
+                ValueTask<(Disposable A, Disposable B)> OpenPairAsync();
+
+                Task<(Disposable A, Disposable B)> GetPairAsync();
+            }
+        }
+        """;
+
     // https://github.com/DotNetAnalyzers/IDisposableAnalyzers/issues/521
     [TestCase("IFactory factory", "factory.Current")]
     [TestCase("IFactory factory", "factory.Get()")]
@@ -207,5 +233,37 @@ internal static partial class Valid<T>
             }
             """;
         RoslynAssert.Valid(Analyzer, FactoryTypes, template, code);
+    }
+
+    [TestCase("var pair = factory.GetPair();", "pair.Item2")]
+    [TestCase("var pair = factory.CreateObjects();", "pair.Item2")]
+    [TestCase("var pair = await factory.GetPairAsync();", "pair.Item2")]
+    [TestCase("var pair = Wrapped(factory);", "pair.Item2")]
+    [TestCase("var (a, b) = factory.GetPair();", "b")]
+    [TestCase("var (a, b) = factory.CreateObjects();", "b")]
+    [TestCase("var (a, b) = await factory.GetPairAsync();", "b")]
+    [TestCase("var (a, b) = Wrapped(factory);", "b")]
+    [TestCase("var (number, b) = factory.OpenNumbered(); b.Dispose();", "number")]
+    public static void TupleFromFactoryWithoutBody(string statement, string use)
+    {
+        var code = """
+            namespace N
+            {
+                using System.Threading.Tasks;
+
+                public static class C
+                {
+                    public static async Task<string?> M(ITupleFactory factory)
+                    {
+                        await Task.Yield();
+                        STATEMENT
+                        return USE.ToString();
+                    }
+
+                    private static (Disposable A, Disposable B) Wrapped(ITupleFactory factory) => factory.GetPair();
+                }
+            }
+            """.AssertReplace("STATEMENT", statement).AssertReplace("USE", use);
+        RoslynAssert.Valid(Analyzer, FactoryTypes, TupleFactoryTypes, code);
     }
 }

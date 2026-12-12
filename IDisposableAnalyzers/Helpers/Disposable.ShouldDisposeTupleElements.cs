@@ -183,7 +183,7 @@ internal static partial class Disposable
     }
 
     // The values that a method, a local function, a property or an awaited task returns at this position of the tuple it returns: the element of each returned
-    // tuple literal, Tuple.Create(...) or new Tuple<...>(...). A method without source has no values: isCreatedBySignature is true when its signature says that it creates the element.
+    // tuple literal, Tuple.Create(...) or new Tuple<...>(...). A method without source, or an interface or abstract method named as creating, has no values: isCreatedBySignature is true when its signature says that it creates the element.
     private static List<ExpressionSyntax> ReturnedTupleElementValues(ExpressionSyntax value, int count, int position, SemanticModel semanticModel, CancellationToken cancellationToken, out bool isCreatedBySignature)
     {
         var values = new List<ExpressionSyntax>();
@@ -199,7 +199,8 @@ internal static partial class Disposable
                 }
             }
             else if (returned is InvocationExpressionSyntax &&
-                     semanticModel.GetSymbolSafe(returned, cancellationToken) is IMethodSymbol { DeclaringSyntaxReferences.Length: 0 } method)
+                     semanticModel.GetSymbolSafe(returned, cancellationToken) is IMethodSymbol method &&
+                     (method.DeclaringSyntaxReferences.IsEmpty || IsFactoryWithoutBody(method)))
             {
                 isCreatedBySignature |= IsMethodCreatingTupleElement(method, count, position, semanticModel.Compilation);
             }

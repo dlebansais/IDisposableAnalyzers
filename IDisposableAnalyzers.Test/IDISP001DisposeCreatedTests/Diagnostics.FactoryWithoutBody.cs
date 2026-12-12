@@ -71,6 +71,32 @@ internal static partial class Diagnostics
             }
             """;
 
+        private const string TupleTypes = """
+            namespace N
+            {
+                using System.Threading.Tasks;
+
+                public interface ITupleFactory
+                {
+                    (Disposable A, Disposable B) CreatePair();
+
+                    System.Tuple<Disposable, Disposable> CreateReferencePair();
+
+                    (int Number, Disposable B) OpenNumbered();
+
+                    (object A, object B) CreateObjects();
+
+                    (Disposable A, Disposable B) GetPair();
+
+                    Task<(Disposable A, Disposable B)> CreatePairAsync();
+
+                    ValueTask<(Disposable A, Disposable B)> OpenPairAsync();
+
+                    Task<(Disposable A, Disposable B)> GetPairAsync();
+                }
+            }
+            """;
+
         // https://github.com/DotNetAnalyzers/IDisposableAnalyzers/issues/521
         [TestCase("IFactory factory", "factory.Create()")]
         [TestCase("IFactory factory", "factory.CreateNamed(string.Empty)")]
@@ -239,6 +265,56 @@ internal static partial class Diagnostics
                 }
                 """;
             RoslynAssert.Diagnostics(Analyzer, ExpectedDiagnostic, Types, template, code);
+        }
+
+        [TestCase("↓var pair = factory.CreatePair();")]
+        [TestCase("↓var pair = factory.CreateReferencePair();")]
+        [TestCase("↓var pair = factory.OpenNumbered();")]
+        [TestCase("↓var pair = await factory.CreatePairAsync();")]
+        [TestCase("↓var pair = await factory.OpenPairAsync().ConfigureAwait(false);")]
+        [TestCase("↓var pair = Wrapped(factory);")]
+        public static void Tuple(string statement)
+        {
+            RoslynAssert.Diagnostics(Analyzer, ExpectedDiagnostic, Types, TupleTypes, TupleCode(statement, "pair.Item2"));
+        }
+
+        [TestCase("var (↓a, ↓b) = factory.CreatePair();")]
+        [TestCase("var (number, ↓b) = factory.OpenNumbered();")]
+        [TestCase("var (↓a, ↓b) = await factory.CreatePairAsync();")]
+        [TestCase("var (↓a, ↓b) = await factory.OpenPairAsync().ConfigureAwait(false);")]
+        [TestCase("var (↓a, ↓b) = Wrapped(factory);")]
+        public static void DeconstructedTuple(string statement)
+        {
+            RoslynAssert.Diagnostics(new AssignmentAnalyzer(), ExpectedDiagnostic, Types, TupleTypes, TupleCode(statement, "b"));
+        }
+
+        [Test]
+        public static void DeconstructedReferenceTuple()
+        {
+            var code = TupleCode("var (↓a, ↓b) = factory.CreateReferencePair();", "b").AssertReplace("using System.Threading.Tasks;", "using System;\n    using System.Threading.Tasks;");
+            RoslynAssert.Diagnostics(new AssignmentAnalyzer(), ExpectedDiagnostic, Types, TupleTypes, code);
+        }
+
+        private static string TupleCode(string statement, string use)
+        {
+            return """
+                namespace N
+                {
+                    using System.Threading.Tasks;
+
+                    public static class C
+                    {
+                        public static async Task<string?> M(ITupleFactory factory)
+                        {
+                            await Task.Yield();
+                            STATEMENT
+                            return USE.ToString();
+                        }
+
+                        public static (Disposable A, Disposable B) Wrapped(ITupleFactory factory) => factory.CreatePair();
+                    }
+                }
+                """.AssertReplace("STATEMENT", statement).AssertReplace("USE", use);
         }
     }
 }
