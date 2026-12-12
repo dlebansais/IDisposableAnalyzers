@@ -258,4 +258,49 @@ namespace N
 }".AssertReplace("var stream = File.OpenRead(string.Empty); this.cache = stream; stream = File.OpenRead(string.Empty); return stream;", statements);
         RoslynAssert.Diagnostics(Analyzer, ExpectedDiagnostic, code);
     }
+
+    [TestCase("var created = new MemoryStream(); return created;")]
+    [TestCase("var created = new MemoryStream(); this.stream = created; created = new MemoryStream(); return created;")]
+    public static void CreatedLocalNotCachedInOtherFileOfPartialType(string statements)
+    {
+        var part1 = @"
+namespace N
+{
+    using System;
+    using System.IO;
+
+    public sealed partial class C : IDisposable
+    {
+        private Stream? stream;
+
+        public Stream ↓M(bool b) => this.Get(b);
+
+        public void Dispose()
+        {
+            this.stream?.Dispose();
+            this.stream = null;
+        }
+    }
+}";
+
+        var part2 = @"
+namespace N
+{
+    using System.IO;
+
+    public sealed partial class C
+    {
+        private Stream ↓Get(bool b)
+        {
+            if (b && this.stream is not null)
+            {
+                return this.stream;
+            }
+
+            var created = new MemoryStream(); return created;
+        }
+    }
+}".AssertReplace("var created = new MemoryStream(); return created;", statements);
+        RoslynAssert.Diagnostics(Analyzer, ExpectedDiagnostic, part1, part2);
+    }
 }
