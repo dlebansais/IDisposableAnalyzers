@@ -39,6 +39,8 @@ The code fix that adds `using` is not offered when its result would be wrong:
 - The local is assigned again, or passed by `ref` or `out`, after its declaration. A `using` local is read-only.
 - The value is assigned to a local that is read outside the statements that the `using` statement would contain, such as after the `try` or `if` block.
 - The value is returned, stored in a member or a collection, or given away, even in one branch only. Dispose it on the other paths instead.
+- The value is an `out` or `ref` argument of a call that is not the condition of an `if` statement, as in `TryOpen(path, out var stream);`. Add `using (stream)` after the call.
+- The type of the local is not disposable, such as `object`.
 
 ## IAsyncDisposable
 

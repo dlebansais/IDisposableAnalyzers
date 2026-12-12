@@ -21,19 +21,39 @@ internal static class LocalFlow
         return References(local, scope, semanticModel, cancellationToken).Any(x => IsWrite(x, semanticModel, cancellationToken));
     }
 
+    // x = y = value and y = value in x = y = value.
+    internal static IEnumerable<AssignmentExpressionSyntax> Assignments(ExpressionSyntax expression)
+    {
+        while (true)
+        {
+            switch (expression)
+            {
+                case ParenthesizedExpressionSyntax parenthesized:
+                    expression = parenthesized.Expression;
+                    break;
+                case AssignmentExpressionSyntax assignment:
+                    yield return assignment;
+                    expression = assignment.Right;
+                    break;
+                default:
+                    yield break;
+            }
+        }
+    }
+
     // The locals and parameters that receive the value of x = y = value.
     internal static IEnumerable<ISymbol> Assigned(ExpressionSyntax expression, SemanticModel semanticModel, CancellationToken cancellationToken)
     {
-        return Targets(expression).Select(x => semanticModel.GetSymbolInfo(x, cancellationToken).Symbol)
-                                  .Where(x => x is ILocalSymbol or IParameterSymbol)
-                                  .OfType<ISymbol>();
+        return Assignments(expression).Select(x => semanticModel.GetSymbolInfo(x.Left, cancellationToken).Symbol)
+                                      .Where(x => x is ILocalSymbol or IParameterSymbol)
+                                      .OfType<ISymbol>();
     }
 
     // True for a field, a property or an element of a collection, which keeps the value.
     internal static bool IsAssignedToMember(ExpressionSyntax expression, SemanticModel semanticModel, CancellationToken cancellationToken)
     {
-        return Targets(expression).Any(x => x is ElementAccessExpressionSyntax ||
-                                            semanticModel.GetSymbolInfo(x, cancellationToken).Symbol is IFieldSymbol or IPropertySymbol);
+        return Assignments(expression).Any(x => x.Left is ElementAccessExpressionSyntax ||
+                                                semanticModel.GetSymbolInfo(x.Left, cancellationToken).Symbol is IFieldSymbol or IPropertySymbol);
     }
 
     // True when the statements, from the first one to the end of their block, return or store the value, or give it to another local that is read outside these statements.
@@ -133,26 +153,6 @@ internal static class LocalFlow
             return isInside(reference)
                 ? other != function && other is LocalFunctionStatementSyntax
                 : other != function || isCaptured;
-        }
-    }
-
-    // x and y in x = y = value.
-    private static IEnumerable<ExpressionSyntax> Targets(ExpressionSyntax expression)
-    {
-        while (true)
-        {
-            switch (expression)
-            {
-                case ParenthesizedExpressionSyntax parenthesized:
-                    expression = parenthesized.Expression;
-                    break;
-                case AssignmentExpressionSyntax assignment:
-                    yield return assignment.Left;
-                    expression = assignment.Right;
-                    break;
-                default:
-                    yield break;
-            }
         }
     }
 

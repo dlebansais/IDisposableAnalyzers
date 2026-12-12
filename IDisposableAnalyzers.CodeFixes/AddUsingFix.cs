@@ -89,7 +89,8 @@ internal class AddUsingFix : DocumentEditorCodeFixProvider
                 }
                 else if (syntaxRoot is { } &&
                          syntaxRoot.TryFindNodeOrAncestor(diagnostic, out StatementSyntax? statement) &&
-                         !DeclaresNotDisposable(statement, semanticModel, context.CancellationToken) &&
+                         IsResource(diagnostic, statement) &&
+                         !IsNotDisposable(statement, semanticModel, context.CancellationToken) &&
                          TryGetAwaitKeyword(statement, DisposedExpression(statement), semanticModel, context.CancellationToken, out var awaitKeyword))
                 {
                     switch (statement)
@@ -212,18 +213,31 @@ internal class AddUsingFix : DocumentEditorCodeFixProvider
         };
     }
 
-    // A tuple, a nullable tuple or object is not disposable: the diagnostic is about the created elements of a tuple, and using on such a local does not compile.
-    private static bool DeclaresNotDisposable(StatementSyntax statement, SemanticModel? semanticModel, CancellationToken cancellationToken)
+    // The using statement disposes the value of the declaration or of the assignment. The diagnostic can also be about an argument, or about an assignment in a lambda, which it would not dispose.
+    private static bool IsResource(Diagnostic diagnostic, StatementSyntax statement)
+    {
+        return statement switch
+        {
+            LocalDeclarationStatementSyntax { Declaration: { } declaration } => declaration.Span == diagnostic.Location.SourceSpan,
+            ExpressionStatementSyntax { Expression: { } expression } => LocalFlow.Assignments(expression).Any(x => x.Span == diagnostic.Location.SourceSpan),
+            _ => false,
+        };
+    }
+
+    // A tuple, a nullable tuple or object is not disposable: the diagnostic is about the created elements of a tuple or about the created value, and using on such a local does not compile.
+    private static bool IsNotDisposable(StatementSyntax statement, SemanticModel? semanticModel, CancellationToken cancellationToken)
     {
         // A deconstruction such as var (a, b) = ... cannot be the resource of a using statement.
-        if (statement is ExpressionStatementSyntax { Expression: AssignmentExpressionSyntax { Left: TupleExpressionSyntax or DeclarationExpressionSyntax } })
-        {
-            return true;
-        }
+        return statement is ExpressionStatementSyntax { Expression: AssignmentExpressionSyntax { Left: TupleExpressionSyntax or DeclarationExpressionSyntax } } ||
+               (semanticModel is { } &&
+                DisposedExpression(statement) is { } disposed &&
+                IsNotDisposable(semanticModel.GetTypeInfo(disposed, cancellationToken).Type, semanticModel.Compilation));
+    }
 
-        return statement is LocalDeclarationStatementSyntax { Declaration.Type: { } type } &&
-               semanticModel?.GetTypeInfo(type, cancellationToken).Type is { } localType and not (IErrorTypeSymbol or IDynamicTypeSymbol or ITypeParameterSymbol) &&
-               !Disposable.IsAssignableFrom(localType, semanticModel.Compilation);
+    private static bool IsNotDisposable(ITypeSymbol? type, Compilation compilation)
+    {
+        return type is { } and not (IErrorTypeSymbol or IDynamicTypeSymbol or ITypeParameterSymbol) &&
+               !Disposable.IsAssignableFrom(type, compilation);
     }
 
     // A value of a type that implements only IAsyncDisposable needs await using, which is only possible in an async function.
@@ -302,6 +316,7 @@ internal class AddUsingFix : DocumentEditorCodeFixProvider
     {
         return semanticModel is { } &&
                semanticModel.TryGetSymbol(argument.Expression, cancellationToken, out var symbol) &&
+               !IsNotDisposable(semanticModel.GetTypeInfo(argument.Expression, cancellationToken).Type, semanticModel.Compilation) &&
                !LocalFlow.IsWritten(symbol, ifStatement.Statement, semanticModel, cancellationToken) &&
                !LocalFlow.IsReadAfter(symbol, ifStatement, semanticModel, cancellationToken) &&
                !(ifStatement.Statement is BlockSyntax { Statements: { Count: > 0 } statements } &&
