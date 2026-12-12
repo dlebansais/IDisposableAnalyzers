@@ -33,6 +33,38 @@ public sealed class SealRewriter : CSharpSyntaxRewriter
         return Default.SealCore(classDeclaration);
     }
 
+    /// <summary>
+    /// Add the sealed modifier, before partial if there is one.
+    /// The comments and directives before <paramref name="type"/> stay before its first modifier.
+    /// </summary>
+    /// <typeparam name="T">The type of the declaration.</typeparam>
+    /// <param name="type">The <see cref="TypeDeclarationSyntax"/>.</param>
+    /// <returns><paramref name="type"/> with the sealed modifier.</returns>
+    public static T AddSealed<T>(T type)
+        where T : TypeDeclarationSyntax
+    {
+        if (type is null)
+        {
+            throw new System.ArgumentNullException(nameof(type));
+        }
+
+        var modifier = SyntaxFactory.Token(SyntaxKind.SealedKeyword);
+        var index = type.Modifiers.IndexOf(SyntaxKind.PartialKeyword);
+        if (index < 0)
+        {
+            index = type.Modifiers.Count;
+        }
+
+        if (index == 0)
+        {
+            var first = type.Modifiers.Any() ? type.Modifiers[0] : type.Keyword;
+            modifier = modifier.WithLeadingTrivia(first.LeadingTrivia);
+            type = type.ReplaceToken(first, first.WithLeadingTrivia());
+        }
+
+        return (T)type.WithModifiers(type.Modifiers.Insert(index, modifier));
+    }
+
     /// <inheritdoc />
     public override SyntaxNode VisitClassDeclaration(ClassDeclarationSyntax node) => UpdateNestedType(node);
 
@@ -117,7 +149,7 @@ public sealed class SealRewriter : CSharpSyntaxRewriter
             if (parent.Modifiers.Any(SyntaxKind.PrivateKeyword) &&
                 node.Modifiers.TrySingle(x => x.IsKind(SyntaxKind.PrivateKeyword), out var modifier))
             {
-                return node.WithModifiers(node.Modifiers.Remove(modifier));
+                return RemoveModifier(node, modifier);
             }
 
             // A protected internal property becomes internal: an internal accessor is then as accessible as the property (CS0273).
@@ -126,7 +158,7 @@ public sealed class SealRewriter : CSharpSyntaxRewriter
                 node.Modifiers.TrySingle(x => x.IsKind(SyntaxKind.InternalKeyword), out modifier) &&
                 !node.Modifiers.Any(SyntaxKind.ProtectedKeyword))
             {
-                return node.WithModifiers(node.Modifiers.Remove(modifier));
+                return RemoveModifier(node, modifier);
             }
         }
 
@@ -162,7 +194,7 @@ public sealed class SealRewriter : CSharpSyntaxRewriter
         result = modifiers;
         if (modifiers.TrySingle(x => x.IsKind(SyntaxKind.VirtualKeyword), out var modifier))
         {
-            result = modifiers.Remove(modifier);
+            result = RemoveKeepingTrivia(modifiers, modifier);
         }
 
         if (result.TrySingle(x => x.IsKind(SyntaxKind.ProtectedKeyword), out modifier) &&
@@ -171,10 +203,20 @@ public sealed class SealRewriter : CSharpSyntaxRewriter
             // In a sealed type, protected internal is internal and private protected is private.
             result = result.Any(SyntaxKind.InternalKeyword) || result.Any(SyntaxKind.PrivateKeyword)
                 ? RemoveKeepingTrivia(result, modifier)
-                : result.Replace(modifier, SyntaxFactory.Token(SyntaxKind.PrivateKeyword));
+                : result.Replace(modifier, SyntaxFactory.Token(SyntaxKind.PrivateKeyword).WithTriviaFrom(modifier));
         }
 
         return result != modifiers;
+    }
+
+    private static AccessorDeclarationSyntax RemoveModifier(AccessorDeclarationSyntax accessor, SyntaxToken modifier)
+    {
+        var result = accessor.WithModifiers(RemoveKeepingTrivia(accessor.Modifiers, modifier));
+
+        // When no modifier is left, the keyword takes the comments and the indentation.
+        return result.Modifiers.Any()
+            ? result
+            : result.WithKeyword(result.Keyword.WithLeadingTrivia(modifier.LeadingTrivia));
     }
 
     private static SyntaxTokenList RemoveKeepingTrivia(SyntaxTokenList modifiers, SyntaxToken modifier)
@@ -204,15 +246,7 @@ public sealed class SealRewriter : CSharpSyntaxRewriter
     {
         if (!classDeclaration.Modifiers.Any(SyntaxKind.SealedKeyword))
         {
-            if (classDeclaration.Modifiers.IndexOf(SyntaxKind.PartialKeyword) is var index &&
-                index >= 0)
-            {
-                classDeclaration = classDeclaration.WithModifiers(classDeclaration.Modifiers.Insert(index, SyntaxFactory.Token(SyntaxKind.SealedKeyword)));
-            }
-            else
-            {
-                classDeclaration = classDeclaration.WithModifiers(classDeclaration.Modifiers.Add(SyntaxFactory.Token(SyntaxKind.SealedKeyword)));
-            }
+            classDeclaration = AddSealed(classDeclaration);
         }
 
         return (ClassDeclarationSyntax)base.VisitClassDeclaration(classDeclaration)!;

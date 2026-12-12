@@ -112,10 +112,6 @@ internal class SealFix : DocumentEditorCodeFixProvider
         // Same rewrite as SealRewriter does for classes: protected -> private and remove virtual, top level members only.
         var rewriter = new SealRewriter();
         var members = recordDeclaration.Members.Select(x => (MemberDeclarationSyntax)rewriter.Visit(x));
-        var modifiers = recordDeclaration.Modifiers.IndexOf(SyntaxKind.PartialKeyword) is var index && index >= 0
-            ? recordDeclaration.Modifiers.Insert(index, SyntaxFactory.Token(SyntaxKind.SealedKeyword))
-            : recordDeclaration.Modifiers.Add(SyntaxFactory.Token(SyntaxKind.SealedKeyword));
-        return recordDeclaration.WithMembers(SyntaxFactory.List(members))
-                                .WithModifiers(modifiers);
+        return SealRewriter.AddSealed(recordDeclaration.WithMembers(SyntaxFactory.List(members)));
     }
 }
