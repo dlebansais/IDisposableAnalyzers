@@ -48,17 +48,6 @@ public sealed class NullCheckWalker : PooledWalker<NullCheckWalker>
         base.VisitIsPatternExpression(node);
     }
 
-    /// <inheritdoc />
-    public override void VisitInvocationExpression(InvocationExpressionSyntax node)
-    {
-        if (NullCheck.IsNullCheck(node, default, default, out _))
-        {
-            this.invocations.Add(node);
-        }
-
-        base.VisitInvocationExpression(node);
-    }
-
     /// <summary>
     /// Try get the first null check for <paramref name="parameter"/>.
     /// </summary>
@@ -135,6 +124,17 @@ public sealed class NullCheckWalker : PooledWalker<NullCheckWalker>
                 this.invocations.RemoveAt(i);
             }
         }
+    }
+
+    /// <inheritdoc />
+    protected override bool EnterInvocation(InvocationExpressionSyntax node)
+    {
+        if (NullCheck.IsNullCheck(node, default, default, out _))
+        {
+            this.invocations.Add(node);
+        }
+
+        return true;
     }
 
     /// <inheritdoc />

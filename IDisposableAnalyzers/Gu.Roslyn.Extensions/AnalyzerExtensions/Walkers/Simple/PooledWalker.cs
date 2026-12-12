@@ -4,10 +4,12 @@ namespace Gu.Roslyn.AnalyzerExtensions;
 
 using System;
 using System.Collections.Concurrent;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.Linq;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
+using Microsoft.CodeAnalysis.CSharp.Syntax;
 
 #pragma warning disable CA1063, IDISP025 // Implement IDisposable Correctly
 /// <summary>
@@ -45,6 +47,43 @@ public abstract class PooledWalker<T> : CSharpSyntaxWalker, IDisposable
     /// <param name="node">The <see cref="SyntaxNode"/>.</param>
     /// <param name="create">The factory for creating a walker if not found in cache.</param>
     /// <returns>The walker that have visited <paramref name="node"/>.</returns>
+    /// <inheritdoc />
+    /// <remarks>
+    /// Generated code can chain thousands of calls, so the calls that are the receiver of another one are visited in a loop: a recursion exhausts the stack.
+    /// Override <see cref="EnterInvocation"/> or <see cref="LeaveInvocation"/> to handle each call.
+    /// </remarks>
+    public override void VisitInvocationExpression(InvocationExpressionSyntax node)
+    {
+        var chain = new Stack<InvocationExpressionSyntax>();
+        var current = node;
+        while (current is { } &&
+               this.EnterInvocation(current))
+        {
+            chain.Push(current);
+            if (current.Expression is MemberAccessExpressionSyntax { Expression: InvocationExpressionSyntax receiver })
+            {
+                current = receiver;
+            }
+            else
+            {
+                this.Visit(current.Expression);
+                current = null;
+            }
+        }
+
+        while (chain.Count > 0)
+        {
+            var invocation = chain.Pop();
+            if (invocation.Expression is MemberAccessExpressionSyntax { Expression: InvocationExpressionSyntax _, Name: { } name })
+            {
+                this.Visit(name);
+            }
+
+            this.Visit(invocation.ArgumentList);
+            this.LeaveInvocation(invocation);
+        }
+    }
+
     protected static T BorrowAndVisit(SyntaxNode node, Func<T> create)
     {
         var walker = Borrow(create);
@@ -79,6 +118,21 @@ public abstract class PooledWalker<T> : CSharpSyntaxWalker, IDisposable
     /// Remember to clear all lists etc so that they don't spill over to the next use.
     /// </summary>
     protected abstract void Clear();
+
+    /// <summary>
+    /// Called before the children of <paramref name="node"/> are visited.
+    /// </summary>
+    /// <param name="node">The <see cref="InvocationExpressionSyntax"/>.</param>
+    /// <returns>True if the children should be visited.</returns>
+    protected virtual bool EnterInvocation(InvocationExpressionSyntax node) => true;
+
+    /// <summary>
+    /// Called after the children of <paramref name="node"/> were visited.
+    /// </summary>
+    /// <param name="node">The <see cref="InvocationExpressionSyntax"/>.</param>
+    protected virtual void LeaveInvocation(InvocationExpressionSyntax node)
+    {
+    }
 
     /// <summary>
     /// Throws an <see cref="ObjectDisposedException"/> if the instance is disposed.

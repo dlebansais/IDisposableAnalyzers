@@ -234,6 +234,13 @@ public static class MemberPath
         }
 
         /// <inheritdoc />
+        public override void VisitInvocationExpression(InvocationExpressionSyntax node)
+        {
+            // Each receiver must go through Visit, which skips the names of the methods.
+            this.DefaultVisit(node);
+        }
+
+        /// <inheritdoc />
         public override void VisitIdentifierName(IdentifierNameSyntax node)
         {
             if (node is null)

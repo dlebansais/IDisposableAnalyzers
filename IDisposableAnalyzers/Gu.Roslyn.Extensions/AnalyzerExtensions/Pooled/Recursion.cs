@@ -18,6 +18,7 @@ using Microsoft.CodeAnalysis.CSharp.Syntax;
 public sealed class Recursion : IDisposable
 {
     private static readonly ConcurrentQueue<Recursion> Cache = new();
+    private static readonly ConditionalWeakTable<Compilation, ConcurrentDictionary<SyntaxNode, ISymbol>> ChainSymbols = new();
     private readonly HashSet<(string?, int, SyntaxNode)> visited = new();
     private readonly HashSet<(string?, int, SyntaxNode)> visitedForType = new();
 
@@ -514,10 +515,30 @@ public sealed class Recursion : IDisposable
         this.CancellationToken = cancellationToken;
     }
 
+    // The semantic model walks up the whole chain of calls to find the symbol of one of them.
+    // The symbols of the calls in a chain are kept, so that following a long chain from each of its calls stays fast.
+    private TSymbol? Symbol<TSymbol>(SyntaxNode node)
+        where TSymbol : class, ISymbol
+    {
+        if (node is not InvocationExpressionSyntax { Expression: MemberAccessExpressionSyntax { Expression: InvocationExpressionSyntax _ } })
+        {
+            return this.SemanticModel.TryGetSymbol<TSymbol>(node, this.CancellationToken, out var symbol) ? symbol : null;
+        }
+
+        var symbols = ChainSymbols.GetValue(this.SemanticModel.Compilation, _ => new ConcurrentDictionary<SyntaxNode, ISymbol>());
+        if (!symbols.TryGetValue(node, out var cached) &&
+            this.SemanticModel.TryGetSymbol<ISymbol>(node, this.CancellationToken, out cached))
+        {
+            _ = symbols.TryAdd(node, cached);
+        }
+
+        return cached as TSymbol;
+    }
+
     private TSymbol? EffectiveSymbol<TSymbol>(SyntaxNode node)
         where TSymbol : class, ISymbol
     {
-        if (this.SemanticModel.TryGetSymbol<TSymbol>(node, this.CancellationToken, out var symbol))
+        if (this.Symbol<TSymbol>(node) is { } symbol)
         {
             symbol = (TSymbol)symbol.OriginalDefinition;
 

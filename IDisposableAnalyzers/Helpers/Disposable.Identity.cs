@@ -44,72 +44,82 @@ internal static partial class Disposable
         return false;
     }
 
+    // The outermost expression that has the value of candidate. Generated code can chain thousands of calls, so the chain is followed in a loop: a recursion overflows the stack.
     private static ExpressionSyntax? Identity(ExpressionSyntax candidate, Recursion recursion)
+    {
+        var identity = IdentityParent(candidate, recursion);
+        for (var parent = identity; parent is { }; parent = IdentityParent(parent, recursion))
+        {
+            identity = parent;
+        }
+
+        return identity;
+    }
+
+    private static ExpressionSyntax? IdentityParent(ExpressionSyntax candidate, Recursion recursion)
     {
         return candidate switch
         {
             { Parent: ArgumentSyntax { Parent: ArgumentListSyntax { Parent: InvocationExpressionSyntax { Expression: MemberAccessExpressionSyntax { Name: SimpleNameSyntax { Identifier.ValueText: "FromResult" } } } invocation } } }
                 when invocation.IsSymbol(KnownSymbols.Task.FromResult, recursion.SemanticModel, recursion.CancellationToken) ||
                      invocation.IsSymbol(KnownSymbols.ValueTask.FromResult, recursion.SemanticModel, recursion.CancellationToken)
-                => Recursive(invocation, recursion),
+                => invocation,
             { Parent: ArgumentSyntax { Parent: ArgumentListSyntax { Parent: ObjectCreationExpressionSyntax { } objectCreation } } }
                 when objectCreation.IsType(KnownSymbols.ValueTaskOfT, recursion.SemanticModel, recursion.CancellationToken)
-                => Recursive(objectCreation, recursion),
+                => objectCreation,
             { Parent: ArgumentSyntax { Parent.Parent: ImplicitObjectCreationExpressionSyntax objectCreation } }
                 when recursion.SemanticModel.GetType(objectCreation, recursion.CancellationToken) == KnownSymbols.ValueTaskOfT
-                => Recursive(objectCreation, recursion),
+                => objectCreation,
             { Parent: ArgumentSyntax { Parent: ArgumentListSyntax { Parent: InvocationExpressionSyntax invocation } } argument }
                 when recursion.Target(argument) is { } target &&
                      IsIdentity(target, recursion)
-                => Recursive(invocation, recursion),
+                => invocation,
             { Parent: AwaitExpressionSyntax parent }
-                => Recursive(parent, recursion),
+                => parent,
             { Parent: BinaryExpressionSyntax { OperatorToken.ValueText: "as" } parent }
-                => Recursive(parent, recursion),
+                => parent,
             { Parent: BinaryExpressionSyntax { OperatorToken.ValueText: "??" } parent }
-                => Recursive(parent, recursion),
+                => parent,
             { Parent: CastExpressionSyntax parent }
-                => Recursive(parent, recursion),
+                => parent,
             { Parent: ConditionalExpressionSyntax parent }
-                => Recursive(parent, recursion),
+                => parent,
             { Parent: ConditionalAccessExpressionSyntax parent }
                 when parent.WhenNotNull == candidate
-                => Recursive(parent, recursion),
+                => parent,
             { Parent: LambdaExpressionSyntax { Parent: ArgumentSyntax { Parent: ArgumentListSyntax { Parent: InvocationExpressionSyntax invocation } } } }
                 when invocation.IsSymbol(KnownSymbols.Task.Run, recursion.SemanticModel, recursion.CancellationToken)
-                => Recursive(invocation, recursion),
+                => invocation,
             { Parent: MemberAccessExpressionSyntax { Name: IdentifierNameSyntax { Identifier.ValueText: "ConfigureAwait" }, Parent: InvocationExpressionSyntax invocation } }
-                => Recursive(invocation, recursion),
+                => invocation,
             { Parent: MemberAccessExpressionSyntax { Name: IdentifierNameSyntax { Identifier.ValueText: "GetAwaiter" }, Parent: InvocationExpressionSyntax invocation } }
-                => Recursive(invocation, recursion),
+                => invocation,
             { Parent: MemberAccessExpressionSyntax { Expression: { } expression, Name: IdentifierNameSyntax { Identifier.ValueText: "GetResult" }, Parent: InvocationExpressionSyntax invocation } }
                 when recursion.SemanticModel.TryGetNamedType(expression, recursion.CancellationToken, out var type) &&
                      type.IsAssignableTo(KnownSymbols.INotifyCompletion, recursion.SemanticModel.Compilation)
-                => Recursive(invocation, recursion),
+                => invocation,
             { Parent: MemberAccessExpressionSyntax { Expression: { } expression, Name: IdentifierNameSyntax { Identifier.ValueText: "Result" } } memberAccess }
                 when recursion.SemanticModel.TryGetNamedType(expression, recursion.CancellationToken, out var type) &&
                      type.IsAssignableTo(KnownSymbols.Task, recursion.SemanticModel.Compilation)
-                => Recursive(memberAccess, recursion),
+                => memberAccess,
             { Parent: MemberAccessExpressionSyntax { Parent: InvocationExpressionSyntax invocation } }
                 when recursion.Method(invocation) is { } target &&
                      IsIdentity(target, recursion)
-                => Recursive(invocation, recursion),
+                => invocation,
             { Parent: ReturnStatementSyntax returnStatement }
                 when returnStatement.TryFirstAncestor(out LambdaExpressionSyntax? lambda) &&
                      lambda is { Parent: ArgumentSyntax { Parent: ArgumentListSyntax { Parent: InvocationExpressionSyntax invocation } } } &&
                      invocation.IsSymbol(KnownSymbols.Task.Run, recursion.SemanticModel, recursion.CancellationToken)
-                => Recursive(invocation, recursion),
+                => invocation,
             { Parent: SwitchExpressionArmSyntax { Parent: SwitchExpressionSyntax parent } arm }
                 when arm.Expression == candidate
-                => Recursive(parent, recursion),
+                => parent,
             { Parent: ParenthesizedExpressionSyntax parent }
-                => Recursive(parent, recursion),
+                => parent,
             { Parent: PostfixUnaryExpressionSyntax { RawKind: (int)SyntaxKind.SuppressNullableWarningExpression } parent }
-                => Recursive(parent, recursion),
+                => parent,
             _ => null,
         };
-
-        static ExpressionSyntax Recursive(ExpressionSyntax parent, Recursion recursion) => Identity(parent, recursion) ?? parent;
     }
 
     private static bool IsIdentity<TSource, TSymbol, TNode>(Target<TSource, TSymbol, TNode> target, Recursion recursion)

@@ -122,38 +122,31 @@ internal sealed class AssignedValueWalker : PooledWalker<AssignedValueWalker>
         base.VisitPostfixUnaryExpression(node);
     }
 
+    // Generated code can chain thousands of calls, so the calls that are the receiver of another one are visited in a loop: a recursion exhausts the stack.
     public override void VisitInvocationExpression(InvocationExpressionSyntax node)
     {
-        if (this.semanticModel.TryGetSymbol(node, this.cancellationToken, out var method))
+        var chain = new Stack<(InvocationExpressionSyntax Invocation, IMethodSymbol Method)>();
+        var current = node;
+        while (current is { } &&
+               this.semanticModel.TryGetSymbol(current, this.cancellationToken, out var method))
         {
-            base.VisitInvocationExpression(node);
-            if (this.context.Node is ElementAccessExpressionSyntax &&
-                method.Name == "Add" &&
-                MemberPath.TrySingle(node, out var memberIdentifier) &&
-                memberIdentifier.Parent is IdentifierNameSyntax member &&
-                this.semanticModel.TryGetSymbol(member, this.cancellationToken, out var memberSymbol) &&
-                SymbolComparer.Equal(memberSymbol, this.CurrentSymbol))
+            chain.Push((current, method));
+            if (current.Expression is MemberAccessExpressionSyntax { Expression: InvocationExpressionSyntax receiver })
             {
-                if (method.Parameters.TrySingle(out var parameter) &&
-                    node.TryFindArgument(parameter, out var argument))
-                {
-                    this.values.Add(argument.Expression);
-                }
-                else if (method.Parameters.Length == 2 &&
-                         method.ContainingType.IsAssignableTo(KnownSymbols.IDictionary, this.semanticModel.Compilation) &&
-                         method.TryFindParameter("value", out parameter) &&
-                         node.TryFindArgument(parameter, out argument))
-                {
-                    this.values.Add(argument.Expression);
-                }
+                current = receiver;
             }
-
-            if (InterlockedExchanged(method, node) is { } exchanged)
+            else
             {
-                this.HandleAssignedValue(exchanged.Location, exchanged.Value);
+                this.Visit(current.Expression);
+                current = null;
             }
+        }
 
-            this.HandleInvoke(method, node.ArgumentList);
+        while (chain.Count > 0)
+        {
+            var (invocation, method) = chain.Pop();
+            this.Visit(invocation.ArgumentList);
+            this.HandleInvocation(invocation, method);
         }
     }
 
@@ -543,6 +536,37 @@ internal sealed class AssignedValueWalker : PooledWalker<AssignedValueWalker>
                 (candidate is IParameterSymbol parameter &&
                  (this.refParameters.Contains(parameter) ||
                   this.outParameters.Contains(parameter))));
+    }
+
+    private void HandleInvocation(InvocationExpressionSyntax node, IMethodSymbol method)
+    {
+        if (this.context.Node is ElementAccessExpressionSyntax &&
+            method.Name == "Add" &&
+            MemberPath.TrySingle(node, out var memberIdentifier) &&
+            memberIdentifier.Parent is IdentifierNameSyntax member &&
+            this.semanticModel.TryGetSymbol(member, this.cancellationToken, out var memberSymbol) &&
+            SymbolComparer.Equal(memberSymbol, this.CurrentSymbol))
+        {
+            if (method.Parameters.TrySingle(out var parameter) &&
+                node.TryFindArgument(parameter, out var argument))
+            {
+                this.values.Add(argument.Expression);
+            }
+            else if (method.Parameters.Length == 2 &&
+                     method.ContainingType.IsAssignableTo(KnownSymbols.IDictionary, this.semanticModel.Compilation) &&
+                     method.TryFindParameter("value", out parameter) &&
+                     node.TryFindArgument(parameter, out argument))
+            {
+                this.values.Add(argument.Expression);
+            }
+        }
+
+        if (InterlockedExchanged(method, node) is { } exchanged)
+        {
+            this.HandleAssignedValue(exchanged.Location, exchanged.Value);
+        }
+
+        this.HandleInvoke(method, node.ArgumentList);
     }
 
     private void Run()

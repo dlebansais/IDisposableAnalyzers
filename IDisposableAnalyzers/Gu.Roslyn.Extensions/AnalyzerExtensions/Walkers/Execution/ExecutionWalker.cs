@@ -206,17 +206,6 @@ public abstract class ExecutionWalker<T> : PooledWalker<T>
     }
 
     /// <inheritdoc />
-    public override void VisitInvocationExpression(InvocationExpressionSyntax node)
-    {
-        base.VisitInvocationExpression(node);
-        if (this.TryGetTargetSymbol<InvocationExpressionSyntax, IMethodSymbol, MethodDeclarationSyntax>(node, out var target) &&
-            target.Declaration is { } declaration)
-        {
-            this.Visit(declaration);
-        }
-    }
-
-    /// <inheritdoc />
     public override void VisitIdentifierName(IdentifierNameSyntax node)
     {
         base.VisitIdentifierName(node);
@@ -527,6 +516,16 @@ public abstract class ExecutionWalker<T> : PooledWalker<T>
         }
 
         return false;
+    }
+
+    /// <inheritdoc />
+    protected override void LeaveInvocation(InvocationExpressionSyntax node)
+    {
+        if (this.TryGetTargetSymbol<InvocationExpressionSyntax, IMethodSymbol, MethodDeclarationSyntax>(node, out var target) &&
+            target.Declaration is { } declaration)
+        {
+            this.Visit(declaration);
+        }
     }
 
     /// <inheritdoc />

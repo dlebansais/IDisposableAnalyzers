@@ -20,16 +20,6 @@ internal sealed class DisposeWalker : ExecutionWalker<DisposeWalker>
 
     internal IReadOnlyList<IdentifierNameSyntax> Identifiers => this.identifiers;
 
-    public override void VisitInvocationExpression(InvocationExpressionSyntax node)
-    {
-        if (DisposeCall.MatchAny(node, this.SemanticModel, this.CancellationToken) is { } dispose)
-        {
-            this.invocations.Add(dispose);
-        }
-
-        base.VisitInvocationExpression(node);
-    }
-
     public override void VisitIdentifierName(IdentifierNameSyntax node)
     {
         this.identifiers.Add(node);
@@ -96,6 +86,16 @@ internal sealed class DisposeWalker : ExecutionWalker<DisposeWalker>
         }
 
         return false;
+    }
+
+    protected override bool EnterInvocation(InvocationExpressionSyntax node)
+    {
+        if (DisposeCall.MatchAny(node, this.SemanticModel, this.CancellationToken) is { } dispose)
+        {
+            this.invocations.Add(dispose);
+        }
+
+        return true;
     }
 
     protected override void Clear()

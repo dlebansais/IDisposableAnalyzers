@@ -30,18 +30,18 @@ public sealed class InvocationWalker : PooledWalker<InvocationWalker>
     /// <returns>A walker that has visited <paramref name="node"/>.</returns>
     public static InvocationWalker Borrow(SyntaxNode node) => BorrowAndVisit(node, () => new InvocationWalker());
 
-    /// <inheritdoc />
-    public override void VisitInvocationExpression(InvocationExpressionSyntax node)
-    {
-        this.invocations.Add(node);
-        base.VisitInvocationExpression(node);
-    }
-
     /// <summary>
     /// Filters by <paramref name="match"/>.
     /// </summary>
     /// <param name="match">The predicate for finding items to remove.</param>
     public void RemoveAll(Predicate<InvocationExpressionSyntax> match) => this.invocations.RemoveAll(match);
+
+    /// <inheritdoc />
+    protected override bool EnterInvocation(InvocationExpressionSyntax node)
+    {
+        this.invocations.Add(node);
+        return true;
+    }
 
     /// <inheritdoc />
     protected override void Clear()

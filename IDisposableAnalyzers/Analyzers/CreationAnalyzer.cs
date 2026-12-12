@@ -52,8 +52,8 @@ internal class CreationAnalyzer : DiagnosticAnalyzer
             context.ContainingSymbol is { } &&
             ShouldCheck(context) is { } expression)
         {
-            if (Disposable.IsCreation(expression, context.SemanticModel, context.CancellationToken) &&
-                !ReturnsReceiver(expression, context.SemanticModel, context.CancellationToken) &&
+            if (!ReturnsReceiver(expression, context.SemanticModel, context.CancellationToken) &&
+                Disposable.IsCreation(expression, context.SemanticModel, context.CancellationToken) &&
                 Disposable.Ignores(expression, context.SemanticModel, context.CancellationToken))
             {
                 context.ReportDiagnostic(Diagnostic.Create(Descriptors.IDISP004DoNotIgnoreCreated, context.Node.GetLocation()));
@@ -100,9 +100,11 @@ internal class CreationAnalyzer : DiagnosticAnalyzer
     }
 
     // A method that returns its receiver passes on the created receiver, which is checked itself.
+    // This is checked before the search for a creation, which follows the whole chain of calls, so that the search does not start at each link.
     private static bool ReturnsReceiver(ExpressionSyntax expression, SemanticModel semanticModel, CancellationToken cancellationToken)
     {
         return expression is InvocationExpressionSyntax { Expression: MemberAccessExpressionSyntax _ } invocation &&
+               Disposable.IsPotentiallyAssignableFrom(invocation, semanticModel, cancellationToken) &&
                Disposable.ReturnsReceiver(invocation, semanticModel, cancellationToken);
     }
 

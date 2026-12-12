@@ -93,10 +93,53 @@ internal static class AnalysisTimeTests
         AssertIsFast(builder.ToString());
     }
 
+    // Each link of the chain was one more level of recursion, which overflowed the stack and killed the compiler, and the chain was followed again from each link.
+    [TestCase("public static void M(Builder x) { {0}; }")]
+    [TestCase("public static Builder M(Builder x) => {0};")]
+    [TestCase("public static Builder M(Builder x) { var y = {0}; return y; }")]
+    [TestCase("public static Builder M() { var x = new Builder(); return {0}; }")]
+    [TestCase("public static void M(Disposable x) { using var y = {0}; }")]
+    [TestCase("public static void M() { using var y = new Disposable(){0}; }")]
+    [TestCase("public static Disposable M() => new Disposable(){0};")]
+    [TestCase("public static void M(System.Text.StringBuilder x) { {0}; }")]
+    [TestCase("public static System.Collections.Immutable.IImmutableList<string> M(System.Collections.Immutable.IImmutableList<string> x) => {0};")]
+    [TestCase("private static Disposable? f; public static void M() { f?.Dispose(); f = new Disposable(){0}; }")]
+    public static void LongChainOfCalls(string member)
+    {
+        var builder = new StringBuilder();
+        builder.AppendLine("namespace N;");
+        builder.AppendLine("public class Builder { public Builder Add(string s) { return this; } }");
+        builder.AppendLine("public sealed class Disposable : System.IDisposable { public Disposable Add(string s) { return this; } public void Dispose() { } }");
+        builder.AppendLine("public static class C");
+        builder.AppendLine("{");
+        builder.AppendLine(member.Replace("{0}", Chain(), StringComparison.Ordinal));
+        builder.AppendLine("}");
+
+        // The analyzers that follow the values of a chain.
+        AssertIsFast(builder.ToString(), new CreationAnalyzer(), new DisposeCallAnalyzer(), new LocalDeclarationAnalyzer(), new AssignmentAnalyzer(), new ReturnValueAnalyzer(), new MethodReturnValuesAnalyzer());
+
+        string Chain()
+        {
+            var chain = new StringBuilder(member.Contains("(){0}", StringComparison.Ordinal) ? string.Empty : "x");
+            var name = member.Contains("StringBuilder", StringComparison.Ordinal) ? "Append" : "Add";
+            for (var i = 0; i < 1500; i++)
+            {
+                chain.AppendLine().Append(CultureInfo.InvariantCulture, $"            .{name}(\"a\")");
+            }
+
+            return chain.ToString();
+        }
+    }
+
     private static void AssertIsFast(string code)
     {
+        AssertIsFast(code, AllAnalyzers.ToArray());
+    }
+
+    private static void AssertIsFast(string code, params DiagnosticAnalyzer[] analyzers)
+    {
         var stopwatch = Stopwatch.StartNew();
-        foreach (var analyzer in AllAnalyzers)
+        foreach (var analyzer in analyzers)
         {
             RoslynAssert.Valid(analyzer, code);
         }

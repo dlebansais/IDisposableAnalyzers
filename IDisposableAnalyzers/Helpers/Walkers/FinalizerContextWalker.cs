@@ -68,23 +68,6 @@ internal sealed class FinalizerContextWalker : RecursiveWalker<FinalizerContextW
         }
     }
 
-    public override void VisitInvocationExpression(InvocationExpressionSyntax node)
-    {
-        if (!IsDisposeBool(node))
-        {
-            base.VisitInvocationExpression(node);
-        }
-
-        static bool IsDisposeBool(InvocationExpressionSyntax candidate)
-        {
-            return candidate.Expression is IdentifierNameSyntax or MemberAccessExpressionSyntax { Expression: ThisExpressionSyntax or BaseExpressionSyntax } &&
-                    candidate.TryGetMethodName(out var name) &&
-                    name == "Dispose" &&
-                    candidate.ArgumentList is { } argumentList &&
-                    argumentList.Arguments.TrySingle(out _);
-        }
-    }
-
     public override void VisitIdentifierName(IdentifierNameSyntax node)
     {
         if (!this.returned &&
@@ -132,6 +115,20 @@ internal sealed class FinalizerContextWalker : RecursiveWalker<FinalizerContextW
         }
 
         return walker;
+    }
+
+    protected override bool EnterInvocation(InvocationExpressionSyntax node)
+    {
+        return !IsDisposeBool(node);
+
+        static bool IsDisposeBool(InvocationExpressionSyntax candidate)
+        {
+            return candidate.Expression is IdentifierNameSyntax or MemberAccessExpressionSyntax { Expression: ThisExpressionSyntax or BaseExpressionSyntax } &&
+                    candidate.TryGetMethodName(out var name) &&
+                    name == "Dispose" &&
+                    candidate.ArgumentList is { } argumentList &&
+                    argumentList.Arguments.TrySingle(out _);
+        }
     }
 
     protected override void Clear()

@@ -543,5 +543,45 @@ internal static partial class Diagnostics
                 """;
             RoslynAssert.Diagnostics(Analyzer, ExpectedDiagnostic, code);
         }
+
+        // Each call that returns its receiver passes on the value that the chain starts with, which is reported once.
+        [TestCase("↓new Chained().Add(1).Add(2).Add(3);")]
+        [TestCase("↓chained.Add(1).Create().Add(2).Add(3);")]
+        public static void ChainOfCallsThatReturnTheReceiver(string statement)
+        {
+            var chained = @"
+namespace N
+{
+    using System;
+
+    public sealed class Chained : IDisposable
+    {
+        public Chained Add(int i)
+        {
+            return this;
+        }
+
+        public Chained Create() => new();
+
+        public void Dispose()
+        {
+        }
+    }
+}";
+
+            var code = @"
+namespace N
+{
+    public static class C
+    {
+        public static void M(Chained chained)
+        {
+            ↓new Chained().Add(1).Add(2).Add(3);
+        }
+    }
+}".AssertReplace("↓new Chained().Add(1).Add(2).Add(3);", statement);
+
+            RoslynAssert.Diagnostics(Analyzer, ExpectedDiagnostic, chained, code);
+        }
     }
 }

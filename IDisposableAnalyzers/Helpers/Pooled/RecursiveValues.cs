@@ -3,6 +3,7 @@
 using System.Collections;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
+using System.Runtime.CompilerServices;
 using System.Threading;
 
 using Gu.Roslyn.AnalyzerExtensions;
@@ -14,6 +15,7 @@ using Microsoft.CodeAnalysis.CSharp.Syntax;
 internal sealed class RecursiveValues : IEnumerator<ExpressionSyntax>
 {
     private static readonly ConcurrentQueue<RecursiveValues> Cache = new();
+    private static readonly ConditionalWeakTable<Compilation, ConcurrentDictionary<SyntaxNode, ExpressionSyntax>> ChainStarts = new();
     private readonly List<ExpressionSyntax> values = new();
     private readonly HashSet<SyntaxNode> checkedLocations = new();
 
@@ -149,6 +151,17 @@ internal sealed class RecursiveValues : IEnumerator<ExpressionSyntax>
             return true;
         }
 
+        if (this.ChainStart(assignedValue) is { } start)
+        {
+            if (start.IsMissing ||
+                !this.checkedLocations.Add(start))
+            {
+                return false;
+            }
+
+            assignedValue = start;
+        }
+
         switch (assignedValue)
         {
             case ArrayCreationExpressionSyntax _:
@@ -237,20 +250,7 @@ internal sealed class RecursiveValues : IEnumerator<ExpressionSyntax>
                                this.AddRecursiveValues(value.Expression);
                     }
 
-                case IMethodSymbol { DeclaringSyntaxReferences.Length: 0 } method:
-                    if (assignedValue is InvocationExpressionSyntax { Expression: MemberAccessExpressionSyntax { Expression: { } parent } } &&
-                        !parent.IsKind(SyntaxKind.IdentifierName) &&
-                        !parent.IsKind(SyntaxKind.SimpleMemberAccessExpression) &&
-                        Disposable.AssumeIsIdentity(method))
-                    {
-                        return this.AddRecursiveValues(parent);
-                    }
-                    else
-                    {
-                        this.values.Add(assignedValue);
-                        return true;
-                    }
-
+                case IMethodSymbol { DeclaringSyntaxReferences.Length: 0 }:
                 case IPropertySymbol { DeclaringSyntaxReferences.Length: 0 }:
                     this.values.Add(assignedValue);
                     return true;
@@ -258,12 +258,6 @@ internal sealed class RecursiveValues : IEnumerator<ExpressionSyntax>
                     when Disposable.IsFactoryWithoutBody(method):
                     this.values.Add(assignedValue);
                     return true;
-                case IMethodSymbol _
-                    when assignedValue is InvocationExpressionSyntax { Expression: MemberAccessExpressionSyntax { Expression: { } receiver } } invocation &&
-                         !receiver.IsKind(SyntaxKind.IdentifierName) &&
-                         !receiver.IsKind(SyntaxKind.SimpleMemberAccessExpression) &&
-                         Disposable.ReturnsReceiver(invocation, this.semanticModel, this.cancellationToken):
-                    return this.AddRecursiveValues(receiver);
                 case IPropertySymbol _:
                 case IMethodSymbol _:
                     using (var walker = ReturnValueWalker.Borrow(assignedValue, ReturnValueSearch.RecursiveInside, this.semanticModel, this.cancellationToken))
@@ -274,6 +268,66 @@ internal sealed class RecursiveValues : IEnumerator<ExpressionSyntax>
         }
 
         return false;
+    }
+
+    // The value that a chain of calls returns, when each call returns its receiver: new Builder() in new Builder().Add(x).Add(y).
+    // Generated code can chain thousands of calls, so the chain is followed in a loop: a recursion overflows the stack.
+    // An analyzer looks up the value of each link, so the result is kept for all the links: the whole chain is not followed again for each one.
+    private ExpressionSyntax? ChainStart(ExpressionSyntax expression)
+    {
+        if (expression is not InvocationExpressionSyntax)
+        {
+            return null;
+        }
+
+        var cache = ChainStarts.GetValue(this.semanticModel.Compilation, _ => new ConcurrentDictionary<SyntaxNode, ExpressionSyntax>());
+        if (cache.TryGetValue(expression, out var start))
+        {
+            return start;
+        }
+
+        var links = new List<ExpressionSyntax>();
+        var current = expression;
+        while (start is null &&
+               this.ReturnedReceiver(current) is { } receiver)
+        {
+            links.Add(current);
+            current = receiver;
+            _ = cache.TryGetValue(current, out start);
+        }
+
+        if (links.Count == 0)
+        {
+            return null;
+        }
+
+        start ??= current;
+        foreach (var link in links)
+        {
+            _ = cache.TryAdd(link, start);
+        }
+
+        return start;
+    }
+
+    // The receiver when the call returns it, such as builder.Add(x) in builder.Add(x).Add(y).
+    private ExpressionSyntax? ReturnedReceiver(ExpressionSyntax expression)
+    {
+        return expression is InvocationExpressionSyntax { Expression: MemberAccessExpressionSyntax { Expression: { } receiver } } invocation &&
+               !receiver.IsKind(SyntaxKind.IdentifierName) &&
+               !receiver.IsKind(SyntaxKind.SimpleMemberAccessExpression) &&
+               this.semanticModel.TryGetSymbol(invocation, this.cancellationToken, out var method) &&
+               ReturnsReceiver(method)
+                   ? receiver
+                   : null;
+
+        bool ReturnsReceiver(IMethodSymbol candidate)
+        {
+            return candidate.DeclaringSyntaxReferences.Length == 0
+                ? Disposable.AssumeIsIdentity(candidate)
+                : !Disposable.IsFactoryWithoutBody(candidate) &&
+                  Disposable.ReturnsReceiver(invocation, this.semanticModel, this.cancellationToken);
+        }
     }
 
     // A user-defined operator or conversion returns what its declaration returns, such as a wrapper it creates, not its operand.
