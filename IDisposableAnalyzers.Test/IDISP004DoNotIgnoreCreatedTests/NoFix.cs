@@ -108,4 +108,41 @@ namespace N
         RoslynAssert.NoFix(Analyzer, CreateAndAssignFieldFix, ExpectedDiagnostic, code);
         RoslynAssert.NoFix(Analyzer, AddToCompositeDisposableFix, ExpectedDiagnostic, code);
     }
+
+    [TestCase("this.member = Wrap(↓File.OpenRead(path));")]
+    [TestCase("local = Wrap(↓File.OpenRead(path));")]
+    public static void AddUsingWhenResultIsUsedLater(string statement)
+    {
+        var code = """
+            namespace N
+            {
+                using System;
+                using System.IO;
+
+                public class C
+                {
+                    private IDisposable? member = new StringReader(string.Empty);
+
+                    public IDisposable? M(string path)
+                    {
+                        IDisposable? local = null;
+                        if (path.Length > 0)
+                        {
+                            path.ToString();
+                        }
+
+                        return local ?? this.member;
+                    }
+
+                    private static IDisposable Wrap(Stream stream)
+                    {
+                        Console.WriteLine(stream.Length);
+                        return new StringReader(string.Empty);
+                    }
+                }
+            }
+            """.AssertReplace("path.ToString();", statement);
+
+        RoslynAssert.NoFix(Analyzer, AddUsingFix, ExpectedDiagnostic, code);
+    }
 }

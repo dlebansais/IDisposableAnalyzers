@@ -24,25 +24,37 @@ internal static class LocalFlow
     // The locals and parameters that receive the value of x = y = value.
     internal static IEnumerable<ISymbol> Assigned(ExpressionSyntax expression, SemanticModel semanticModel, CancellationToken cancellationToken)
     {
-        while (true)
-        {
-            switch (expression)
-            {
-                case ParenthesizedExpressionSyntax parenthesized:
-                    expression = parenthesized.Expression;
-                    break;
-                case AssignmentExpressionSyntax assignment:
-                    if (semanticModel.GetSymbolInfo(assignment.Left, cancellationToken).Symbol is (ILocalSymbol or IParameterSymbol) and var symbol)
-                    {
-                        yield return symbol;
-                    }
+        return Targets(expression).Select(x => semanticModel.GetSymbolInfo(x, cancellationToken).Symbol)
+                                  .Where(x => x is ILocalSymbol or IParameterSymbol)
+                                  .OfType<ISymbol>();
+    }
 
-                    expression = assignment.Right;
-                    break;
-                default:
-                    yield break;
-            }
+    // True for a field, a property or an element of a collection, which keeps the value.
+    internal static bool IsAssignedToMember(ExpressionSyntax expression, SemanticModel semanticModel, CancellationToken cancellationToken)
+    {
+        return Targets(expression).Any(x => x is ElementAccessExpressionSyntax ||
+                                            semanticModel.GetSymbolInfo(x, cancellationToken).Symbol is IFieldSymbol or IPropertySymbol);
+    }
+
+    // True when the statements, from the first one to the end of their block, return or store the value, or give it to another local that is read outside these statements.
+    internal static bool IsHandedOff(ISymbol symbol, StatementSyntax first, SemanticModel semanticModel, CancellationToken cancellationToken)
+    {
+        if (Container(first) is not { } container)
+        {
+            return true;
         }
+
+        // A local declared in a switch section is in scope in the other sections too.
+        var scope = container is SwitchSectionSyntax { Parent: { } switchStatement } ? switchStatement : container;
+        var holders = new HashSet<ISymbol>(SymbolEqualityComparer.Default);
+        return Disposable.HandsOff(symbol, scope, IsAfterOrInOtherFunction, holders, semanticModel, cancellationToken) ||
+               holders.Any(x => !SymbolEqualityComparer.Default.Equals(x, symbol) &&
+                                IsDeclaredOutside(x) &&
+                                IsReadOutside(x, first, semanticModel, cancellationToken));
+
+        bool IsAfterOrInOtherFunction(SyntaxNode node) => node.SpanStart >= first.SpanStart || Function(node) != Function(first);
+
+        bool IsDeclaredOutside(ISymbol holder) => !holder.DeclaringSyntaxReferences.Any(x => x.Span.Start >= first.SpanStart && container.Span.Contains(x.Span));
     }
 
     // True when the value that the symbol has in the statements, from the first one to the end of their block, can be read outside these statements.
@@ -121,6 +133,26 @@ internal static class LocalFlow
             return isInside(reference)
                 ? other != function && other is LocalFunctionStatementSyntax
                 : other != function || isCaptured;
+        }
+    }
+
+    // x and y in x = y = value.
+    private static IEnumerable<ExpressionSyntax> Targets(ExpressionSyntax expression)
+    {
+        while (true)
+        {
+            switch (expression)
+            {
+                case ParenthesizedExpressionSyntax parenthesized:
+                    expression = parenthesized.Expression;
+                    break;
+                case AssignmentExpressionSyntax assignment:
+                    yield return assignment.Left;
+                    expression = assignment.Right;
+                    break;
+                default:
+                    yield break;
+            }
         }
     }
 

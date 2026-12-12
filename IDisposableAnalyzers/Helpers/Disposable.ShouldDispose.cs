@@ -190,29 +190,29 @@ internal static partial class Disposable
         }
 
         return false;
+    }
 
-        // Assigning to an out or ref parameter hands the instance to the caller, like returning it.
-        static bool AssignsOutOrRefParameter(ExpressionSyntax candidate, Recursion recursion)
+    // Assigning to an out or ref parameter hands the instance to the caller, like returning it.
+    private static bool AssignsOutOrRefParameter(ExpressionSyntax candidate, Recursion recursion)
+    {
+        return candidate switch
         {
-            return candidate switch
-            {
-                { Parent: AssignmentExpressionSyntax { RawKind: (int)SyntaxKind.SimpleAssignmentExpression or (int)SyntaxKind.CoalesceAssignmentExpression, Left: { } left, Right: { } right } }
-                    => right.Contains(candidate) &&
-                       recursion.SemanticModel.TryGetSymbol(left, recursion.CancellationToken, out var assignedSymbol) &&
-                       assignedSymbol is IParameterSymbol { RefKind: RefKind.Out or RefKind.Ref },
-                { }
-                    when Identity(candidate, recursion) is { } id
-                    => AssignsOutOrRefParameter(id, recursion),
-                _ => false,
-            };
-        }
+            { Parent: AssignmentExpressionSyntax { RawKind: (int)SyntaxKind.SimpleAssignmentExpression or (int)SyntaxKind.CoalesceAssignmentExpression, Left: { } left, Right: { } right } }
+                => right.Contains(candidate) &&
+                   recursion.SemanticModel.TryGetSymbol(left, recursion.CancellationToken, out var assignedSymbol) &&
+                   assignedSymbol is IParameterSymbol { RefKind: RefKind.Out or RefKind.Ref },
+            { }
+                when Identity(candidate, recursion) is { } id
+                => AssignsOutOrRefParameter(id, recursion),
+            _ => false,
+        };
+    }
 
-        // Each check follows the same calls, for example to a method that returns its receiver, and a recursion visits each call only once.
-        static Recursion Restart(Recursion recursion)
-        {
-            recursion.Restart(recursion.SemanticModel, recursion.CancellationToken);
-            return recursion;
-        }
+    // Each check follows the same calls, for example to a method that returns its receiver, and a recursion visits each call only once.
+    private static Recursion Restart(Recursion recursion)
+    {
+        recursion.Restart(recursion.SemanticModel, recursion.CancellationToken);
+        return recursion;
     }
 
     // For simplicity reasons, we do not validate the variable type, or what is to the left of the call.
