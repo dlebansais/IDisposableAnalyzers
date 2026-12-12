@@ -57,6 +57,26 @@ public sealed class Foo : IDisposable
 }
 ```
 
+## Previous value with another owner
+
+There is no diagnostic when something else owns the previous value, because disposing it would break its new owner:
+
+* The new value owns it, as in the following example. The rule is the same for each branch of a conditional or `switch` expression, where the result can also be the previous value itself.
+* A statement that always runs before the assignment gave it away: it was passed to an owner such as a `StreamReader`, added to a collection, or assigned to a member.
+
+```c#
+Stream stream = File.OpenRead(path);
+if (isCompressed)
+{
+    stream = new GZipStream(stream, CompressionMode.Decompress);
+}
+
+StreamReader reader = new StreamReader(stream);
+stream = null;
+```
+
+The previous value is still reported when it is not owned, such as with `leaveOpen: true`, or when it is given away in one branch only. When nothing disposes the new value, [IDISP001](IDISP001.md) is reported for it.
+
 ## IAsyncDisposable
 
 A member whose type implements only `IAsyncDisposable` is reported too. Dispose the old value with `await DisposeAsync()` before assigning a new value. The code fix, which writes a synchronous `Dispose`, is not offered for it.

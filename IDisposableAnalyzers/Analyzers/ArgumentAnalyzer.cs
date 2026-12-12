@@ -44,7 +44,8 @@ internal class ArgumentAnalyzer : DiagnosticAnalyzer
             }
 
             if (Disposable.IsAssignedWithCreated(symbol, invocation, context.SemanticModel, context.CancellationToken) &&
-                !Disposable.IsDisposedBefore(symbol, invocation, context.SemanticModel, context.CancellationToken))
+                !Disposable.IsDisposedBefore(symbol, invocation, context.SemanticModel, context.CancellationToken) &&
+                !Disposable.IsHandedOffBefore(symbol, argument.Expression, invocation, context.SemanticModel, context.CancellationToken))
             {
                 context.ReportDiagnostic(Diagnostic.Create(Descriptors.IDISP003DisposeBeforeReassigning, argument.GetLocation()));
             }
@@ -54,7 +55,7 @@ internal class ArgumentAnalyzer : DiagnosticAnalyzer
                  IsDiscardedExchangeOfCreated(location, exchange, context.SemanticModel, context.CancellationToken) &&
                  context.SemanticModel.TryGetSymbol(location.Expression, context.CancellationToken, out var exchangedSymbol) &&
                  Disposable.IsAssignedWithCreated(exchangedSymbol, exchange, context.SemanticModel, context.CancellationToken) &&
-                 !AssignmentAnalyzer.IsPreviousValueHandled(exchangedSymbol, exchange, context.SemanticModel, context.CancellationToken))
+                 !AssignmentAnalyzer.IsPreviousValueHandled(exchangedSymbol, location.Expression, exchange, context.SemanticModel, context.CancellationToken))
         {
             context.ReportDiagnostic(Diagnostic.Create(Descriptors.IDISP003DisposeBeforeReassigning, location.GetLocation()));
         }

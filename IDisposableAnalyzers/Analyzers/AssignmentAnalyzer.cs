@@ -31,8 +31,9 @@ internal class AssignmentAnalyzer : DiagnosticAnalyzer
         });
     }
 
-    // The previous value of the member is disposed before, disposed after through a local, or the assignment runs only when it is null.
-    internal static bool IsPreviousValueHandled(ISymbol assignedSymbol, ExpressionSyntax location, SemanticModel semanticModel, CancellationToken cancellationToken)
+    // The previous value of the member is disposed before, disposed after through a local, owned by something else, or the assignment runs only when it is null.
+    // The assigned expression is the one that is written at the location.
+    internal static bool IsPreviousValueHandled(ISymbol assignedSymbol, ExpressionSyntax assigned, ExpressionSyntax location, SemanticModel semanticModel, CancellationToken cancellationToken)
     {
         if (Disposable.IsDisposedBefore(assignedSymbol, location, semanticModel, cancellationToken))
         {
@@ -58,8 +59,9 @@ internal class AssignmentAnalyzer : DiagnosticAnalyzer
             return true;
         }
 
-        return AssignedLocal() is { } local &&
-               Disposable.DisposesAfter(local, location, semanticModel, cancellationToken);
+        return (AssignedLocal() is { } local &&
+                Disposable.DisposesAfter(local, location, semanticModel, cancellationToken)) ||
+               Disposable.IsHandedOffBefore(assignedSymbol, assigned, location, semanticModel, cancellationToken);
 
         ILocalSymbol? AssignedLocal()
         {
@@ -256,7 +258,7 @@ internal class AssignmentAnalyzer : DiagnosticAnalyzer
                     return false;
             }
 
-            return !IsPreviousValueHandled(assignedSymbol, assignment, context.SemanticModel, context.CancellationToken);
+            return !IsPreviousValueHandled(assignedSymbol, left, assignment, context.SemanticModel, context.CancellationToken);
         }
 
         return false;

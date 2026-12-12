@@ -2,6 +2,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Threading;
 
 using Gu.Roslyn.AnalyzerExtensions;
@@ -32,7 +33,10 @@ internal static partial class Disposable
 
         using var recursion = Recursion.Borrow(localOrParameter.Symbol.ContainingType, semanticModel, cancellationToken);
         using var walker = UsagesWalker.Borrow(localOrParameter, semanticModel, cancellationToken);
-        return ShouldDispose(walker.Usages, Scope, localOrParameter.Name, creation, ShouldNotDispose, recursion);
+        IReadOnlyList<ExpressionSyntax> usages = creation is AssignmentExpressionSyntax assignment
+            ? walker.Usages.Where(x => !IsPreviousValue(x, assignment)).ToArray()
+            : walker.Usages;
+        return ShouldDispose(usages, Scope, localOrParameter.Name, creation, ShouldNotDispose, recursion);
 
         SyntaxNode? Scope()
         {
@@ -44,6 +48,14 @@ internal static partial class Disposable
                     => LocalScope(references[0].GetSyntax(cancellationToken)),
                 _ => throw new InvalidOperationException("Should never get here."),
             };
+        }
+
+        // In the statement x = new Wrapper(x), the argument is the previous value of x, and the new value still has to be disposed.
+        static bool IsPreviousValue(ExpressionSyntax usage, AssignmentExpressionSyntax assignment)
+        {
+            return assignment is { Parent: ExpressionStatementSyntax } &&
+                   assignment.Right.Contains(usage) &&
+                   !usage.Ancestors().TakeWhile(x => x != assignment).Any(x => x is AnonymousFunctionExpressionSyntax);
         }
     }
 

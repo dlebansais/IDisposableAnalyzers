@@ -1313,6 +1313,9 @@ internal static class AttributeTests
     [TestCase("[AcquireOwnership] A? a", "a?.Dispose(); Create(out a); a.Dispose();", new string[0])]
     [TestCase("[AcquireOwnership] A? a", "if (a is null) { a = new A(); } a.Dispose();", new string[0])]
     [TestCase("[AcquireOwnership] A? a", "a = a ?? new A(); a.Dispose();", new string[0])]
+    [TestCase("[AcquireOwnership] A? a", "Take(a); a = null;", new string[0])]
+    [TestCase("[AcquireOwnership] A? a", "a = Forward(a);", new string[0])]
+    [TestCase("[AcquireOwnership] A? a", "Use(a); a = null;", new[] { "IDISP003 15" })]
     [TestCase("A? a", "a = new A(); a.Dispose();", new string[0])]
     public static void ParameterReassigned(string parameter, string statements, string[] expected)
     {
@@ -1335,6 +1338,12 @@ internal static class AttributeTests
                     }
 
                     private static void Create(out A a) => a = new A();
+
+                    private static extern void Take([AcquireOwnership] A? x);
+
+                    private static extern A? Forward([AcquireOwnership] A? x);
+
+                    private static extern void Use(A? x);
                 }
             }
 
