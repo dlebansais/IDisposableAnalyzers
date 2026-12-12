@@ -76,6 +76,12 @@ The value is also created when another method, such as an extension method or a 
 
 A method of a library has no body either. It is taken for one that creates the disposable it returns, with some exceptions, such as a name that starts with `Find` or with `GetOr`: `GetOrCreate`, `GetOrAdd` and the like return a value that a cache keeps.
 
+These methods of libraries are known not to give a value to dispose, so their result is not reported:
+
+| Method | Reason
+| :--    | :--
+| `GetDbConnection` and `GetDbTransaction` of Entity Framework Core | The `DbContext` owns the connection, and the `IDbContextTransaction` owns the transaction.
+
 <!-- start generated config severity -->
 ## Configure severity
 
