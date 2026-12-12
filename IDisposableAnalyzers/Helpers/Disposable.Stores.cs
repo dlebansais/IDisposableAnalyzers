@@ -201,6 +201,12 @@ internal static partial class Disposable
 
     private static bool AccessibleInReturnValue(Target<ArgumentSyntax, IParameterSymbol, SyntaxNode> target, Recursion recursion, [NotNullWhen(true)] out ExpressionSyntax? creation)
     {
+        return AccessibleInReturnValue(target, target.Source, recursion, out creation);
+    }
+
+    // The location is the outermost call: a private member is not accessible there, even when the method that it calls has access to it.
+    private static bool AccessibleInReturnValue(Target<ArgumentSyntax, IParameterSymbol, SyntaxNode> target, SyntaxNode location, Recursion recursion, [NotNullWhen(true)] out ExpressionSyntax? creation)
+    {
         switch (target)
         {
             case { Symbol.ContainingSymbol: IMethodSymbol method, Source.Parent: ArgumentListSyntax { Parent: InvocationExpressionSyntax invocation } }:
@@ -225,7 +231,7 @@ internal static partial class Disposable
                     {
                         if (usage.Parent is ArgumentSyntax containingArgument &&
                             recursion.Target(containingArgument) is { } argumentTarget &&
-                            AccessibleInReturnValue(argumentTarget, recursion, out var containingCreation) &&
+                            AccessibleInReturnValue(argumentTarget, location, recursion, out var containingCreation) &&
                             Returns(containingCreation, recursion))
                         {
                             return true;
@@ -243,7 +249,7 @@ internal static partial class Disposable
                 }
 
                 if (InitializesPositionalProperty(target.Symbol, recursion.CancellationToken, out var positionalProperty) &&
-                    recursion.SemanticModel.SemanticModelFor(target.Source)?.IsAccessible(target.Source.SpanStart, positionalProperty.Symbol) == true)
+                    recursion.SemanticModel.SemanticModelFor(location)?.IsAccessible(location.SpanStart, positionalProperty.Symbol) == true)
                 {
                     creation = objectCreation;
                     return true;
@@ -256,14 +262,14 @@ internal static partial class Disposable
                     {
                         if (Stores(usage, recursion, out var container) &&
                             FieldOrProperty.TryCreate(container, out var containerMember) &&
-                            recursion.SemanticModel.SemanticModelFor(target.Source)?.IsAccessible(target.Source.SpanStart, containerMember.Symbol) == true)
+                            recursion.SemanticModel.SemanticModelFor(location)?.IsAccessible(location.SpanStart, containerMember.Symbol) == true)
                         {
                             creation = objectCreation;
                             return true;
                         }
 
                         if (Assigns(usage, recursion, out var fieldOrProperty) &&
-                            recursion.SemanticModel.SemanticModelFor(target.Source)?.IsAccessible(target.Source.SpanStart, fieldOrProperty.Symbol) == true)
+                            recursion.SemanticModel.SemanticModelFor(location)?.IsAccessible(location.SpanStart, fieldOrProperty.Symbol) == true)
                         {
                             creation = objectCreation;
                             return true;

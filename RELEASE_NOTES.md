@@ -16,6 +16,7 @@ A review of the ownership transfer features added in 5.0.0. All the problems it 
 * **The .NET ownership flags**, such as `leaveOpen`.
   * A flag can be any constant, such as a `const` field, and not only `true` or `false`.
   * The flag is read when an extension method is called on its receiver, and IDISP004 no longer reports a value created in a call that acquires it through a flag.
+  * IDISP004 reads the flag of the constructors and methods declared in source, as IDISP001 does: it reports `new Wrapper(new A(), leaveOpen: true)`, unless the caller has access to the value, for example through a property of the wrapper.
   * `TarWriter`, `HttpMessageInvoker`, `ResourceReader`, `ResourceWriter`, `XmlTextReader`, `XmlTextWriter` and the `XmlDictionaryReader` factory methods own what they are given without a flag.
   * A `CryptoStream` never disposes its `ICryptoTransform`, so IDISP001 and IDISP004 report a transform created for it.
 * IDISP003 is no longer reported for an object initializer, such as `new P { Content = new A() }`, written inside the type it creates.

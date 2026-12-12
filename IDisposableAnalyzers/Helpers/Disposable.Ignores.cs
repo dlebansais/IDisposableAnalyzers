@@ -224,7 +224,8 @@ internal static partial class Disposable
                 return true;
             }
 
-            return IgnoresParameter(target.Symbol, target.Declaration, target.Source, parentExpression, recursion);
+            return IsLeftToCaller(target, recursion) ||
+                   IgnoresParameter(target.Symbol, target.Declaration, target.Source, parentExpression, recursion);
         }
 
         // The instance under construction receives the arguments of a constructor initializer or of a primary constructor base type.
@@ -235,10 +236,39 @@ internal static partial class Disposable
                 return !DisposedByConstructedInstance(target, constructor, argumentList, recursion);
             }
 
-            return IgnoresParameter(target.Symbol, target.Declaration, target.Source, parentExpression: null, recursion);
+            return IsLeftToCaller(target, recursion) ||
+                   IgnoresParameter(target.Symbol, target.Declaration, target.Source, parentExpression: null, recursion);
         }
 
         return false;
+    }
+
+    // A flag such as leaveOpen tells that the constructor or method does not acquire ownership, and the caller has no access to the value through the result or the instance.
+    private static bool IsLeftToCaller(Target<ArgumentSyntax, IParameterSymbol, SyntaxNode> target, Recursion recursion)
+    {
+        if (target is not { Source.Parent: ArgumentListSyntax argumentList, Symbol.ContainingSymbol: IMethodSymbol method, Declaration: { } declaration } ||
+            OwnershipFlag(method, argumentList, recursion) is not false ||
+            OwnershipTransfer.IsTransferred(target.Symbol, declaration, recursion.SemanticModel, recursion.CancellationToken) ||
+            AccessibleInReturnValue(target, recursion, out _))
+        {
+            return false;
+        }
+
+        using var walker = UsagesWalker.Borrow(target.Symbol, declaration, recursion.SemanticModel, recursion.CancellationToken);
+        return !walker.Usages.Any(x => IsReturned(x) || IsAssignedToAccessible(x));
+
+        bool IsReturned(ExpressionSyntax usage)
+        {
+            using var temp = Recursion.Borrow(recursion.ContainingType, recursion.SemanticModel, recursion.CancellationToken);
+            return Returns(usage, temp);
+        }
+
+        bool IsAssignedToAccessible(ExpressionSyntax usage)
+        {
+            using var temp = Recursion.Borrow(recursion.ContainingType, recursion.SemanticModel, recursion.CancellationToken);
+            return Assigns(usage, temp, out var member) &&
+                   recursion.SemanticModel.SemanticModelFor(target.Source)?.IsAccessible(target.Source.SpanStart, member.Symbol) == true;
+        }
     }
 
     // A user-defined operator receives an operand as a parameter.
