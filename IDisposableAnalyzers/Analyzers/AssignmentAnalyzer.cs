@@ -54,7 +54,7 @@ internal class AssignmentAnalyzer : DiagnosticAnalyzer
             }
         }
 
-        if (IsNullChecked(assignedSymbol, location, semanticModel, cancellationToken))
+        if (IsNullChecked(assignedSymbol, assigned, location, semanticModel, cancellationToken))
         {
             return true;
         }
@@ -311,24 +311,201 @@ internal class AssignmentAnalyzer : DiagnosticAnalyzer
 
             return node;
         }
-
-        static ExpressionSyntax Unparenthesized(ExpressionSyntax expression)
-        {
-            while (expression is ParenthesizedExpressionSyntax { Expression: { } inner })
-            {
-                expression = inner;
-            }
-
-            return expression;
-        }
     }
 
-    private static bool IsNullChecked(ISymbol symbol, SyntaxNode context, SemanticModel semanticModel, CancellationToken cancellationToken)
+    private static ExpressionSyntax Unparenthesized(ExpressionSyntax expression)
+    {
+        while (expression is ParenthesizedExpressionSyntax { Expression: { } inner })
+        {
+            expression = inner;
+        }
+
+        return expression;
+    }
+
+    private static bool IsNullChecked(ISymbol symbol, ExpressionSyntax assigned, SyntaxNode context, SemanticModel semanticModel, CancellationToken cancellationToken)
     {
         return (context.TryFirstAncestor(out IfStatementSyntax? ifStatement) &&
                 ifStatement.Statement.Contains(context) &&
-                IsNullCheck(ifStatement.Condition)) ||
-               IsAfterNotNullGuard();
+                IsNullCheck(ifStatement.Condition) &&
+                !IsAssignedBefore(ifStatement)) ||
+               IsAfterNotNullGuard() ||
+               (!IsMemberOfAnotherInstance() &&
+                (IsKeptWhenNotNull() || IsInBranchWhereNull()));
+
+        // The null checks are those of the member of this instance.
+        bool IsMemberOfAnotherInstance()
+        {
+            return !symbol.IsStatic &&
+                   assigned is MemberAccessExpressionSyntax { Expression: not InstanceExpressionSyntax };
+        }
+
+        // x = x is null ? Create() : x
+        bool IsKeptWhenNotNull()
+        {
+            return context is AssignmentExpressionSyntax { Right: { } right } assignment &&
+                   assignment.Left == assigned &&
+                   Unparenthesized(right) is ConditionalExpressionSyntax { Condition: { } condition, WhenTrue: { } whenTrue, WhenFalse: { } whenFalse } &&
+                   ((IsSymbol(Unparenthesized(whenFalse)) && IsNullCheck(condition)) ||
+                    (IsSymbol(Unparenthesized(whenTrue)) && IsNotNullCheck(condition)));
+        }
+
+        // A condition of an enclosing statement or conditional expression says that the symbol is null, and the symbol does not get a value between the condition and the assignment.
+        bool IsInBranchWhereNull()
+        {
+            foreach (var ancestor in context.Ancestors())
+            {
+                switch (ancestor)
+                {
+                    case IfStatementSyntax candidate
+                        when IsNullIn(candidate.Condition, candidate.Statement, candidate.Else):
+                        return !IsGivenValueIn(candidate);
+                    case ConditionalExpressionSyntax conditional
+                        when IsNullIn(conditional.Condition, conditional.WhenTrue, conditional.WhenFalse):
+                        return !IsGivenValueIn(conditional);
+                    case WhileStatementSyntax loop:
+                        return IsNullIn(loop.Condition, loop.Statement, null) &&
+                               !IsGivenValueIn(loop);
+                    case ForStatementSyntax { Condition: { } condition } loop:
+                        return IsNullIn(condition, loop.Statement, null) &&
+                               !IsGivenValueIn(loop.Statement);
+                    case DoStatementSyntax loop
+                        when IsNullIn(loop.Condition, loop.Statement, null):
+                        // The symbol is null each time the loop is repeated, it must also be null before the loop.
+                        if (IsLocalWithoutValueBefore(loop))
+                        {
+                            return !IsGivenValueIn(loop);
+                        }
+
+                        break;
+                    case DoStatementSyntax:
+                    case ForStatementSyntax:
+                    case CommonForEachStatementSyntax:
+                    case AnonymousFunctionExpressionSyntax:
+                    case LocalFunctionStatementSyntax:
+                    case MemberDeclarationSyntax:
+                        return false;
+                }
+            }
+
+            return false;
+        }
+
+        bool IsNullIn(ExpressionSyntax condition, SyntaxNode whenTrue, SyntaxNode? whenFalse)
+        {
+            return (IsAround(whenTrue) && IsNullCheck(condition)) ||
+                   (whenFalse is { } && IsAround(whenFalse) && IsNotNullCheck(condition));
+        }
+
+        // Like node.Contains(context), without the time it takes to visit the ancestors of a deep node.
+        bool IsAround(SyntaxNode node)
+        {
+            return node.Span.Contains(context.Span);
+        }
+
+        bool IsLocalWithoutValueBefore(DoStatementSyntax loop)
+        {
+            if (symbol is not ILocalSymbol ||
+                !symbol.TrySingleDeclaration(cancellationToken, out VariableDeclaratorSyntax? declarator) ||
+                declarator is not { Parent.Parent: LocalDeclarationStatementSyntax { Parent: { } parent } } ||
+                (declarator.Initializer is { } initializer && !IsNull(initializer.Value)))
+            {
+                return false;
+            }
+
+            var scope = parent is GlobalStatementSyntax { Parent: { } compilationUnit } ? compilationUnit : parent;
+            foreach (var ancestor in loop.Ancestors())
+            {
+                if (ancestor == scope)
+                {
+                    return !IsGivenValueIn(scope);
+                }
+
+                if (ancestor is WhileStatementSyntax or DoStatementSyntax or ForStatementSyntax or CommonForEachStatementSyntax or AnonymousFunctionExpressionSyntax or LocalFunctionStatementSyntax)
+                {
+                    return false;
+                }
+            }
+
+            return false;
+        }
+
+        // Finds the assignments and the ref and out arguments before the context, when the context can run after them.
+        bool IsGivenValueIn(SyntaxNode scope)
+        {
+            foreach (var node in scope.DescendantNodes(x => x.SpanStart < context.SpanStart))
+            {
+                if (node.SpanStart < context.SpanStart &&
+                    IsGivenValueBy(node) &&
+                    CanRunAfter(node))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+
+            bool IsGivenValueBy(SyntaxNode node)
+            {
+                return node switch
+                {
+                    AssignmentExpressionSyntax { Left: TupleExpressionSyntax tuple } => tuple.DescendantNodes().OfType<ArgumentSyntax>().Any(x => IsSymbol(x.Expression)),
+                    AssignmentExpressionSyntax assignment => IsSymbol(assignment.Left) && !IsNull(assignment.Right),
+                    ArgumentSyntax argument => !argument.RefKindKeyword.IsKind(SyntaxKind.None) &&
+                                               !argument.RefKindKeyword.IsKind(SyntaxKind.InKeyword) &&
+                                               IsSymbol(argument.Expression),
+                    _ => false,
+                };
+            }
+        }
+
+        bool IsNull(ExpressionSyntax expression)
+        {
+            return semanticModel.GetConstantValue(expression, cancellationToken) is { HasValue: true, Value: null };
+        }
+
+        // False when the earlier node is in another branch than the context, or in a block that exits.
+        bool CanRunAfter(SyntaxNode earlier)
+        {
+            var isExiting = false;
+            var child = earlier;
+            foreach (var ancestor in earlier.Ancestors())
+            {
+                if (IsAround(ancestor))
+                {
+                    return ancestor switch
+                    {
+                        IfStatementSyntax { Else: { } elseClause } candidate
+                            when child == candidate.Statement => !IsAround(elseClause),
+                        ConditionalExpressionSyntax conditional
+                            when child == conditional.WhenTrue => !IsAround(conditional.WhenFalse),
+                        SwitchStatementSyntax => child is not SwitchSectionSyntax,
+                        SwitchExpressionSyntax => child is not SwitchExpressionArmSyntax,
+                        TryStatementSyntax => true,
+                        _ => !isExiting,
+                    };
+                }
+
+                switch (ancestor)
+                {
+                    case AnonymousFunctionExpressionSyntax:
+                    case LocalFunctionStatementSyntax:
+                    case MemberDeclarationSyntax:
+                        return true;
+                    case TryStatementSyntax { Catches.Count: > 0 }:
+                        isExiting = false;
+                        break;
+                    case StatementSyntax statement
+                        when IsExit(statement):
+                        isExiting = true;
+                        break;
+                }
+
+                child = ancestor;
+            }
+
+            return true;
+        }
 
         bool IsAfterNotNullGuard()
         {
@@ -380,10 +557,16 @@ internal class AssignmentAnalyzer : DiagnosticAnalyzer
             };
         }
 
+        // True when the symbol is null if the condition is false.
         bool IsNotNullCheck(ExpressionSyntax candidate)
         {
             switch (candidate)
             {
+                case ParenthesizedExpressionSyntax parenthesized:
+                    return IsNotNullCheck(parenthesized.Expression);
+                case PrefixUnaryExpressionSyntax negation
+                    when negation.IsKind(SyntaxKind.LogicalNotExpression):
+                    return IsNullCheck(negation.Operand);
                 case IsPatternExpressionSyntax { Pattern: UnaryPatternSyntax { Pattern: ConstantPatternSyntax constantPattern } unaryPattern } isPattern
                     when unaryPattern.OperatorToken.IsKind(SyntaxKind.NotKeyword):
                     return IsSymbol(isPattern.Expression) &&
@@ -409,7 +592,8 @@ internal class AssignmentAnalyzer : DiagnosticAnalyzer
             {
                 if (IsSymbol(assignment.Left) &&
                     assignment.SpanStart > guard.Span.End &&
-                    assignment.SpanStart < context.SpanStart)
+                    assignment.SpanStart < context.SpanStart &&
+                    CanRunAfter(assignment))
                 {
                     return true;
                 }
@@ -418,16 +602,25 @@ internal class AssignmentAnalyzer : DiagnosticAnalyzer
             return false;
         }
 
+        // True when the symbol is null if the condition is true.
         bool IsNullCheck(ExpressionSyntax candidate)
         {
             switch (candidate)
             {
+                case ParenthesizedExpressionSyntax parenthesized:
+                    return IsNullCheck(parenthesized.Expression);
+                case PrefixUnaryExpressionSyntax negation
+                    when negation.IsKind(SyntaxKind.LogicalNotExpression):
+                    return IsNotNullCheck(negation.Operand);
+                case IsPatternExpressionSyntax { Pattern: UnaryPatternSyntax { Pattern: RecursivePatternSyntax { Type: null, PositionalPatternClause: null, PropertyPatternClause.Subpatterns.Count: 0 } } unaryPattern } isPattern
+                    when unaryPattern.OperatorToken.IsKind(SyntaxKind.NotKeyword):
+                    return IsSymbol(isPattern.Expression);
                 case IsPatternExpressionSyntax isPattern:
                     if (IsSymbol(isPattern.Expression) &&
                         isPattern.Pattern is ConstantPatternSyntax constantPattern &&
                         constantPattern.Expression.IsKind(SyntaxKind.NullLiteralExpression))
                     {
-                        return !IsAssignedBefore(ifStatement!);
+                        return true;
                     }
 
                     break;
@@ -437,13 +630,13 @@ internal class AssignmentAnalyzer : DiagnosticAnalyzer
                     if (binary.Left.IsKind(SyntaxKind.NullLiteralExpression) &&
                         IsSymbol(binary.Right))
                     {
-                        return !IsAssignedBefore(ifStatement!);
+                        return true;
                     }
 
                     if (IsSymbol(binary.Left) &&
                         binary.Right.IsKind(SyntaxKind.NullLiteralExpression))
                     {
-                        return !IsAssignedBefore(ifStatement!);
+                        return true;
                     }
 
                     break;
@@ -458,7 +651,7 @@ internal class AssignmentAnalyzer : DiagnosticAnalyzer
                         if (invocation.ArgumentList.Arguments.TrySingle(x => x.Expression.IsKind(SyntaxKind.NullLiteralExpression), out _) &&
                             invocation.ArgumentList.Arguments.TrySingle(x => IsSymbol(x.Expression), out _))
                         {
-                            return !IsAssignedBefore(ifStatement!);
+                            return true;
                         }
                     }
                     else if (invocation.Expression is MemberAccessExpressionSyntax { Name: IdentifierNameSyntax memberIdentifier } &&
@@ -469,7 +662,7 @@ internal class AssignmentAnalyzer : DiagnosticAnalyzer
                         if (invocation.ArgumentList.Arguments.TrySingle(x => x.Expression.IsKind(SyntaxKind.NullLiteralExpression), out _) &&
                             invocation.ArgumentList.Arguments.TrySingle(x => IsSymbol(x.Expression), out _))
                         {
-                            return !IsAssignedBefore(ifStatement!);
+                            return true;
                         }
                     }
 

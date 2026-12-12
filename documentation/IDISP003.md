@@ -59,6 +59,25 @@ public sealed class Foo : IDisposable
 
 The code fix writes the dispose call before the statement. It is not offered when the statement reads the old value before the assignment is done, as in `this.stream = File.OpenRead(this.stream.Name)`: create the new value in a local first.
 
+## Previous value that is null
+
+There is no diagnostic when a condition says that the member or local is null at the assignment, and nothing gives it a value in between:
+
+* The assignment is in an `if (this.stream is null)` statement, also when it is nested in other `if`, `switch` or `try` statements, or in the `else` branch of `if (this.stream is not null)`.
+* It follows `if (this.stream is not null)` with a block that returns or throws.
+* It is in a `while` or `for` loop whose condition checks that the value is null. A `do` loop is accepted too for a local that has no value before the loop.
+* The previous value is kept when it is not null, as in `this.stream = this.stream is null ? File.OpenRead(path) : this.stream`, or with `??` and `??=`.
+
+```c#
+FileStream? stream = null;
+while (stream is null && retries-- > 0)
+{
+    stream = TryOpen(path);
+}
+```
+
+The assignment is still reported when a loop that does not check the value is between the condition and the assignment, because it can run more than once.
+
 ## Previous value with another owner
 
 There is no diagnostic when something else owns the previous value, because disposing it would break its new owner:
