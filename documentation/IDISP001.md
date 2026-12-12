@@ -34,6 +34,11 @@ using (var reader = new StreamReader(fileName))
 }
 ```
 
+The code fix that adds `using` is not offered when its result would be wrong:
+
+- The local is assigned again, or passed by `ref` or `out`, after its declaration. A `using` local is read-only.
+- The value is assigned to a local that is read outside the statements that the `using` statement would contain, such as after the `try` or `if` block.
+
 ## IAsyncDisposable
 
 A type that implements only `IAsyncDisposable` is disposable too: dispose it with `await using` or `await x.DisposeAsync()`.

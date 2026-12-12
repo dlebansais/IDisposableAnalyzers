@@ -44,8 +44,13 @@ internal class AddUsingFix : DocumentEditorCodeFixProvider
             if (diagnostic.Id == Descriptors.IDISP001DisposeCreated.Id)
             {
                 if (syntaxRoot?.FindNode(diagnostic.Location.SourceSpan) is ArgumentSyntax argument &&
-                    argument is { Parent: ArgumentListSyntax { Parent: InvocationExpressionSyntax { Parent: IfStatementSyntax { Statement: BlockSyntax ifBlock } } } })
+                    argument is { Parent: ArgumentListSyntax { Parent: InvocationExpressionSyntax { Parent: IfStatementSyntax { Statement: BlockSyntax ifBlock } ifStatement } } })
                 {
+                    if (!CanAddUsingInIfBlock(argument, ifStatement, semanticModel, context.CancellationToken))
+                    {
+                        continue;
+                    }
+
                     if (!TryGetAwaitKeyword(argument.Expression, argument.Expression, semanticModel, context.CancellationToken, out var awaitKeyword))
                     {
                         continue;
@@ -89,7 +94,8 @@ internal class AddUsingFix : DocumentEditorCodeFixProvider
                 {
                     switch (statement)
                     {
-                        case LocalDeclarationStatementSyntax { Declaration: { }, Parent: BlockSyntax _ } localDeclaration:
+                        case LocalDeclarationStatementSyntax { Declaration: { }, Parent: BlockSyntax _ } localDeclaration
+                            when !IsReassigned(localDeclaration, semanticModel, context.CancellationToken):
                             if (!IsJumpedOver(localDeclaration, semanticModel, context.CancellationToken))
                             {
                                 context.RegisterCodeFix(
@@ -111,7 +117,8 @@ internal class AddUsingFix : DocumentEditorCodeFixProvider
                             }
 
                             break;
-                        case LocalDeclarationStatementSyntax { Declaration: { }, Parent: GlobalStatementSyntax _ } localDeclaration:
+                        case LocalDeclarationStatementSyntax { Declaration: { }, Parent: GlobalStatementSyntax _ } localDeclaration
+                            when !IsReassigned(localDeclaration, semanticModel, context.CancellationToken):
                             if (!IsJumpedOver(localDeclaration, semanticModel, context.CancellationToken))
                             {
                                 context.RegisterCodeFix(
@@ -134,7 +141,8 @@ internal class AddUsingFix : DocumentEditorCodeFixProvider
 
                             break;
                         case LocalDeclarationStatementSyntax { Declaration: { }, Parent: SwitchSectionSyntax _ } localDeclaration
-                            when CanAddUsingToEndOfBlock(localDeclaration, semanticModel, context.CancellationToken):
+                            when !IsReassigned(localDeclaration, semanticModel, context.CancellationToken) &&
+                                 CanAddUsingToEndOfBlock(localDeclaration, semanticModel, context.CancellationToken):
                             context.RegisterCodeFix(
                                 "Add using to end of block.",
                                 (editor, cancellationToken) => AddUsingToEndOfBlock(editor, localDeclaration, awaitKeyword, cancellationToken),
@@ -267,7 +275,33 @@ internal class AddUsingFix : DocumentEditorCodeFixProvider
     private static bool CanAddUsingToEndOfBlock(StatementSyntax statement, SemanticModel? semanticModel, CancellationToken cancellationToken)
     {
         return semanticModel is { } &&
-               TryGetStatementsAfter(statement, semanticModel, cancellationToken, out _);
+               TryGetStatementsAfter(statement, semanticModel, cancellationToken, out _) &&
+               !IsAssignedValueReadOutside();
+
+        // An assignment gives the value to a local that can be declared outside the block and used after it.
+        bool IsAssignedValueReadOutside()
+        {
+            return statement is ExpressionStatementSyntax { Expression: { } expression } &&
+                   LocalFlow.Assigned(expression, semanticModel, cancellationToken)
+                            .Any(x => LocalFlow.IsReadOutside(x, statement, semanticModel, cancellationToken));
+        }
+    }
+
+    // The local of a using statement or declaration is read-only.
+    private static bool IsReassigned(LocalDeclarationStatementSyntax statement, SemanticModel? semanticModel, CancellationToken cancellationToken)
+    {
+        return semanticModel is { } &&
+               statement.Declaration.Variables.Any(x => semanticModel.GetDeclaredSymbol(x, cancellationToken) is { } local &&
+                                                        LocalFlow.IsWritten(local, StatementsAfter(statement).Scope, semanticModel, cancellationToken));
+    }
+
+    // The using statement disposes the value at the end of the block, so the value must not be used later. Assigning the subject of a using statement is warning CS0728.
+    private static bool CanAddUsingInIfBlock(ArgumentSyntax argument, IfStatementSyntax ifStatement, SemanticModel? semanticModel, CancellationToken cancellationToken)
+    {
+        return semanticModel is { } &&
+               semanticModel.TryGetSymbol(argument.Expression, cancellationToken, out var symbol) &&
+               !LocalFlow.IsWritten(symbol, ifStatement.Statement, semanticModel, cancellationToken) &&
+               !LocalFlow.IsReadAfter(symbol, ifStatement, semanticModel, cancellationToken);
     }
 
     // A goto cannot jump over a using declaration, forward to a label after it (CS8648) or backward to a label before it (CS8649).
