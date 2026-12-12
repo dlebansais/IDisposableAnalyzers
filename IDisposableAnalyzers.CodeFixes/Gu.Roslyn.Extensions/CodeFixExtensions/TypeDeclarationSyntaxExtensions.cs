@@ -111,6 +111,7 @@ public static class TypeDeclarationSyntaxExtensions
             throw new System.ArgumentNullException(nameof(member));
         }
 
+        containingType = containingType.WithBraces();
         var temp = (TContaining)containingType.AddMembers(member);
         var last = (TMember)temp.Members.Last();
         comparer ??= MemberDeclarationComparer.Default;
@@ -148,6 +149,7 @@ public static class TypeDeclarationSyntaxExtensions
             throw new System.ArgumentNullException(nameof(member));
         }
 
+        containingType = containingType.WithBraces();
         if (!member.TryGetLeadingWhitespace(out _))
         {
             var leadingWhiteSpace = containingType.TryGetLeadingWhitespace(out var classWhitespace)
@@ -333,6 +335,30 @@ public static class TypeDeclarationSyntaxExtensions
         }
 
         return (TContaining)containingType.WithMembers(containingType.Members.Move(oldIndex, newIndex));
+    }
+
+    /// <summary>
+    /// Replace the semicolon of a type declared without a body, for example <c>class C;</c>, with braces that members can be added to.
+    /// </summary>
+    private static TContaining WithBraces<TContaining>(this TContaining containingType)
+        where TContaining : TypeDeclarationSyntax
+    {
+        if (!containingType.SemicolonToken.IsKind(SyntaxKind.SemicolonToken) ||
+            containingType.OpenBraceToken.IsKind(SyntaxKind.OpenBraceToken))
+        {
+            return containingType;
+        }
+
+        var semicolon = containingType.SemicolonToken;
+        var whitespace = containingType.TryGetLeadingWhitespace(out var text)
+            ? SyntaxFactory.TriviaList(text)
+            : SyntaxTriviaList.Empty;
+        var beforeBrace = semicolon.GetPreviousToken().TrailingTrivia.Any(SyntaxKind.EndOfLineTrivia)
+            ? semicolon.LeadingTrivia
+            : semicolon.LeadingTrivia.Add(SyntaxFactory.LineFeed).AddRange(whitespace);
+        return (TContaining)containingType.WithSemicolonToken(default)
+                                          .WithOpenBraceToken(SyntaxFactory.Token(beforeBrace, SyntaxKind.OpenBraceToken, SyntaxFactory.TriviaList(SyntaxFactory.LineFeed)))
+                                          .WithCloseBraceToken(SyntaxFactory.Token(whitespace, SyntaxKind.CloseBraceToken, semicolon.TrailingTrivia));
     }
 
     private sealed class IndentCommentRewriter : CSharpSyntaxRewriter
