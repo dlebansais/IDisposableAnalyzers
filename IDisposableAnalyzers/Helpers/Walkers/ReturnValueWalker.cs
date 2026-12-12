@@ -275,7 +275,8 @@ internal sealed class ReturnValueWalker : PooledWalker<ReturnValueWalker>
                             _ = this.values.Add(invocation);
                             break;
                         case null
-                            when this.recursion.SemanticModel.GetSymbolSafe(invocation, this.recursion.CancellationToken) is { DeclaringSyntaxReferences.Length: 0 }:
+                            when this.recursion.SemanticModel.GetSymbolSafe(invocation, this.recursion.CancellationToken) is { } method &&
+                                 IsWithoutBody(method):
                             _ = this.values.Add(invocation);
                             break;
                     }
@@ -318,6 +319,14 @@ internal sealed class ReturnValueWalker : PooledWalker<ReturnValueWalker>
         else
         {
             _ = this.values.Add(value);
+        }
+
+        // The walker of a called method found this invocation before: it is the value when there is no body to walk, not when the containing type overrides the method.
+        bool IsWithoutBody(IMethodSymbol method)
+        {
+            return method.DeclaringSyntaxReferences.IsEmpty ||
+                   (Disposable.IsFactoryWithoutBody(method) &&
+                    this.recursion.ContainingType.FindOverride(method.OriginalDefinition) is null or { IsAbstract: true });
         }
     }
 

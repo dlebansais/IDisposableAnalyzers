@@ -102,5 +102,143 @@ internal static partial class Diagnostics
                 """.AssertReplace("IFactory factory", parameter).AssertReplace("EXPRESSION", expression);
             RoslynAssert.Diagnostics(Analyzer, ExpectedDiagnostic, Types, code);
         }
+
+        [TestCase("this.Expression()")]
+        [TestCase("this.Local()")]
+        [TestCase("this.Block(true)")]
+        [TestCase("this.Twice()")]
+        [TestCase("this.Coalesce()")]
+        [TestCase("this.Property")]
+        [TestCase("LocalFunction()")]
+        [TestCase("this.factory.Extension()")]
+        [TestCase("await this.Async()")]
+        [TestCase("await this.AsyncLocal()")]
+        [TestCase("await this.Task()")]
+        [TestCase("await this.Task().ConfigureAwait(false)")]
+        [TestCase("this.template.Open()")]
+        [TestCase("(await this.template.OpenAsync())")]
+        public static void Wrapped(string expression)
+        {
+            var template = """
+                namespace N
+                {
+                    using System.Threading.Tasks;
+
+                    public abstract class Template
+                    {
+                        public Disposable Open() => this.OpenCore();
+
+                        public async Task<Disposable> OpenAsync() => await this.OpenCoreAsync().ConfigureAwait(false);
+
+                        protected abstract Disposable OpenCore();
+
+                        protected abstract Task<Disposable> OpenCoreAsync();
+                    }
+
+                    public static class Extensions
+                    {
+                        public static Disposable Extension(this IFactory factory) => factory.Create();
+                    }
+                }
+                """;
+
+            var code = """
+                #pragma warning disable CS8321 // LocalFunction is used by one of the test cases.
+                namespace N
+                {
+                    using System.Threading.Tasks;
+
+                    public class C
+                    {
+                        private readonly IFactory factory;
+                        private readonly Template template;
+
+                        public C(IFactory factory, Template template)
+                        {
+                            this.factory = factory;
+                            this.template = template;
+                        }
+
+                        private Disposable Property => this.factory.Create();
+
+                        public async Task<string?> M()
+                        {
+                            await System.Threading.Tasks.Task.Yield();
+                            ↓var value = EXPRESSION;
+                            return value?.ToString();
+
+                            Disposable LocalFunction() => this.factory.Create();
+                        }
+
+                        private Disposable Expression() => this.factory.Create();
+
+                        private Disposable Local()
+                        {
+                            var local = this.factory.Create();
+                            return local;
+                        }
+
+                        private Disposable Block(bool b)
+                        {
+                            if (b)
+                            {
+                                return this.factory.CreateNamed(string.Empty);
+                            }
+
+                            return this.factory.Get();
+                        }
+
+                        private Disposable Twice() => this.Expression();
+
+                        private Disposable Coalesce() => this.factory.OpenExisting() ?? this.factory.Current;
+
+                        private async Task<Disposable> Async() => await this.factory.CreateAsync();
+
+                        private async Task<Disposable> AsyncLocal()
+                        {
+                            var local = await this.factory.CreateAsync().ConfigureAwait(false);
+                            return local;
+                        }
+
+                        private Task<Disposable> Task() => this.factory.CreateAsync();
+                    }
+                }
+                """.AssertReplace("EXPRESSION", expression);
+            RoslynAssert.Diagnostics(Analyzer, ExpectedDiagnostic, Types, template, code);
+        }
+
+        // The override is abstract too, so it has no body either.
+        [Test]
+        public static void WrappedAbstractMethodWithAbstractOverride()
+        {
+            var template = """
+                namespace N
+                {
+                    public abstract class Template
+                    {
+                        public Disposable Open() => this.OpenCore();
+
+                        protected abstract Disposable OpenCore();
+                    }
+                }
+                """;
+
+            var code = """
+                namespace N
+                {
+                    public abstract class C : Template
+                    {
+                        public string? M()
+                        {
+                            ↓var value = this.Open();
+                            return value.ToString();
+                        }
+
+                        protected abstract override Disposable OpenCore();
+                    }
+                }
+                """;
+            RoslynAssert.Diagnostics(Analyzer, ExpectedDiagnostic, Types, template, code);
+        }
     }
 }

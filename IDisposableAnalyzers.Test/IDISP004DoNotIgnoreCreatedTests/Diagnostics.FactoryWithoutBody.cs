@@ -72,4 +72,38 @@ internal static partial class Diagnostics
             """.AssertReplace("IFactory factory", parameter).AssertReplace("EXPRESSION", expression);
         RoslynAssert.Diagnostics(new CreationAnalyzer(), ExpectedDiagnostic.Create(Descriptors.IDISP004DoNotIgnoreCreated), factory, code);
     }
+
+    [Test]
+    public static void CreatedByWrappedInterface()
+    {
+        var factory = """
+            namespace N
+            {
+                using System;
+
+                public interface IFactory
+                {
+                    IDisposable Create();
+                }
+            }
+            """;
+
+        var code = """
+            namespace N
+            {
+                using System;
+
+                public class C
+                {
+                    public void M(IFactory factory)
+                    {
+                        ↓Start(factory);
+                    }
+
+                    private static IDisposable Start(IFactory factory) => factory.Create();
+                }
+            }
+            """;
+        RoslynAssert.Diagnostics(new CreationAnalyzer(), ExpectedDiagnostic.Create(Descriptors.IDISP004DoNotIgnoreCreated), factory, code);
+    }
 }
