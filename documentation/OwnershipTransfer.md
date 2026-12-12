@@ -133,6 +133,7 @@ public sealed class Holder : IHolder, IDisposable
 * In the caller, it applies when the member is called on the concrete type as well as on the interface or the base type. In the implementation or the override, the value is handled like a value it created.
 * An implementation or an override cannot opt out: a caller that only knows the interface or the base type relies on the contract.
 * The opposite does not apply. A transfer declared on an implementation or an override has no effect on the calls through the interface or the base type: declare it there instead.
+* It does not apply to a member that a class inherits from a base type that does not declare the interface itself: in `class Derived : Base, IHolder`, the method `Base.Take` implements `IHolder.Take`, but `Base` may be used without `Derived`. The contract applies to the calls through the interface only. Repeat the transfer on the method of the base type, or name that method in the configuration file.
 
 The same is true of an entry of the configuration file that names the member of the interface or of the base type.
 

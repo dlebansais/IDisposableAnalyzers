@@ -841,6 +841,61 @@ internal static class AttributeTests
         Assert.That(Analysis.Diagnostics(caller, json: null, library: library + AttributeCode.Attribute), Is.EqualTo(["IDISP001 9"]));
     }
 
+    // The base type does not know the interface that only the derived type declares: its method does not have the contract, and the attribute on its own parameter gives it.
+    [TestCase("", "I", false)]
+    [TestCase("", "C", true)]
+    [TestCase("", "B", true)]
+    [TestCase("[AcquireOwnership] ", "I", false)]
+    [TestCase("[AcquireOwnership] ", "C", false)]
+    [TestCase("[AcquireOwnership] ", "B", false)]
+    public static void ContractOfInterfaceDeclaredOnlyByTheDerivedType(string attribute, string type, bool isReported)
+    {
+        var library = $$"""
+            namespace N
+            {
+                using System;
+                using IDisposableAnalyzers;
+
+                public sealed class A : IDisposable
+                {
+                    public void Dispose() { }
+                }
+
+                public interface I
+                {
+                    void Take([AcquireOwnership] A a);
+                }
+
+                public class B
+                {
+                    public void Take({{attribute}}A a) { }
+                }
+
+                public sealed class C : B, I
+                {
+                }
+            }
+
+            """;
+        var caller = $$"""
+            namespace M
+            {
+                using N;
+
+                public static class Helper
+                {
+                    public static void Run({{type}} value)
+                    {
+                        A a = new();
+                        value.Take(a);
+                    }
+                }
+            }
+            """;
+        string[] expected = isReported ? ["IDISP001 9"] : [];
+        Assert.That(Analysis.Diagnostics(caller, json: null, library: library + AttributeCode.Attribute), Is.EqualTo(expected));
+    }
+
     [Test]
     public static void SetterInTheConfiguration()
     {
