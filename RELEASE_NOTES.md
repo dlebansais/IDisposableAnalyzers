@@ -1,6 +1,6 @@
 #### 5.0.1
 
-A review of the ownership transfer features added in 5.0.0. All the problems it found are fixed, with regression tests. Code that uses `[AcquireOwnership]` or an `IDisposableAnalyzers.json` file can get new diagnostics.
+A review of the ownership transfer features added in 5.0.0. All the problems it found are fixed, with regression tests. Code that uses `[AcquireOwnership]` or an `IDisposableAnalyzers.json` file can get new diagnostics, and so can object initializers (IDISP003) and calls with a flag such as `leaveOpen` (IDISP004).
 
 * **Crash.** Deeply nested JSON in `IDisposableAnalyzers.json` no longer overflows the stack, which stopped the compiler or the IDE. Objects and arrays can be nested at most 64 levels deep, and IDISP027 reports a deeper file.
 * **Ownership transfer**, declared by the attribute or by an entry of the file. See [Ownership transfer](documentation/OwnershipTransfer.md).
