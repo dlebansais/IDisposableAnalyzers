@@ -19,6 +19,7 @@ A review of the ownership transfer features added in 5.0.0. All the problems it 
   * `TarWriter`, `HttpMessageInvoker`, `ResourceReader`, `ResourceWriter`, `XmlTextReader`, `XmlTextWriter` and the `XmlDictionaryReader` factory methods own what they are given without a flag.
   * A `CryptoStream` never disposes its `ICryptoTransform`, so IDISP001 and IDISP004 report a transform created for it.
 * IDISP003 is no longer reported for an object initializer, such as `new P { Content = new A() }`, written inside the type it creates.
+* IDISP003 is no longer reported for a `with` expression, such as `this with { Content = new A() }`: the original keeps its value. The exception is a copy constructor that creates the value, which is lost. In the copy constructor of a record, the initializers of the members no longer count, because it does not run them.
 * **Package.** The `install.ps1` and `uninstall.ps1` scripts, only used by `packages.config` projects, are removed.
 
 #### 5.0.0

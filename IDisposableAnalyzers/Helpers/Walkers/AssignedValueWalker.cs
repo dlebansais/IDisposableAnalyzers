@@ -426,6 +426,35 @@ internal sealed class AssignedValueWalker : PooledWalker<AssignedValueWalker>
         return assignment.Parent is InitializerExpressionSyntax { RawKind: (int)SyntaxKind.ObjectInitializerExpression, Parent: BaseObjectCreationExpressionSyntax };
     }
 
+    private static bool IsInWithInitializer(AssignmentExpressionSyntax assignment)
+    {
+        return assignment.Parent is InitializerExpressionSyntax { Parent: WithExpressionSyntax };
+    }
+
+    private static bool IsCopyConstructor(IMethodSymbol constructor)
+    {
+        return constructor is { IsStatic: false, ContainingType: { IsRecord: true, TypeKind: TypeKind.Class }, Parameters: { Length: 1 } parameters } &&
+               TypeSymbolComparer.Equal(parameters[0].Type, constructor.ContainingType);
+    }
+
+    // The copy constructor written for the record, or else the one of the nearest base record that has one.
+    private static ConstructorDeclarationSyntax? FindCopyConstructor(ITypeSymbol? type, CancellationToken cancellationToken)
+    {
+        for (var current = type as INamedTypeSymbol; current is { IsRecord: true, TypeKind: TypeKind.Class }; current = current.BaseType)
+        {
+            foreach (var constructor in current.InstanceConstructors)
+            {
+                if (IsCopyConstructor(constructor) &&
+                    constructor.TrySingleDeclaration(cancellationToken, out ConstructorDeclarationSyntax? declaration))
+                {
+                    return declaration;
+                }
+            }
+        }
+
+        return null;
+    }
+
     private static AssignedValueWalker BorrowCore(ISymbol symbol, SyntaxNode context, SemanticModel semanticModel, CancellationToken cancellationToken)
     {
         var pooled = Borrow(() => new AssignedValueWalker());
@@ -469,10 +498,17 @@ internal sealed class AssignedValueWalker : PooledWalker<AssignedValueWalker>
             this.Visit(parameterScope);
         }
         else if (this.CurrentSymbol.IsEitherKind(SymbolKind.Field, SymbolKind.Property) &&
+                 this.WithExpression() is { } withExpression)
+        {
+            this.VisitCopyConstructor(withExpression);
+        }
+        else if (this.CurrentSymbol.IsEitherKind(SymbolKind.Field, SymbolKind.Property) &&
                  this.context.Node.TryFirstAncestorOrSelf(out TypeDeclarationSyntax? containingTypeDeclaration) &&
                  this.semanticModel.GetNamedType(containingTypeDeclaration, this.cancellationToken) is { } containingType)
         {
+            var isInCopyConstructor = this.IsInCopyConstructor();
             if (this.CurrentSymbol is IFieldSymbol &&
+                !isInCopyConstructor &&
                 this.CurrentSymbol.TrySingleDeclaration(this.cancellationToken, out FieldDeclarationSyntax? fieldDeclarationSyntax))
             {
                 this.Visit(fieldDeclarationSyntax);
@@ -480,7 +516,8 @@ internal sealed class AssignedValueWalker : PooledWalker<AssignedValueWalker>
             else if (this.CurrentSymbol is IPropertySymbol property &&
                      this.CurrentSymbol.TrySingleDeclaration(this.cancellationToken, out PropertyDeclarationSyntax? propertyDeclaration))
             {
-                if (propertyDeclaration.Initializer != null)
+                if (propertyDeclaration.Initializer != null &&
+                    !isInCopyConstructor)
                 {
                     this.values.Add(propertyDeclaration.Initializer.Value);
                 }
@@ -556,8 +593,8 @@ internal sealed class AssignedValueWalker : PooledWalker<AssignedValueWalker>
 
             if (this.IsMemberOfNewInstance())
             {
-                // The assignments of other object initializers are to the members of other instances.
-                this.values.RemoveAll(x => x.Parent is AssignmentExpressionSyntax assignment && IsInObjectInitializer(assignment));
+                // The assignments of other initializers are to the members of other instances.
+                this.values.RemoveAll(x => x.Parent is AssignmentExpressionSyntax assignment && (IsInObjectInitializer(assignment) || IsInWithInitializer(assignment)));
             }
             else if (this.CurrentSymbol is IFieldSymbol { IsReadOnly: false } or IPropertySymbol { IsReadOnly: false })
             {
@@ -602,6 +639,46 @@ internal sealed class AssignedValueWalker : PooledWalker<AssignedValueWalker>
         return this.context.Node is IdentifierNameSyntax { Parent: AssignmentExpressionSyntax assignment } member &&
                assignment.Left == member &&
                IsInObjectInitializer(assignment);
+    }
+
+    // A copy constructor does not run the initializers of the members.
+    private bool IsInCopyConstructor()
+    {
+        return this.context.Node.TryFirstAncestorOrSelf<ConstructorDeclarationSyntax>(out var declaration) &&
+               this.semanticModel.TryGetSymbol(declaration, this.cancellationToken, out var constructor) &&
+               IsCopyConstructor(constructor);
+    }
+
+    // The expression x with { Member = value } of which the context is the member.
+    private WithExpressionSyntax? WithExpression()
+    {
+        if (this.context.Node is IdentifierNameSyntax { Parent: AssignmentExpressionSyntax assignment } member &&
+            assignment.Left == member)
+        {
+            return assignment.Parent?.Parent as WithExpressionSyntax;
+        }
+
+        return null;
+    }
+
+    // x with { Member = value }: only the copy constructor has assigned the member of the copy before.
+    private void VisitCopyConstructor(WithExpressionSyntax withExpression)
+    {
+        if (FindCopyConstructor(this.semanticModel.GetTypeInfo(withExpression.Expression, this.cancellationToken).Type, this.cancellationToken) is { } copyConstructor)
+        {
+            this.context = new Context(copyConstructor, null);
+            this.Visit(copyConstructor);
+
+            // The original keeps the values that are copied from it.
+            this.values.RemoveAll(x => IsCopied(x));
+        }
+
+        static bool IsCopied(ExpressionSyntax value)
+        {
+            return value is MemberAccessExpressionSyntax { Expression: IdentifierNameSyntax original } &&
+                   value.TryFirstAncestor<ConstructorDeclarationSyntax>(out var constructor) &&
+                   constructor.ParameterList.TryFind(original.Identifier.ValueText, out _);
+        }
     }
 
     private void HandleDeconstruction(TupleExpressionSyntax left, TupleExpressionSyntax right)
