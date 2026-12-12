@@ -446,6 +446,11 @@ internal static partial class Disposable
     // A method without source creates the element of the tuple it returns when, returning a value of the element type, it would create it.
     private static bool IsMethodCreatingTupleElement(IMethodSymbol method, int count, int position, Compilation compilation)
     {
+        if (IsNamedAsCached(method))
+        {
+            return false;
+        }
+
         if (method.ReturnType is INamedTypeSymbol { IsGenericType: true } returnType &&
             (method.ReturnType == KnownSymbols.TaskOfT || method.ReturnType == KnownSymbols.ValueTaskOfT))
         {
@@ -489,6 +494,11 @@ internal static partial class Disposable
 
     private static bool IsMethodCreating(IMethodSymbol method, Compilation compilation)
     {
+        if (IsNamedAsCached(method))
+        {
+            return false;
+        }
+
         if (method.ReturnType is INamedTypeSymbol { IsGenericType: true } returnType &&
             (method.ReturnType == KnownSymbols.TaskOfT || method.ReturnType == KnownSymbols.ValueTaskOfT))
         {
@@ -543,11 +553,22 @@ internal static partial class Disposable
                method.Name.StartsWith("Create", StringComparison.Ordinal);
     }
 
+    // A method such as GetOrCreate, GetOrAdd or GetOrSet returns a value that a cache keeps and gives to other callers, so this caller does not dispose it.
+    private static bool IsNamedAsCached(IMethodSymbol method)
+    {
+        const string prefix = "GetOr";
+        return method.Name.StartsWith(prefix, StringComparison.Ordinal) &&
+               method.Name.Length > prefix.Length &&
+               char.IsUpper(method.Name[prefix.Length]);
+    }
+
+    // The annotation of a return type such as T? does not matter, it is still the type argument.
     private static bool AnyMatch(ITypeSymbol type, ImmutableArray<ITypeSymbol> typeArguments)
     {
         foreach (var typeArgument in typeArguments)
         {
-            if (TypeSymbolComparer.Equal(type, typeArgument))
+            if (TypeSymbolComparer.Equal(type, typeArgument) ||
+                SymbolEqualityComparer.Default.Equals(type, typeArgument))
             {
                 return true;
             }
