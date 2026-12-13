@@ -161,7 +161,7 @@ internal static partial class Disposable
     // An interface, abstract or extern method declared in source has no body to tell whether it creates the value it returns: its name does, as for a method without source.
     internal static bool IsFactoryWithoutBody(IMethodSymbol method)
     {
-        return method is { DeclaringSyntaxReferences.IsEmpty: false } and ({ IsAbstract: true } or { IsExtern: true }) &&
+        return method is { DeclaringSyntaxReferences.IsEmpty: false, RefKind: RefKind.None } and ({ IsAbstract: true } or { IsExtern: true }) &&
                IsNamedAsCreating(method);
     }
 
@@ -365,6 +365,9 @@ internal static partial class Disposable
                 IFieldSymbol _ => false,
                 IPropertySymbol { ContainingType.MetadataName: "PasswordBox", MetadataName: "SecurePassword" } => true,
                 IPropertySymbol _ => false,
+
+                // A method that returns by reference designates a variable that exists already.
+                IMethodSymbol { RefKind: not RefKind.None } => false,
                 IMethodSymbol { MetadataName: "CreateConnection" } method => InferFromReturnType(method),
                 IMethodSymbol { MetadataName: nameof(ToString) } => false,
                 IMethodSymbol { MetadataName: nameof(GetHashCode) } => false,
@@ -444,7 +447,8 @@ internal static partial class Disposable
     // A method without source creates the element of the tuple it returns when, returning a value of the element type, it would create it.
     private static bool IsMethodCreatingTupleElement(IMethodSymbol method, int count, int position, Compilation compilation)
     {
-        if (IsNamedAsCached(method))
+        if (method.RefKind is not RefKind.None ||
+            IsNamedAsCached(method))
         {
             return false;
         }
