@@ -76,4 +76,4 @@ Or put this at the top of the file to disable all instances.
     "IDISP010:Call base.Dispose(disposing)", 
     Justification = "Reason...")]
 ```
-<!-- end generated config severity -->
+<!-- end generated config severity -->
