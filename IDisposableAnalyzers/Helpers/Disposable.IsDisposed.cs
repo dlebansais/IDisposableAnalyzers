@@ -116,7 +116,8 @@ internal static partial class Disposable
                    !IsInTypeDeclarationNextToTopLevelStatements(node, scope) &&
                    !IsOutsideLocalFunctionOfExpression(node) &&
                    !IsInLocalFunctionNotContainingExpression(node, scope) &&
-                   !IsLocalRedeclaredInLoopBefore(node, scope);
+                   !IsLocalRedeclaredInLoopBefore(node, scope) &&
+                   !IsLocalRedeclaredAfterJump(node);
         }
 
         bool IsDisposedByUsing(UsingStatementSyntax usingStatement, SyntaxNode scope)
@@ -305,6 +306,17 @@ internal static partial class Disposable
                     _ => null,
                 };
             }
+        }
+
+        bool IsLocalRedeclaredAfterJump(SyntaxNode dispose)
+        {
+            // A dispose followed by continue or break only runs before the expression when a loop starts another iteration.
+            // When the local is declared inside the body of that loop, the iteration declares a new instance.
+            return symbol is ILocalSymbol { DeclaringSyntaxReferences: { Length: 1 } references } &&
+                   dispose.FirstAncestor<StatementSyntax>() is { } disposeStatement &&
+                   expression.FirstAncestor<StatementSyntax>() is { } statement &&
+                   Gu.Roslyn.AnalyzerExtensions.Scope.IsSkippedByJump(disposeStatement, statement, out var loop) &&
+                   (loop is null || (loop is ForStatementSyntax { Statement: { } body } ? body : loop).Contains(references[0].GetSyntax(cancellationToken)));
         }
 
         bool IsExchangedWithCreation(DisposeCall disposeCall)

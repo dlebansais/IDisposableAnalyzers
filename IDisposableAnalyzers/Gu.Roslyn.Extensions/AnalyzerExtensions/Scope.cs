@@ -17,6 +17,9 @@ public static class Scope
     // IsExecutedBefore is called for many pairs of statements of the same block, scanning the block for a goto each time makes the analysis of a long block cubic.
     private static readonly ConditionalWeakTable<SyntaxNode, object> GotoCache = new();
 
+    // The jumps that follow the statements of a list, found once for all the pairs of statements that are compared.
+    private static readonly ConditionalWeakTable<SyntaxNode, object> JumpCache = new();
+
     /// <summary>
     /// Check if the current scope has a parameter named <paramref name="name"/>.
     /// </summary>
@@ -228,6 +231,11 @@ public static class Scope
             ContainsGoto(block))
         {
             return ExecutedBefore.Maybe;
+        }
+
+        if (LeavesMemberBefore(statement, other))
+        {
+            return ExecutedBefore.No;
         }
 
         if (statement.SpanStart >= other.SpanStart &&
@@ -488,6 +496,166 @@ public static class Scope
         }
 
         return ExecutedBefore.Unknown;
+    }
+
+    /// <summary>
+    /// Check if a continue or a break that always follows <paramref name="statement"/> skips <paramref name="other"/>.
+    /// </summary>
+    /// <param name="statement">The <see cref="StatementSyntax"/>.</param>
+    /// <param name="other">The other <see cref="StatementSyntax"/>, after <paramref name="statement"/>.</param>
+    /// <param name="loop">The loop that must start a new iteration for <paramref name="other"/> to be executed after <paramref name="statement"/>, null if there is none.</param>
+    /// <returns>True if <paramref name="other"/> is not executed in the same iteration as <paramref name="statement"/>.</returns>
+    internal static bool IsSkippedByJump(StatementSyntax statement, StatementSyntax other, out StatementSyntax? loop)
+    {
+        loop = null;
+        if (statement.SpanStart >= other.SpanStart)
+        {
+            return false;
+        }
+
+        for (SyntaxNode node = statement; node.Parent is { } parent && !parent.Contains(other) && !IsFunctionOrMember(parent); node = parent)
+        {
+            if (JumpAfter(node) is { } jump &&
+                jump is ContinueStatementSyntax or BreakStatementSyntax)
+            {
+                if (JumpTarget(jump) is not { } target ||
+                    !target.Contains(other) ||
+                    IsInCatchOrFinallyOfSharedTry())
+                {
+                    return false;
+                }
+
+                loop = jump is ContinueStatementSyntax
+                    ? target
+                    : (StatementSyntax?)target.Ancestors().TakeWhile(x => !IsFunctionOrMember(x)).FirstOrDefault(x => IsLoop(x));
+                return true;
+            }
+        }
+
+        return false;
+
+        // A finally block is executed after the jump, and an exception may be thrown before it.
+        bool IsInCatchOrFinallyOfSharedTry()
+        {
+            return other.Ancestors().Any(x => x is CatchClauseSyntax or FinallyClauseSyntax &&
+                                              !x.Contains(statement) &&
+                                              x.Parent?.Contains(statement) == true);
+        }
+    }
+
+    /// <summary>
+    /// Check if a return or a throw always follows <paramref name="statement"/> and leaves the member before <paramref name="other"/>.
+    /// </summary>
+    /// <param name="statement">The <see cref="StatementSyntax"/>.</param>
+    /// <param name="other">The other <see cref="StatementSyntax"/>.</param>
+    /// <returns>True if <paramref name="other"/> is never executed after <paramref name="statement"/>.</returns>
+    private static bool LeavesMemberBefore(StatementSyntax statement, StatementSyntax other)
+    {
+        // A statement that comes first in the source is only reached through the next iteration of a loop.
+        var isInNextIteration = statement.SpanStart >= other.SpanStart;
+        StatementSyntax? jump = null;
+        for (SyntaxNode node = statement; node.Parent is { } parent && !IsFunctionOrMember(parent); node = parent)
+        {
+            if ((!isInNextIteration || IsLoop(parent)) &&
+                parent.Contains(other))
+            {
+                // A finally block is executed after a return, and an exception may be thrown before it.
+                return jump is not null &&
+                       parent is not TryStatementSyntax &&
+                       !(jump is ThrowStatementSyntax && IsCaughtInLoop(parent));
+            }
+
+            if (jump is null &&
+                JumpAfter(node) is ReturnStatementSyntax or ThrowStatementSyntax or YieldStatementSyntax)
+            {
+                jump = JumpAfter(node);
+            }
+
+            // The exception may be caught, the statements after the try statement are then executed.
+            if (jump is ThrowStatementSyntax &&
+                parent is TryStatementSyntax { Catches.Count: > 0 } tryStatement &&
+                tryStatement.Block == node)
+            {
+                jump = null;
+            }
+        }
+
+        return false;
+
+        // The loop may start another iteration after the exception is caught.
+        static bool IsCaughtInLoop(SyntaxNode node)
+        {
+            var isCaught = false;
+            for (var child = node; child.Parent is { } parent && !IsFunctionOrMember(child); child = parent)
+            {
+                isCaught |= parent is TryStatementSyntax { Catches.Count: > 0 } tryStatement && tryStatement.Block == child;
+                if (isCaught &&
+                    IsLoop(parent))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+    }
+
+    // The return, throw, yield break, continue or break that is always executed after the node, in the same list of statements.
+    private static StatementSyntax? JumpAfter(SyntaxNode node)
+    {
+        return node is StatementSyntax statement &&
+               node.Parent is BlockSyntax or SwitchSectionSyntax
+            ? ((StatementSyntax?[])JumpCache.GetValue(node.Parent, x => FindAll(Statements(x))))[Statements(node.Parent).IndexOf(statement)]
+            : null;
+
+        static SyntaxList<StatementSyntax> Statements(SyntaxNode parent) => parent is BlockSyntax block ? block.Statements : ((SwitchSectionSyntax)parent).Statements;
+
+        static StatementSyntax?[] FindAll(SyntaxList<StatementSyntax> statements)
+        {
+            var jumps = new StatementSyntax?[statements.Count];
+            for (var i = statements.Count - 2; i >= 0; i--)
+            {
+                jumps[i] = CanJumpOut(statements[i])
+                    ? null
+                    : IsJump(statements[i + 1]) ? statements[i + 1] : jumps[i + 1];
+            }
+
+            return jumps;
+        }
+
+        static bool IsJump(StatementSyntax statement)
+        {
+            return statement is ReturnStatementSyntax or ThrowStatementSyntax or ContinueStatementSyntax or BreakStatementSyntax ||
+                   statement.IsKind(SyntaxKind.YieldBreakStatement);
+        }
+
+        // A continue, break or goto in the statement may skip the statements after it. A return or throw leaves too.
+        static bool CanJumpOut(StatementSyntax statement)
+        {
+            return statement.DescendantNodesAndSelf(x => x is not (ExpressionSyntax or LocalFunctionStatementSyntax))
+                            .Any(x => x switch
+                            {
+                                GotoStatementSyntax or LabeledStatementSyntax => true,
+                                ContinueStatementSyntax or BreakStatementSyntax => JumpTarget((StatementSyntax)x) is not { } target || !statement.Contains(target),
+                                _ => false,
+                            });
+        }
+    }
+
+    // The loop or switch that a continue or break applies to.
+    private static StatementSyntax? JumpTarget(StatementSyntax jump)
+    {
+        return (StatementSyntax?)jump.Ancestors()
+                                     .TakeWhile(x => !IsFunctionOrMember(x))
+                                     .FirstOrDefault(x => IsLoop(x) || (jump is BreakStatementSyntax && x is SwitchStatementSyntax));
+    }
+
+    private static bool IsLoop(SyntaxNode node) => node is DoStatementSyntax or ForStatementSyntax or CommonForEachStatementSyntax or WhileStatementSyntax;
+
+    private static bool IsFunctionOrMember(SyntaxNode node)
+    {
+        return node is AnonymousFunctionExpressionSyntax or LocalFunctionStatementSyntax or AccessorDeclarationSyntax ||
+               node is MemberDeclarationSyntax and not GlobalStatementSyntax;
     }
 
     // A top-level goto or label is a statement of the compilation unit, each in its own GlobalStatementSyntax.
