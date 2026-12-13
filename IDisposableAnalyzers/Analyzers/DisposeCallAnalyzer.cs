@@ -485,7 +485,8 @@ internal class DisposeCallAnalyzer : DiagnosticAnalyzer
             var localOrParameter = new LocalOrParameter(local);
             return Disposable.Returns(localOrParameter, context.SemanticModel, context.CancellationToken) ||
                    Disposable.Assigns(localOrParameter, context.SemanticModel, context.CancellationToken, out _) ||
-                   Disposable.Stores(localOrParameter, context.SemanticModel, context.CancellationToken, out _);
+                   Disposable.Stores(localOrParameter, context.SemanticModel, context.CancellationToken, out _) ||
+                   Disposable.IsGivenAwayInCondition(local, expressionStatement!, context.SemanticModel, context.CancellationToken);
         }
 
         bool IsTrivialTryFinally()

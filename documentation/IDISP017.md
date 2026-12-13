@@ -56,6 +56,20 @@ server.Dispose(); // Not reported.
 client.Send();
 ```
 
+A local is not reported either when a method can have accepted it, because `using` would dispose the instance that the method keeps. This is the case when the local is an argument of a method with no body to read, such as an interface method, a library method or a delegate, and the method is left when the result is `true`:
+
+```cs
+var stream = File.OpenRead(path);
+if (pool.TryReturn(stream))
+{
+    return;
+}
+
+stream.Dispose(); // Not reported.
+```
+
+With `if (!pool.TryReturn(stream)) { return; }` it is reported, because the instance is then lost when the method returns.
+
 ## How to fix violations
 
 ```cs
