@@ -1,6 +1,7 @@
 ﻿namespace IDisposableAnalyzers;
 
 using System.Diagnostics.CodeAnalysis;
+using System.Threading;
 
 using Gu.Roslyn.AnalyzerExtensions;
 
@@ -20,5 +21,17 @@ internal static class InterlockedExchange
                method.Parameters[0].RefKind == RefKind.Ref &&
                invocation.TryFindArgument(method.Parameters[0], out location) &&
                invocation.TryFindArgument(method.Parameters[1], out value);
+    }
+
+    // The statement Interlocked.Exchange(ref x, value); or _ = Interlocked.Exchange(ref x, value); loses the previous value of x.
+    internal static bool IsResultDiscarded(InvocationExpressionSyntax invocation, SemanticModel semanticModel, CancellationToken cancellationToken)
+    {
+        return invocation.Parent switch
+        {
+            ExpressionStatementSyntax => true,
+            AssignmentExpressionSyntax { Left: IdentifierNameSyntax { Identifier.ValueText: "_" } left, Parent: ExpressionStatementSyntax }
+                => semanticModel.GetSymbolInfo(left, cancellationToken).Symbol is IDiscardSymbol,
+            _ => false,
+        };
     }
 }

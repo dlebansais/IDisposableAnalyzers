@@ -249,7 +249,7 @@ internal static partial class Disposable
             };
         }
 
-        // The expression that reads or writes the symbol: x, this.x or y.x.
+        // The expression that reads or writes the symbol: x, this.x, y.x or Volatile.Read(ref x).
         ExpressionSyntax? Value(IdentifierNameSyntax identifier)
         {
             if (identifier.Identifier.ValueText != assignedSymbol.Name &&
@@ -261,7 +261,18 @@ internal static partial class Disposable
             var value = identifier.Parent is MemberAccessExpressionSyntax memberAccess && memberAccess.Name == identifier
                 ? memberAccess
                 : (ExpressionSyntax)identifier;
-            return IsValue(value) ? value : null;
+            if (!IsValue(value))
+            {
+                return null;
+            }
+
+            if (value.Parent is ArgumentSyntax { Parent.Parent: InvocationExpressionSyntax invocation } &&
+                RefArgumentEffects.IsVolatileRead(invocation, semanticModel, cancellationToken))
+            {
+                return invocation;
+            }
+
+            return value;
         }
 
         bool IsValue(ExpressionSyntax expression)

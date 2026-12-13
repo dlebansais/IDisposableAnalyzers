@@ -33,9 +33,9 @@ internal class AssignmentAnalyzer : DiagnosticAnalyzer
 
     // The previous value of the member is disposed before, disposed after through a local, owned by something else, or the assignment runs only when it is null.
     // The assigned expression is the one that is written at the location.
-    internal static bool IsPreviousValueHandled(ISymbol assignedSymbol, ExpressionSyntax assigned, ExpressionSyntax location, SemanticModel semanticModel, CancellationToken cancellationToken)
+    internal static bool IsPreviousValueHandled(ISymbol assignedSymbol, ExpressionSyntax assigned, ExpressionSyntax location, SemanticModel semanticModel, CancellationToken cancellationToken, RefArgumentEffects? refArgumentEffects = null)
     {
-        if (Disposable.IsDisposedBefore(assignedSymbol, location, semanticModel, cancellationToken))
+        if (Disposable.IsDisposedBefore(assignedSymbol, location, semanticModel, cancellationToken, refArgumentEffects))
         {
             return true;
         }
@@ -85,6 +85,45 @@ internal class AssignmentAnalyzer : DiagnosticAnalyzer
             }
 
             return null;
+        }
+    }
+
+    // x = x ?? Create() or x ?? (x = Create()): the assignment runs only when the member is null.
+    internal static bool IsLazyCoalesce(AssignmentExpressionSyntax assignment, ExpressionSyntax left, SemanticModel semanticModel, CancellationToken cancellationToken)
+    {
+        return IsMember(CoalescedInRight()) ||
+               IsMember(CoalescedBefore());
+
+        ExpressionSyntax? CoalescedInRight()
+        {
+            return Unparenthesized(assignment.Right) is BinaryExpressionSyntax { RawKind: (int)SyntaxKind.CoalesceExpression, Left: { } coalesced }
+                ? Unparenthesized(coalesced)
+                : null;
+        }
+
+        ExpressionSyntax? CoalescedBefore()
+        {
+            var outer = OutermostParenthesized(assignment);
+            return outer.Parent is BinaryExpressionSyntax { RawKind: (int)SyntaxKind.CoalesceExpression, Left: { } coalesced, Right: { } right } && right == outer ? Unparenthesized(coalesced) : null;
+        }
+
+        bool IsMember(ExpressionSyntax? member)
+        {
+            return member is not null &&
+                   MemberPath.Equals(left, member) &&
+                   semanticModel.TryGetSymbol(left, cancellationToken, out var assignedSymbol) &&
+                   semanticModel.TryGetSymbol(member, cancellationToken, out var memberSymbol) &&
+                   SymbolComparer.Equal(assignedSymbol, memberSymbol);
+        }
+
+        static SyntaxNode OutermostParenthesized(SyntaxNode node)
+        {
+            while (node.Parent is ParenthesizedExpressionSyntax parenthesized)
+            {
+                node = parenthesized;
+            }
+
+            return node;
         }
     }
 
@@ -247,7 +286,7 @@ internal class AssignmentAnalyzer : DiagnosticAnalyzer
             return false;
         }
 
-        if (IsLazyCoalesce(assignment, left, context))
+        if (IsLazyCoalesce(assignment, left, context.SemanticModel, context.CancellationToken))
         {
             return false;
         }
@@ -273,49 +312,10 @@ internal class AssignmentAnalyzer : DiagnosticAnalyzer
     {
         return assignment.Parent is not UsingStatementSyntax &&
                Disposable.IsCreation(assignment.Right, context.SemanticModel, context.CancellationToken) &&
-               !IsLazyCoalesce(assignment, assignment.Left, context) &&
+               !IsLazyCoalesce(assignment, assignment.Left, context.SemanticModel, context.CancellationToken) &&
                Disposable.IsTupleElementAssignedWithCreated(tuple, position, assignment, context.SemanticModel, context.CancellationToken) &&
                !Disposable.IsTupleElementDisposedBefore(tuple, position, assignment, context.SemanticModel, context.CancellationToken) &&
                !Disposable.IsTupleElementAssignedInInitializeAndDisposed(tuple, position, assignment, context.SemanticModel, context.CancellationToken);
-    }
-
-    // x = x ?? Create() or x ?? (x = Create()): the assignment runs only when the member is null.
-    private static bool IsLazyCoalesce(AssignmentExpressionSyntax assignment, ExpressionSyntax left, SyntaxNodeAnalysisContext context)
-    {
-        return IsMember(CoalescedInRight()) ||
-               IsMember(CoalescedBefore());
-
-        ExpressionSyntax? CoalescedInRight()
-        {
-            return Unparenthesized(assignment.Right) is BinaryExpressionSyntax { RawKind: (int)SyntaxKind.CoalesceExpression, Left: { } coalesced }
-                ? Unparenthesized(coalesced)
-                : null;
-        }
-
-        ExpressionSyntax? CoalescedBefore()
-        {
-            var outer = OutermostParenthesized(assignment);
-            return outer.Parent is BinaryExpressionSyntax { RawKind: (int)SyntaxKind.CoalesceExpression, Left: { } coalesced, Right: { } right } && right == outer ? Unparenthesized(coalesced) : null;
-        }
-
-        bool IsMember(ExpressionSyntax? member)
-        {
-            return member is not null &&
-                   MemberPath.Equals(left, member) &&
-                   context.SemanticModel.TryGetSymbol(left, context.CancellationToken, out var assignedSymbol) &&
-                   context.SemanticModel.TryGetSymbol(member, context.CancellationToken, out var memberSymbol) &&
-                   SymbolComparer.Equal(assignedSymbol, memberSymbol);
-        }
-
-        static SyntaxNode OutermostParenthesized(SyntaxNode node)
-        {
-            while (node.Parent is ParenthesizedExpressionSyntax parenthesized)
-            {
-                node = parenthesized;
-            }
-
-            return node;
-        }
     }
 
     private static ExpressionSyntax Unparenthesized(ExpressionSyntax expression)

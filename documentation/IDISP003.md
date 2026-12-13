@@ -130,6 +130,29 @@ public FileStream? Detach()
 
 The previous value is still reported when it is not owned, such as with `leaveOpen: true`, or when it is given away in one branch only. When nothing disposes the new value, [IDISP001](IDISP001.md) is reported for it.
 
+## Arguments passed by reference
+
+An argument passed by `out` is reported like an assignment. For an argument passed by `ref` to a method declared in source, what the method does with its parameter is followed, also through the methods that it calls:
+
+* There is no diagnostic when the method does not assign the parameter, when it assigns the parameter only if it is null, or when it first disposes the previous value or gives it away.
+* A call to a method that disposes the value, and assigns nothing but null, is like a call to `Dispose`: an assignment after it is not reported.
+
+```c#
+public void Open(string fileName)
+{
+    Release(ref this.stream);
+    this.stream = File.OpenRead(fileName);
+}
+
+private static void Release(ref FileStream? value)
+{
+    value?.Dispose();
+    value = null;
+}
+```
+
+The argument is still reported when the method cannot be followed, because it can assign any value: a method of a library, except `Volatile.Read`, and an interface, abstract or virtual method.
+
 ## IAsyncDisposable
 
 A member whose type implements only `IAsyncDisposable` is reported too. Dispose the old value with `await DisposeAsync()` before assigning a new value. The code fix, which writes a synchronous `Dispose`, is not offered for it.

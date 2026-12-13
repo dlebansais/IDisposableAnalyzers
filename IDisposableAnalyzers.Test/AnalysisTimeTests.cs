@@ -69,6 +69,29 @@ internal static class AnalysisTimeTests
         AssertIsFast(builder.ToString());
     }
 
+    // What each method does with its ref parameter depends on the methods that it calls with it.
+    [Test]
+    public static void MethodsThatPassTheirRefParameterToEachOther()
+    {
+        const int count = 64;
+        var builder = new StringBuilder();
+        builder.AppendLine("namespace N;");
+        builder.AppendLine("using System;");
+        builder.AppendLine("using System.IO;");
+        builder.AppendLine("public sealed class C : IDisposable");
+        builder.AppendLine("{");
+        builder.AppendLine("    private FileStream? stream = File.OpenRead(string.Empty);");
+        builder.AppendLine("    public void Open() { M0(ref this.stream); this.stream = File.OpenRead(string.Empty); }");
+        builder.AppendLine("    public void Dispose() => this.stream?.Dispose();");
+        for (var i = 0; i < count; i++)
+        {
+            builder.AppendLine(CultureInfo.InvariantCulture, $"    private static void M{i}(ref FileStream? s) {{ M{((i * 7) + 1) % count}(ref s); M{((i * 7) + 14) % count}(ref s); M{((i * 7) + 11) % count}(ref s); s?.Dispose(); s = null; }}");
+        }
+
+        builder.AppendLine("}");
+        AssertIsFast(builder.ToString(), new ArgumentAnalyzer(), new AssignmentAnalyzer());
+    }
+
     // The type of the expression of each call was looked up, and that binds the whole initializer again.
     [Test]
     public static void LargeTableInFieldInitializer()

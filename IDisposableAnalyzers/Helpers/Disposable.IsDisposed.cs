@@ -11,11 +11,13 @@ using Microsoft.CodeAnalysis.CSharp.Syntax;
 
 internal static partial class Disposable
 {
-    internal static bool IsDisposedBefore(ISymbol symbol, ExpressionSyntax expression, SemanticModel semanticModel, CancellationToken cancellationToken)
+    internal static bool IsDisposedBefore(ISymbol symbol, ExpressionSyntax expression, SemanticModel semanticModel, CancellationToken cancellationToken, RefArgumentEffects? refArgumentEffects = null)
     {
+        refArgumentEffects ??= new RefArgumentEffects();
         if (Scope(expression) is { } block)
         {
             using var walker = InvocationWalker.Borrow(block);
+            var isAssignedByRef = false;
 
             // The nearest dispose is visited first, an earlier one is often followed by a reassignment that takes long to find in a long scope.
             for (var i = walker.Invocations.Count - 1; i >= 0; i--)
@@ -37,6 +39,19 @@ internal static partial class Disposable
                 if (IsDisposedByHelper(invocation))
                 {
                     return true;
+                }
+
+                if (!isAssignedByRef &&
+                    IsAssigning() &&
+                    FindRefEffect(invocation) is { } effect)
+                {
+                    if (effect.IsReleased &&
+                        !IsReassignedAfter(block, invocation))
+                    {
+                        return true;
+                    }
+
+                    isAssignedByRef = effect.IsAssigned;
                 }
             }
 
@@ -115,11 +130,31 @@ internal static partial class Disposable
                    DisposeCall.IsDisposing(usingStatement, symbol, semanticModel, cancellationToken) &&
                    IsSameInstance(resource) &&
                    !IsReassignedAfter(scope, resource);
+        }
 
-            bool IsAssigning()
+        bool IsAssigning()
+        {
+            return expression is AssignmentExpressionSyntax ||
+                   (expression is InvocationExpressionSyntax { ArgumentList.Arguments: { } arguments } && arguments.Any(x => x.RefKindKeyword.IsEither(SyntaxKind.RefKeyword, SyntaxKind.OutKeyword)));
+        }
+
+        // What a call such as Release(ref x) does with the value of the symbol, null when the symbol is not a ref or out argument.
+        RefArgumentEffect? FindRefEffect(InvocationExpressionSyntax invocation)
+        {
+            if (invocation == expression ||
+                invocation.ArgumentList.Arguments.FirstOrDefault(x => IsRefOrOutOfSymbol(x)) is not { } argument)
             {
-                return expression is AssignmentExpressionSyntax ||
-                       (expression is InvocationExpressionSyntax { ArgumentList.Arguments: { } arguments } && arguments.Any(x => x.RefKindKeyword.IsEither(SyntaxKind.RefKeyword, SyntaxKind.OutKeyword)));
+                return null;
+            }
+
+            return refArgumentEffects.Find(invocation, argument, semanticModel, cancellationToken);
+
+            bool IsRefOrOutOfSymbol(ArgumentSyntax argument)
+            {
+                return argument.RefKindKeyword.IsEither(SyntaxKind.RefKeyword, SyntaxKind.OutKeyword) &&
+                       semanticModel.TryGetSymbol(argument.Expression, cancellationToken, out var candidate) &&
+                       SymbolComparer.Equal(candidate, symbol) &&
+                       IsSameInstance(argument.Expression);
             }
         }
 
@@ -158,13 +193,31 @@ internal static partial class Disposable
             if (!disposeWalker.Invocations.Any(x => !IsInNestedAnonymousFunction(x.Invocation, declaration) &&
                                                     x.IsDisposing(symbol, semanticModel, cancellationToken)) &&
                 !disposeWalker.UsingStatements.Any(x => !IsInNestedAnonymousFunction(x, declaration) &&
-                                                        DisposeCall.IsDisposing(x, symbol, semanticModel, cancellationToken)))
+                                                        DisposeCall.IsDisposing(x, symbol, semanticModel, cancellationToken)) &&
+                !IsReleasedByRefIn(declaration))
             {
                 return false;
             }
 
             using var assignmentWalker = AssignmentExecutionWalker.For(symbol, declaration, searchScope, semanticModel, cancellationToken);
             return !assignmentWalker.Assignments.Any(x => IsCreation(x.Right, semanticModel, cancellationToken));
+        }
+
+        // The helper passes the member to a method such as Release(ref x), and no other call gives it a value.
+        bool IsReleasedByRefIn(MethodDeclarationSyntax declaration)
+        {
+            if (!IsAssigning())
+            {
+                return false;
+            }
+
+            using var walker = InvocationWalker.Borrow(declaration);
+            var effects = walker.Invocations.Where(x => !IsInNestedAnonymousFunction(x, declaration))
+                                            .Select(x => FindRefEffect(x))
+                                            .OfType<RefArgumentEffect>()
+                                            .ToArray();
+            return effects.Any(x => x.IsReleased) &&
+                   effects.All(x => x.IsReleased || !x.IsAssigned);
         }
 
         static bool IsCalledOnThis(InvocationExpressionSyntax invocation) => invocation.Expression is IdentifierNameSyntax or MemberAccessExpressionSyntax { Expression: ThisExpressionSyntax or BaseExpressionSyntax };
