@@ -56,6 +56,81 @@ internal static partial class Valid<T>
         }
         """;
 
+    private const string SwapCode = """
+        namespace N;
+
+        using System;
+        using System.Collections.Generic;
+        using System.IO;
+
+        public sealed class C : IDisposable
+        {
+            private readonly List<object?> list = new();
+            private FileStream? stream = File.OpenRead("file.txt");
+
+            public void M(string path)
+            {
+                STATEMENTS
+                this.list.Clear();
+            }
+
+            public void Dispose() => this.stream?.Dispose();
+
+            private static T Swap<T>(ref T location, T value)
+            {
+                var old = location;
+                location = value;
+                return old;
+            }
+
+            private static T SwapAssigned<T>(ref T location, T value)
+            {
+                T old;
+                old = location;
+                location = value;
+                return old;
+            }
+
+            private static T SwapNested<T>(ref T location, T value) => Swap(ref location, value);
+
+            private static T Exchange<T>(ref T location, T value)
+                where T : class?
+            {
+                return System.Threading.Interlocked.Exchange(ref location, value);
+            }
+
+            private static void Set<T>(ref T location, T value)
+            {
+                Swap(ref location, value);
+            }
+
+            private static void SetExpression<T>(ref T location, T value) => Swap(ref location, value);
+
+            private static FileStream? Renew(ref FileStream? location, FileStream? value)
+            {
+                location?.Dispose();
+                location = value;
+                return location;
+            }
+
+            private static FileStream? Release(ref FileStream? location, FileStream? value)
+            {
+                var old = location;
+                location = value;
+                old?.Dispose();
+                return old;
+            }
+
+            private static FileStream? Store(ref FileStream? location, FileStream? value, List<object?> list)
+            {
+                var old = location;
+                location = value;
+                list.Add(old);
+                return old;
+            }
+        }
+        """;
+
     // The method does not assign the parameter.
     [TestCase("value?.ReadByte();")]
     [TestCase("if (value is { } x) { x.ReadByte(); }")]
@@ -210,5 +285,20 @@ internal static partial class Valid<T>
                                   .AssertReplace("BODY", "value?.ReadByte();");
 
         RoslynAssert.Valid(Analyzer, code);
+    }
+
+    [TestCase("Swap(ref this.stream, File.OpenRead(path))?.Dispose();")]
+    [TestCase("using var old = Swap(ref this.stream, File.OpenRead(path));")]
+    [TestCase("this.list.Add(Swap(ref this.stream, File.OpenRead(path)));")]
+    [TestCase("SwapNested(ref this.stream, File.OpenRead(path))?.Dispose();")]
+    [TestCase("Exchange(ref this.stream, File.OpenRead(path))?.Dispose();")]
+    [TestCase("Renew(ref this.stream, File.OpenRead(path));")]
+    [TestCase("Release(ref this.stream, File.OpenRead(path));")]
+    [TestCase("Store(ref this.stream, File.OpenRead(path), this.list);")]
+    public static void PreviousValueReturnedByMethod(string statement)
+    {
+        var code = SwapCode.AssertReplace("STATEMENTS", statement);
+
+        RoslynAssert.Valid(new ArgumentAnalyzer(), code);
     }
 }

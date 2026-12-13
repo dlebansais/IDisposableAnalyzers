@@ -53,7 +53,19 @@ internal sealed class RefArgumentEffects
 
         return IsOverridable(method, invocation)
             ? RefArgumentEffect.Unknown
-            : this.FindInDeclaration(method, parameter.Name, semanticModel, cancellationToken);
+            : OfCall(this.FindInDeclaration(method, parameter.Name, semanticModel, cancellationToken), invocation, semanticModel, cancellationToken);
+    }
+
+    // The previous value is lost when the method returns it and the call does not use its result.
+    private static RefArgumentEffect OfCall(RefArgumentEffect effect, InvocationExpressionSyntax invocation, SemanticModel semanticModel, CancellationToken cancellationToken)
+    {
+        if (effect.IsPreviousValueReturned &&
+            Disposable.IsResultDiscarded(invocation, semanticModel, cancellationToken))
+        {
+            return new RefArgumentEffect(isAssigned: true, isPreviousValueLost: true, isPreviousValueReturned: false, isReleased: false);
+        }
+
+        return effect;
     }
 
     // Interlocked.Exchange(ref location, value) returns the previous value, which is lost when the result is not used.
@@ -61,9 +73,10 @@ internal sealed class RefArgumentEffects
     {
         var isNull = InterlockedExchange.TryGetArguments(method, invocation, out _, out var value) &&
                      NullValue.Is(value.Expression);
-        var isLost = method.MetadataName == "Exchange" &&
+        var isExchange = method.MetadataName == "Exchange";
+        var isLost = isExchange &&
                      InterlockedExchange.IsResultDiscarded(invocation, semanticModel, cancellationToken);
-        return new RefArgumentEffect(isAssigned: true, isPreviousValueLost: isLost, isReleased: isNull && !isLost);
+        return new RefArgumentEffect(isAssigned: true, isPreviousValueLost: isLost, isPreviousValueReturned: isExchange && !isLost, isReleased: isNull && !isLost);
     }
 
     // An override can do something else with the parameter.
@@ -110,6 +123,7 @@ internal sealed class RefArgumentEffects
     {
         var isAssigned = false;
         var isLost = false;
+        var isReturned = false;
         var isOnlyAssignedNull = true;
         var isReleased = declaration.DescendantNodes().Any(x => IsDispose(x));
         foreach (var identifier in declaration.DescendantNodes().OfType<IdentifierNameSyntax>())
@@ -131,11 +145,17 @@ internal sealed class RefArgumentEffects
             isOnlyAssignedNull &= effect.IsReleased;
             isLost |= effect.IsPreviousValueLost &&
                       (location is null || !AssignmentAnalyzer.IsPreviousValueHandled(parameter, identifier, location, semanticModel, cancellationToken, this));
+            isReturned |= !isLost &&
+                          location is not null &&
+                          (effect.IsPreviousValueReturned
+                              ? Disposable.IsOnlyReturned(location, parameter.ContainingType, semanticModel, cancellationToken)
+                              : effect.IsPreviousValueLost && Disposable.IsPreviousValueOnlyReturned(parameter, location, this, semanticModel, cancellationToken));
         }
 
         return new RefArgumentEffect(
             isAssigned,
             isPreviousValueLost: isLost,
+            isPreviousValueReturned: isReturned && !isLost,
             isReleased: isOnlyAssignedNull && (isReleased || (isAssigned && !isLost)));
 
         bool IsDispose(SyntaxNode node)
@@ -166,7 +186,7 @@ internal sealed class RefArgumentEffects
                                  AssignmentAnalyzer.IsLazyCoalesce(assignment, usage, semanticModel, cancellationToken);
                 var isNull = assignment.IsKind(SyntaxKind.SimpleAssignmentExpression) &&
                              NullValue.Is(assignment.Right);
-                return (new RefArgumentEffect(isAssigned: true, isPreviousValueLost: !keepsValue, isReleased: isNull), assignment);
+                return (new RefArgumentEffect(isAssigned: true, isPreviousValueLost: !keepsValue, isPreviousValueReturned: false, isReleased: isNull), assignment);
             case ArgumentSyntax { Parent: TupleExpressionSyntax tuple }
                 when DeconstructionTo(tuple) is { } deconstruction:
                 return (RefArgumentEffect.Unknown, deconstruction);
@@ -179,7 +199,7 @@ internal sealed class RefArgumentEffects
                 when memberAccess.Expression == usage &&
                      semanticModel.TryGetSymbol(invocation, cancellationToken, out var method) &&
                      OwnershipTransfer.Receiver(method) is { RefKind: RefKind.Ref } receiver:
-                return (this.FindInDeclaration(method, receiver.Name, semanticModel, cancellationToken), invocation);
+                return (OfCall(this.FindInDeclaration(method, receiver.Name, semanticModel, cancellationToken), invocation, semanticModel, cancellationToken), invocation);
             case PrefixUnaryExpressionSyntax prefix
                 when prefix.Kind() is SyntaxKind.PreIncrementExpression or SyntaxKind.PreDecrementExpression or SyntaxKind.AddressOfExpression:
             case PostfixUnaryExpressionSyntax:

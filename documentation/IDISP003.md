@@ -135,6 +135,7 @@ The previous value is still reported when it is not owned, such as with `leaveOp
 An argument passed by `out` is reported like an assignment. For an argument passed by `ref` to a method declared in source, what the method does with its parameter is followed, also through the methods that it calls:
 
 * There is no diagnostic when the method does not assign the parameter, when it assigns the parameter only if it is null, or when it first disposes the previous value or gives it away.
+* When the method returns the previous value, as in `Swap(ref this.stream, other)`, the value is lost if the call does not use the result, and the argument is reported.
 * A call to a method that disposes the value, and assigns nothing but null, is like a call to `Dispose`: an assignment after it is not reported.
 
 ```c#
