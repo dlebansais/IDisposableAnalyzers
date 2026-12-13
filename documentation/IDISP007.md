@@ -19,7 +19,7 @@ Don't dispose disposables you do not own.
 
 Disposing `IDisposables` that you have not created and do not own can be a bug.
 
-The value of a static property is shared, so it is not disposed by the code that reads it. The exception is a computed property declared in source that only returns values it creates and does not store, or `default`: each read gives a new value, and the reader disposes it.
+The value of a static property is shared, so it is not disposed by the code that reads it. The exception is a computed property declared in source that only returns values it creates and does not store, or `default`: each read gives a new value, and the reader disposes it. A static property of a library that returns a struct is not reported either, unless it has a setter or returns by reference: each reader has its own copy.
 
 ```C#
 public static FileStream Shared { get; } = File.OpenRead("a"); // using (Shared) is reported.

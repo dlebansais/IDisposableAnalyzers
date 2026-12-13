@@ -30,7 +30,8 @@ internal static partial class Disposable
                 case IFieldSymbol { IsStatic: true }:
                     return true;
                 case IPropertySymbol { IsStatic: true } property:
-                    return !IsCreatingOnEachRead(property, semanticModel, cancellationToken);
+                    return !IsStructCopyOfLibrary(property) &&
+                           !IsCreatingOnEachRead(property, semanticModel, cancellationToken);
 
                 // The values assigned by its type are not the only ones that the property holds: the instance acquires ownership of the others.
                 case IPropertySymbol property when OwnershipTransfer.IsAcquiringStorage(property, semanticModel.Compilation):
@@ -154,6 +155,12 @@ internal static partial class Disposable
                invocation.IsSymbol(KnownSymbols.TaskAsyncEnumerableExtensions.ConfigureAwait, semanticModel, cancellationToken)
                    ? receiver
                    : null;
+    }
+
+    // A static property of a library that returns a struct by value gives each reader its own copy. A settable one holds a value that other code also reads.
+    private static bool IsStructCopyOfLibrary(IPropertySymbol property)
+    {
+        return property is { IsStatic: true, Type.IsValueType: true, RefKind: RefKind.None, SetMethod: null, DeclaringSyntaxReferences.IsEmpty: true };
     }
 
     // A computed property that only returns values it creates and does not keep, or default, gives each reader its own value. One that can also return an existing value may share the one it creates.
@@ -292,6 +299,11 @@ internal static partial class Disposable
         {
             // The instance acquires ownership of the values assigned to the property.
             if (OwnershipTransfer.IsAcquiring(property, semanticModel.Compilation))
+            {
+                return false;
+            }
+
+            if (IsStructCopyOfLibrary(property))
             {
                 return false;
             }
