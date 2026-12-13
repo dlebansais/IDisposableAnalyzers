@@ -152,7 +152,7 @@ private static void Release(ref FileStream? value)
 }
 ```
 
-The argument is still reported when the method cannot be followed, because it can assign any value: a method of a library, except `Volatile.Read`, and an interface, abstract or virtual method.
+The argument is still reported when the method cannot be followed, because it can assign any value: a method of a library, except `Volatile.Read` and `LazyInitializer.EnsureInitialized`, and an interface, abstract or virtual method.
 
 ## IAsyncDisposable
 

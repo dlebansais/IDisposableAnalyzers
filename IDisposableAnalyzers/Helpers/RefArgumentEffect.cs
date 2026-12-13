@@ -8,6 +8,9 @@ internal readonly struct RefArgumentEffect
     // A method that cannot be followed can assign any value.
     internal static readonly RefArgumentEffect Unknown = new(isAssigned: true, isPreviousValueLost: true, isPreviousValueReturned: false, isReleased: false);
 
+    // As x ??= value, the method assigns only an argument that has no value.
+    internal static readonly RefArgumentEffect AssignedWhenNull = new(isAssigned: true, isPreviousValueLost: false, isPreviousValueReturned: false, isReleased: false);
+
     internal RefArgumentEffect(bool isAssigned, bool isPreviousValueLost, bool isPreviousValueReturned, bool isReleased)
     {
         this.IsAssigned = isAssigned;

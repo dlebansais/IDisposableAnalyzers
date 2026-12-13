@@ -88,6 +88,7 @@ internal static class KnownSymbols
     internal static readonly QualifiedType TaskOfT = new("System.Threading.Tasks.Task`1");
     internal static readonly QualifiedType CancellationToken = new("System.Threading.CancellationToken");
     internal static readonly QualifiedType Interlocked = new("System.Threading.Interlocked");
+    internal static readonly QualifiedType LazyInitializer = new("System.Threading.LazyInitializer");
     internal static readonly QualifiedType Volatile = new("System.Threading.Volatile");
     internal static readonly QualifiedType INotifyCompletion = new("System.Runtime.CompilerServices.INotifyCompletion");
     internal static readonly QualifiedType HttpClient = new("System.Net.Http.HttpClient");

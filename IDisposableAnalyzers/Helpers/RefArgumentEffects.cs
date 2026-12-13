@@ -51,6 +51,11 @@ internal sealed class RefArgumentEffects
             return OfInterlocked(method, invocation, semanticModel, cancellationToken);
         }
 
+        if (method.ContainingType == KnownSymbols.LazyInitializer)
+        {
+            return RefArgumentEffect.AssignedWhenNull;
+        }
+
         return IsOverridable(method, invocation)
             ? RefArgumentEffect.Unknown
             : OfCall(this.FindInDeclaration(method, parameter.Name, semanticModel, cancellationToken), invocation, semanticModel, cancellationToken);
