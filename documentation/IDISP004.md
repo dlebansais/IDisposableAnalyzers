@@ -47,6 +47,14 @@ public sealed class Foo
 }
 ```
 
+## Close
+
+The `Close` method of `Stream`, `TextReader`, `TextWriter`, `BinaryReader`, `BinaryWriter` and the types derived from them does the same as `Dispose`.
+
+```c#
+File.Create("file.txt").Close(); // Not reported.
+```
+
 ## IAsyncDisposable
 
 A created value whose type implements only `IAsyncDisposable` is reported too. The code fix adds `await using` in an async function, and is not offered in a method that is not async.

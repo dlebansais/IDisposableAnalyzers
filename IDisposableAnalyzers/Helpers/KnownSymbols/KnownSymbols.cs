@@ -12,6 +12,8 @@ internal static class KnownSymbols
     internal static readonly QualifiedType Func = Create("System.Func");
     internal static readonly QualifiedType BinaryReader = Create("System.IO.BinaryReader");
     internal static readonly QualifiedType BinaryWriter = Create("System.IO.BinaryWriter");
+    internal static readonly QualifiedType TextReader = Create("System.IO.TextReader");
+    internal static readonly QualifiedType TextWriter = Create("System.IO.TextWriter");
     internal static readonly QualifiedType StreamReader = Create("System.IO.StreamReader");
     internal static readonly QualifiedType StreamWriter = Create("System.IO.StreamWriter");
     internal static readonly QualifiedType File = new("System.IO.File");

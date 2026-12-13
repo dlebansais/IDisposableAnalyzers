@@ -26,7 +26,8 @@ internal readonly struct DisposeCall
     {
         return candidate.ArgumentList is { Arguments.Count: 0 } &&
                (candidate.IsSymbol(KnownSymbols.IDisposable.Dispose, semanticModel, cancellationToken) ||
-                IsRefStructPatternDispose(candidate, semanticModel, cancellationToken))
+                IsRefStructPatternDispose(candidate, semanticModel, cancellationToken) ||
+                IsClose(candidate, semanticModel, cancellationToken))
                    ? new DisposeCall(candidate)
                    : (DisposeCall?)null;
     }
@@ -251,6 +252,29 @@ internal readonly struct DisposeCall
                name == "Dispose" &&
                semanticModel.TryGetSymbol(candidate, cancellationToken, out var method) &&
                method is { IsStatic: false, IsExtensionMethod: false, ReturnsVoid: true, Parameters.Length: 0, ContainingType.IsRefLikeType: true };
+    }
+
+    // The Close method of these types does the same as Dispose. This is not true of all types: a DbConnection can be opened again.
+    private static bool IsClose(InvocationExpressionSyntax candidate, SemanticModel semanticModel, CancellationToken cancellationToken)
+    {
+        if (candidate.TryGetMethodName(out var name) &&
+            name == "Close" &&
+            semanticModel.TryGetSymbol(candidate, cancellationToken, out var method) &&
+            method is { IsStatic: false, Parameters.Length: 0 })
+        {
+            while (method.OverriddenMethod is { } overridden)
+            {
+                method = overridden;
+            }
+
+            return method.ContainingType == KnownSymbols.Stream ||
+                   method.ContainingType == KnownSymbols.TextReader ||
+                   method.ContainingType == KnownSymbols.TextWriter ||
+                   method.ContainingType == KnownSymbols.BinaryReader ||
+                   method.ContainingType == KnownSymbols.BinaryWriter;
+        }
+
+        return false;
     }
 
     // The location x of Interlocked.Exchange(ref x, value), seen through parentheses, casts, as and the null-forgiving operator.

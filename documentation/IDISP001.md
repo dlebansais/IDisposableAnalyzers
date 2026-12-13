@@ -43,6 +43,22 @@ The code fix that adds `using` is not offered when its result would be wrong:
 - The type of the local is not disposable, such as `object`.
 - The value is assigned with `??=`. The previous value, when there is one, can belong to the caller.
 
+## Close
+
+The `Close` method of `Stream`, `TextReader`, `TextWriter`, `BinaryReader`, `BinaryWriter` and the types derived from them does the same as `Dispose`, so a value that is closed is not reported. The `Close` method of other types, such as `DbConnection`, is not enough: a connection can be opened again.
+
+```c#
+var writer = new StreamWriter(fileName); // Not reported.
+try
+{
+    writer.Write("text");
+}
+finally
+{
+    writer.Close();
+}
+```
+
 ## A second variable for the same instance
 
 When a local that disposes the instance, returns it or gives it away is assigned to another variable, the other variable is not reported: the instance has an owner.
