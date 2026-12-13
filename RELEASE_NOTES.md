@@ -1,6 +1,6 @@
 #### 5.1.0
 
-Methods without a body are judged by their name, and a fifth review of the analyzers found 51 problems, all fixed with regression tests: 4 crashes or very slow analyses, 34 false positives, 5 missed leaks and 8 wrong code fixes. Most code gets fewer diagnostics. These can be new in existing code:
+Methods without a body are judged by their name, and a fifth review of the analyzers found 54 problems, all fixed with regression tests: 4 crashes or very slow analyses, 37 false positives, 5 missed leaks and 8 wrong code fixes. Most code gets fewer diagnostics. These can be new in existing code:
 
 * IDISP001, IDISP002, IDISP004 and IDISP006 for a value returned by an interface, abstract or `extern` method named `Create...` or `Open...`, and for one returned by a static library method named `Parse...`, `Load...` or `From...`, such as `JsonDocument.Parse`.
 * IDISP001 for a value assigned with `??=`, and for a wrapper that replaces the value it wraps, as in `stream = new GZipStream(stream, mode);`, when nothing disposes it.
@@ -28,7 +28,8 @@ The changes:
   * A local is not reported when another local for the same instance disposes it, returns it or gives it away, as in `using var file = File.OpenRead(path); Stream stream = file;` or `last?.Dispose(); last = current;`. IDISP003 is not reported either for the second variable.
   * When the condition of an `if` statement creates the value, as in `if (TryOpen(path, out var stream))`, only the branch that runs then has to handle it.
   * A condition can give the value away, as in `if (Interlocked.CompareExchange(ref this.source, next, null) is null)`, when the other path disposes it.
-  * A local can be returned, disposed or given away under a condition that is false only when it is null, such as `x is not null || timeout`.
+  * A local can be returned, disposed or given away under a condition that is false only when it is null, such as `x is not null || timeout`, or in the `else` branch of `if (x is null)`.
+  * A local can be given to the constructor of a type declared in source that wraps it in a member it disposes, as in `this.writer = new StreamWriter(stream);`, or that passes it to such a constructor with `base(stream)` or `this(stream)`.
 * **False positives: IDISP003.**
   * The previous value can have another owner: the new value that wraps it, as in `stream = new GZipStream(stream, mode)`, or a reader, a collection or a member that received it before. With `leaveOpen: true`, it is still reported.
   * The previous value can be moved to a local that is then disposed, returned or given away, such as in a `Detach` method.
@@ -47,7 +48,7 @@ The changes:
   * IDISP011 is no longer reported for a value disposed in a branch that leaves the method or the loop, or replaced by null or another value before the return.
   * IDISP015 is no longer reported for a method that only returns the result of a method that creates and caches its value through a local.
   * IDISP016 is no longer reported for a `catch` clause that only disposes the value again or compares it with null, or when nothing can throw after the dispose in the `try` block.
-  * IDISP017 is no longer reported for an early `Dispose` of a local declared with `using`.
+  * IDISP017 is no longer reported for an early `Dispose` of a local declared with `using`, or when a method without a body can have accepted the local, as in `if (pool.TryReturn(x)) { return; } x.Dispose();`. The code fix disposed the instance that the method kept.
 * **Code fixes.**
   * The using fix of IDISP001 is no longer offered when its result would not compile or would dispose a value still in use: a local that is assigned again, passed by `ref` or `out`, read after the block, returned, stored or given away, an `out` or `ref` argument of a call that is not the condition of an `if` statement, and a local whose type is not disposable. The one of IDISP004 is no longer offered when the result is kept in a member or in a local that is used after the block.
   * The fix of IDISP003 is no longer offered when the statement reads the previous value, as in `this.stream = File.OpenRead(this.stream.Name)`.
