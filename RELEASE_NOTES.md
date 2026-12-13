@@ -1,3 +1,11 @@
+#### 5.1.1
+
+* **False positives.**
+  * IDISP001 and IDISP003 accept `x is object` and `x is not object` as null checks, like `x is not null` and `x is null`.
+  * IDISP003 is no longer reported for `LazyInitializer.EnsureInitialized(ref this.value, ...)` when another method also assigns the member: it assigns only a member that has no value.
+  * IDISP001 and IDISP004 no longer report the result of a library, interface or abstract method that returns by reference: it is a variable that exists already.
+  * IDISP007 is no longer reported for a struct returned by a static property of a library: each reader has its own copy. A property that has a setter, or that returns by reference, is still reported.
+
 #### 5.1.0
 
 Methods without a body are judged by their name, and a fifth review of the analyzers found 54 problems, all fixed with regression tests: 4 crashes or very slow analyses, 37 false positives, 5 missed leaks and 8 wrong code fixes. Most code gets fewer diagnostics. These can be new in existing code:
