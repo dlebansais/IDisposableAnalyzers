@@ -408,10 +408,7 @@ internal static partial class Disposable
                     return true;
                 }
 
-                if (usage.Parent is ArgumentSyntax argument &&
-                    recursion.Target(argument) is { } argumentTarget &&
-                    DisposedByReturnValue(argumentTarget, recursion, out var invocationOrObjectCreation) &&
-                    Returns(invocationOrObjectCreation, recursion))
+                if (IsOwnedThroughArgument(usage))
                 {
                     return true;
                 }
@@ -419,6 +416,42 @@ internal static partial class Disposable
         }
 
         return false;
+
+        // The argument, or the wrappers around it, such as in this.writer = new Writer(new StreamWriter(stream)); and base(new BufferedStream(stream))
+        bool IsOwnedThroughArgument(ExpressionSyntax value)
+        {
+            while (value.Parent is ArgumentSyntax argument &&
+                   recursion.Target(argument) is { } argumentTarget)
+            {
+                // The instance under construction receives the arguments of a constructor initializer or of a primary constructor base type.
+                if (argumentTarget is { Source.Parent: ArgumentListSyntax { Parent: ConstructorInitializerSyntax or PrimaryConstructorBaseTypeSyntax } argumentList, Symbol.ContainingSymbol: IMethodSymbol constructor })
+                {
+                    return DisposedByConstructedInstance(argumentTarget, constructor, argumentList, recursion);
+                }
+
+                if (!DisposedByReturnValue(argumentTarget, recursion, out var wrapper))
+                {
+                    return false;
+                }
+
+                if (IsKeptInDisposedMember(wrapper) ||
+                    Returns(wrapper, recursion))
+                {
+                    return true;
+                }
+
+                value = wrapper;
+            }
+
+            return false;
+        }
+
+        // this.writer = new StreamWriter(stream); the wrapper owns the argument, and the instance disposes the wrapper.
+        bool IsKeptInDisposedMember(ExpressionSyntax wrapper)
+        {
+            return Assigns(wrapper, recursion, out var fieldOrProperty) &&
+                   DisposableMember.IsDisposed(fieldOrProperty, target.Symbol.ContainingType, recursion.SemanticModel, recursion.CancellationToken);
+        }
 
         // A parameter of a primary constructor that the Dispose method disposes, directly or through a positional record property, is owned by the created instance.
         static bool IsCapturedAndDisposed(IParameterSymbol parameter, Recursion recursion)
