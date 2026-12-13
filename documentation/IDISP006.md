@@ -53,7 +53,7 @@ A value that the type acquires, such as a constructor parameter with the `[Acqui
 
 ## IAsyncDisposable
 
-A member whose type implements only `IAsyncDisposable` is reported too, with the message `Implement IAsyncDisposable`: implement `IAsyncDisposable` and dispose the member in `DisposeAsync`. A type that already has a `DisposeAsync` method is not reported, IDISP002 reports a member it does not dispose. The code fix that implements `IDisposable` is not offered for such a member.
+A member whose type implements only `IAsyncDisposable` is reported too, with the message `Implement IAsyncDisposable`: implement `IAsyncDisposable` and dispose the member in `DisposeAsync`. A type that already has a `DisposeAsync` method is not reported, IDISP002 reports a member it does not dispose. It is the same for a type that overrides `DisposeAsyncCore`, when `DisposeAsync` of its base type calls it. The code fix that implements `IDisposable` is not offered for such a member.
 
 A member declared with a type that is not disposable, such as `object`, is treated the same way when every disposable value assigned to it implements only `IAsyncDisposable`. When some values implement `IDisposable`, the member is treated as an `IDisposable`.
 

@@ -125,7 +125,8 @@ internal static partial class InitializeAndCleanup
     {
         return IsInitializeOfInstance(initialize, semanticModel, cancellationToken) &&
                (IsDisposedIn(DisposeMethod.FindFirst(fieldOrProperty.ContainingType, semanticModel.Compilation, Search.TopLevel)) ||
-                IsDisposedIn(DisposeMethod.FindDisposeAsync(fieldOrProperty.ContainingType, semanticModel.Compilation, Search.TopLevel)));
+                IsDisposedIn(DisposeMethod.FindDisposeAsync(fieldOrProperty.ContainingType, semanticModel.Compilation, Search.TopLevel)) ||
+                IsDisposedIn(DisposeMethod.FindDisposeAsyncCore(fieldOrProperty.ContainingType, semanticModel, cancellationToken)));
 
         bool IsDisposedIn(IMethodSymbol? dispose)
         {

@@ -32,6 +32,80 @@ namespace N
     }
 
     [Test]
+    public static void FieldDisposedInOverrideOfDisposeAsyncCoreOfCompiledBase()
+    {
+        var code = """
+            namespace N;
+
+            using System;
+            using System.Threading.RateLimiting;
+            using System.Threading.Tasks;
+
+            public sealed class AsyncOnly : IAsyncDisposable
+            {
+                public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+            }
+
+            public abstract class C : RateLimiter
+            {
+                private readonly AsyncOnly f = new AsyncOnly();
+
+                protected override ValueTask DisposeAsyncCore() => this.f.DisposeAsync();
+            }
+            """;
+        RoslynAssert.Valid(Analyzer, code);
+    }
+
+    [TestCase("FileStream? f;", "this.f = File.OpenRead(string.Empty);", "this.f?.Dispose();")]
+    [TestCase("(FileStream A, FileStream B) f = (File.OpenRead(string.Empty), File.OpenRead(string.Empty));", "", "this.f.A.Dispose(); this.f.B.Dispose();")]
+    [TestCase("FileStream f = File.OpenRead(string.Empty);", "", "this.f.Dispose();")]
+    public static void FieldDisposedInStopAsyncOfTypeThatOverridesDisposeAsyncCore(string field, string start, string stop)
+    {
+        var code = """
+            namespace N;
+
+            using System;
+            using System.IO;
+            using System.Threading;
+            using System.Threading.Tasks;
+            using Microsoft.Extensions.Hosting;
+
+            public class Base : IAsyncDisposable
+            {
+                public async ValueTask DisposeAsync()
+                {
+                    await this.DisposeAsyncCore().ConfigureAwait(false);
+                    GC.SuppressFinalize(this);
+                }
+
+                protected virtual ValueTask DisposeAsyncCore() => default;
+            }
+
+            public class C : Base, IHostedService
+            {
+                private FileStream? f;
+
+                public Task StartAsync(CancellationToken token)
+                {
+                    this.f = null;
+                    return Task.CompletedTask;
+                }
+
+                public Task StopAsync(CancellationToken token)
+                {
+                    this.f?.Dispose();
+                    return Task.CompletedTask;
+                }
+
+                protected override ValueTask DisposeAsyncCore() => base.DisposeAsyncCore();
+            }
+            """.AssertReplace("FileStream? f;", field)
+               .AssertReplace("this.f = null;", start)
+               .AssertReplace("this.f?.Dispose();", stop);
+        RoslynAssert.Valid(Analyzer, code);
+    }
+
+    [Test]
     public static void IHostedService()
     {
         var code = @"

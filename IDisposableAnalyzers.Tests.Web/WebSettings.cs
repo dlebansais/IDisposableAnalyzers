@@ -23,6 +23,7 @@ internal static class WebSettings
                                            typeof(Microsoft.AspNetCore.Builder.DeveloperExceptionPageExtensions),
                                            typeof(Microsoft.AspNetCore.Http.Results),
                                            typeof(Microsoft.AspNetCore.Mvc.Controller),
-                                           typeof(Microsoft.AspNetCore.Mvc.RazorPages.PageModel)));
+                                           typeof(Microsoft.AspNetCore.Mvc.RazorPages.PageModel),
+                                           typeof(System.Threading.RateLimiting.RateLimiter)));
     }
 }

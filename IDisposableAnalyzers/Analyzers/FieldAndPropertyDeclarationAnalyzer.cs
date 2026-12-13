@@ -196,7 +196,21 @@ internal class FieldAndPropertyDeclarationAnalyzer : DiagnosticAnalyzer
             return;
         }
 
+        // DisposeAsyncCore is enough for a member that implements only IAsyncDisposable, and when Dispose cannot be called.
+        // For another member, Dispose or the override of Dispose(bool) must dispose it.
         var disposeAsync = DisposeMethod.FindDisposeAsync(containingType, context.Compilation, Search.TopLevel);
+        if (DisposeMethod.FindDisposeAsyncCore(containingType, context.SemanticModel, context.CancellationToken) is { } disposeAsyncCore &&
+            (!containingType.IsAssignableTo(KnownSymbols.IDisposable, context.Compilation) || isAsyncOnly()))
+        {
+            if (isDisposedInType() ||
+                IsDisposedInCleanup())
+            {
+                return;
+            }
+
+            disposeAsync = disposeAsyncCore;
+        }
+
         if (disposeAsync is { } &&
             !IsDisposedInMethod(disposeAsync))
         {
@@ -287,26 +301,36 @@ internal class FieldAndPropertyDeclarationAnalyzer : DiagnosticAnalyzer
         }
         else if (!InitializeAndCleanup.InstanceCleanups(fieldOrProperty.ContainingType, context.CancellationToken).Any(x => IsDisposedInCleanup(x)))
         {
-            var disposeAsync = DisposeMethod.FindDisposeAsync(fieldOrProperty.ContainingType, context.Compilation, Search.TopLevel);
+            var disposeAsyncCore = DisposeMethod.FindDisposeAsyncCore(fieldOrProperty.ContainingType, context.SemanticModel, context.CancellationToken);
+            var disposeAsync = disposeAsyncCore ?? DisposeMethod.FindDisposeAsync(fieldOrProperty.ContainingType, context.Compilation, Search.TopLevel);
+            var isAsyncDisposeEnough = disposeAsyncCore is { } &&
+                                       !fieldOrProperty.ContainingType.IsAssignableTo(KnownSymbols.IDisposable, context.Compilation);
+
+            // An element that implements only IAsyncDisposable is disposed in DisposeAsync, it cannot be disposed in Dispose without blocking.
+            var disposedAsynchronously = new List<int>();
+            var disposedSynchronously = new List<int>();
+            foreach (var position in created)
+            {
+                if (disposeAsync is { } &&
+                    (isAsyncDisposeEnough || Disposable.IsTupleElementAsyncOnly(tupleType, position, context.Compilation)))
+                {
+                    disposedAsynchronously.Add(position);
+                }
+                else
+                {
+                    disposedSynchronously.Add(position);
+                }
+            }
+
             if (disposeAsync is { } &&
-                IsAnyUndisposedIn(disposeAsync, created))
+                IsAnyUndisposedIn(disposeAsync, disposeAsyncCore is { } ? disposedAsynchronously : created) &&
+                (disposeAsyncCore is null || (IsAnyUndisposedInType(disposedAsynchronously) && !IsDisposedInStopAsync())))
             {
                 context.ReportDiagnostic(
                     Diagnostic.Create(
                         Descriptors.IDISP002DisposeMember,
                         context.Node.GetLocation(),
                         additionalLocations: disposeAsync.Locations));
-            }
-
-            // An element that implements only IAsyncDisposable is disposed in DisposeAsync, it cannot be disposed in Dispose without blocking.
-            var disposedSynchronously = new List<int>();
-            foreach (var position in created)
-            {
-                if (disposeAsync is null ||
-                    !Disposable.IsTupleElementAsyncOnly(tupleType, position, context.Compilation))
-                {
-                    disposedSynchronously.Add(position);
-                }
             }
 
             var dispose = DisposeMethod.FindFirst(fieldOrProperty.ContainingType, context.Compilation, Search.TopLevel);
@@ -321,15 +345,15 @@ internal class FieldAndPropertyDeclarationAnalyzer : DiagnosticAnalyzer
             }
 
             if (dispose is null &&
-                disposeAsync is null &&
-                IsAnyUndisposedInType() &&
+                (disposeAsync is null || disposeAsyncCore is { }) &&
+                IsAnyUndisposedInType(disposedSynchronously) &&
                 !IsDisposedInStopAsync())
             {
                 context.ReportDiagnostic(
                     Diagnostic.Create(
                         Descriptors.IDISP006ImplementIDisposable,
                         context.Node.GetLocation(),
-                        Disposable.AreTupleElementsAsyncOnly(fieldOrProperty, created, context.Compilation) ? "IAsyncDisposable" : "IDisposable"));
+                        Disposable.AreTupleElementsAsyncOnly(fieldOrProperty, disposedSynchronously, context.Compilation) ? "IAsyncDisposable" : "IDisposable"));
             }
         }
 
@@ -344,10 +368,10 @@ internal class FieldAndPropertyDeclarationAnalyzer : DiagnosticAnalyzer
             return Undisposed(positions, walker).Count > 0;
         }
 
-        bool IsAnyUndisposedInType()
+        bool IsAnyUndisposedInType(IReadOnlyList<int> positions)
         {
             using var walker = DisposeWalker.Borrow(fieldOrProperty.ContainingType, context.SemanticModel, context.CancellationToken);
-            return Undisposed(created, walker).Count > 0;
+            return Undisposed(positions, walker).Count > 0;
         }
 
         bool IsDisposedInStopAsync()
@@ -367,7 +391,8 @@ internal class FieldAndPropertyDeclarationAnalyzer : DiagnosticAnalyzer
         {
             return InitializeAndCleanup.IsInitializeOfInstance(initialize, context.SemanticModel, context.CancellationToken) &&
                    (IsDisposedIn(DisposeMethod.FindFirst(fieldOrProperty.ContainingType, context.Compilation, Search.TopLevel)) ||
-                    IsDisposedIn(DisposeMethod.FindDisposeAsync(fieldOrProperty.ContainingType, context.Compilation, Search.TopLevel)));
+                    IsDisposedIn(DisposeMethod.FindDisposeAsync(fieldOrProperty.ContainingType, context.Compilation, Search.TopLevel)) ||
+                    IsDisposedIn(DisposeMethod.FindDisposeAsyncCore(fieldOrProperty.ContainingType, context.SemanticModel, context.CancellationToken)));
 
             bool IsDisposedIn(IMethodSymbol? dispose)
             {

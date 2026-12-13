@@ -1,5 +1,6 @@
 ﻿namespace IDisposableAnalyzers;
 
+using System.Linq;
 using System.Threading;
 
 using Gu.Roslyn.AnalyzerExtensions;
@@ -122,6 +123,46 @@ internal static class DisposeMethod
         static bool IsMatch(IMethodSymbol candidate)
         {
             return candidate is { DeclaredAccessibility: Accessibility.Public, ReturnsVoid: false, Name: "DisposeAsync", Parameters.Length: 0 };
+        }
+    }
+
+    // An override of DisposeAsyncCore declared in the type, that DisposeAsync of a base type calls.
+    // When DisposeAsync of the base type has no source, the name of the method says that it does.
+    internal static IMethodSymbol? FindDisposeAsyncCore(INamedTypeSymbol type, SemanticModel semanticModel, CancellationToken cancellationToken)
+    {
+        if (type.IsAssignableTo(KnownSymbols.IAsyncDisposable, semanticModel.Compilation) &&
+            FindDisposeAsync(type, semanticModel.Compilation, Search.TopLevel) is null &&
+            type.TryFindFirstMethod("DisposeAsyncCore", x => IsMatch(x), out var disposeAsyncCore) &&
+            IsCalledInBaseDisposeAsync())
+        {
+            return disposeAsyncCore;
+        }
+
+        return null;
+
+        static bool IsMatch(IMethodSymbol candidate)
+        {
+            return candidate is { IsOverride: true, ReturnType.MetadataName: "ValueTask", Parameters.Length: 0 };
+        }
+
+        bool IsCalledInBaseDisposeAsync()
+        {
+            for (var baseType = type.BaseType; baseType is { }; baseType = baseType.BaseType)
+            {
+                if (FindDisposeAsync(baseType, semanticModel.Compilation, Search.TopLevel) is { } disposeAsync)
+                {
+                    if (!disposeAsync.TrySingleMethodDeclaration(cancellationToken, out var declaration) ||
+                        !semanticModel.Compilation.ContainsSyntaxTree(declaration.SyntaxTree))
+                    {
+                        return true;
+                    }
+
+                    using var walker = DisposeWalker.Borrow(declaration, semanticModel, cancellationToken);
+                    return walker.Identifiers.Any(x => x.Identifier.ValueText == "DisposeAsyncCore");
+                }
+            }
+
+            return true;
         }
     }
 

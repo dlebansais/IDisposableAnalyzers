@@ -50,6 +50,8 @@ A member whose type implements only `IAsyncDisposable` is disposable too. Implem
 In a type that implements both `IDisposable` and `IAsyncDisposable`, such a member is disposed in `DisposeAsync` only, as in the [recommended pattern](https://learn.microsoft.com/dotnet/standard/garbage-collection/implementing-disposeasync#implement-both-dispose-and-async-dispose-patterns): it cannot be disposed in `Dispose` without blocking. A member that implements `IDisposable` must still be disposed in `Dispose`.
 The code fix writes `await this.member.DisposeAsync().ConfigureAwait(false);` in `DisposeAsync`. It is not offered when the type has only a synchronous `Dispose`.
 
+In a type derived from one that implements `IAsyncDisposable`, such a member is disposed in an override of `DisposeAsyncCore`, which `DisposeAsync` of the base type calls. When the type has an override that does not dispose the member, the rule reports it and the code fix adds the call to the override. If the base type also implements `IDisposable`, a member that implements `IDisposable` must still be disposed in an override of `Dispose(bool)`.
+
 ```c#
 public sealed class Foo : IAsyncDisposable
 {

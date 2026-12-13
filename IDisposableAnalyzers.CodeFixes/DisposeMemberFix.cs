@@ -50,7 +50,7 @@ internal class DisposeMemberFix : DocumentEditorCodeFixProvider
                     {
                         elementStatements = TupleElementDisposeStatements(disposable, method, semanticModel, context.CancellationToken);
                         if (elementStatements is null ||
-                            method is { Identifier.ValueText: "DisposeAsync" })
+                            method is { Identifier.ValueText: "DisposeAsync" or "DisposeAsyncCore" })
                         {
                             continue;
                         }
@@ -59,7 +59,7 @@ internal class DisposeMemberFix : DocumentEditorCodeFixProvider
                     // A member that implements only IAsyncDisposable cannot be disposed in a synchronous method.
                     // In a test cleanup method, it is disposed by awaiting DisposeAsync, and the method becomes async if needed.
                     if (elementStatements is null &&
-                        method is not { Identifier.ValueText: "DisposeAsync" } &&
+                        method is not { Identifier.ValueText: "DisposeAsync" or "DisposeAsyncCore" } &&
                         Disposable.IsAsyncOnly(disposable, semanticModel, context.CancellationToken))
                     {
                         if (method is not { Identifier.ValueText: "Dispose" } &&
@@ -84,7 +84,7 @@ internal class DisposeMemberFix : DocumentEditorCodeFixProvider
                         case { Body: { } }
                             when AddsAfterFinalThrow(method, semanticModel, context.CancellationToken):
                             break;
-                        case { Identifier.ValueText: "DisposeAsync" }
+                        case { Identifier.ValueText: "DisposeAsync" or "DisposeAsyncCore" }
                             when IDisposableFactory.MemberAccessContext.Create(disposable, method, semanticModel, context.CancellationToken) is { NotNull: { } } &&
                                  CanBecomeAsync(method):
                             context.RegisterCodeFix(
@@ -210,7 +210,7 @@ internal class DisposeMemberFix : DocumentEditorCodeFixProvider
                                 diagnostic);
                             break;
                         case { Identifier.ValueText: "Dispose" }:
-                        case { Identifier.ValueText: "DisposeAsync" }:
+                        case { Identifier.ValueText: "DisposeAsync" or "DisposeAsyncCore" }:
                             break;
 
                         // An abstract or incomplete cleanup method has no statements to add to.
