@@ -21,9 +21,9 @@
     <IsPackable>false</IsPackable>
     <!-- The analyzer assembly already defines the nullable attributes and makes them visible to this assembly. -->
     <GenerateNullableAttributes>false</GenerateNullableAttributes>
-    <Version>5.1.0</Version>
-    <AssemblyVersion>5.1.0.20</AssemblyVersion>
-    <FileVersion>5.1.0.20</FileVersion>
+    <Version>5.1.1</Version>
+    <AssemblyVersion>5.1.1.21</AssemblyVersion>
+    <FileVersion>5.1.1.21</FileVersion>
   </PropertyGroup>
 
   <ItemGroup>

@@ -22,9 +22,9 @@
     <IsPackable>false</IsPackable>
     <!-- IDisposableAnalyzers is the id of the package built by IDisposableAnalyzers.Package; restore needs a distinct id here. -->
     <PackageId>IDisposableAnalyzers.Analyzers</PackageId>
-    <Version>5.1.0</Version>
-    <AssemblyVersion>5.1.0.20</AssemblyVersion>
-    <FileVersion>5.1.0.20</FileVersion>
+    <Version>5.1.1</Version>
+    <AssemblyVersion>5.1.1.21</AssemblyVersion>
+    <FileVersion>5.1.1.21</FileVersion>
   </PropertyGroup>
 
   <ItemGroup>
