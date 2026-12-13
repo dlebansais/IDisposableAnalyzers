@@ -23,8 +23,9 @@ internal static partial class Disposable
             switch (symbol)
             {
                 case IFieldSymbol { IsStatic: true }:
-                case IPropertySymbol { IsStatic: true }:
                     return true;
+                case IPropertySymbol { IsStatic: true } property:
+                    return !IsCreatingOnEachRead(property, semanticModel, cancellationToken);
 
                 // The values assigned by its type are not the only ones that the property holds: the instance acquires ownership of the others.
                 case IPropertySymbol property when OwnershipTransfer.IsAcquiringStorage(property, semanticModel.Compilation):
@@ -113,6 +114,46 @@ internal static partial class Disposable
         using var walker = AssignedValueWalker.Borrow(symbol, location, semanticModel, cancellationToken);
         using var recursive = RecursiveValues.Borrow(walker.Values, semanticModel, cancellationToken);
         return IsAnyCachedOrInjected(recursive, semanticModel, cancellationToken);
+    }
+
+    // A computed property that only returns values it creates, or default, gives each reader its own value. One that can also return an existing value may share the one it creates.
+    private static bool IsCreatingOnEachRead(IPropertySymbol property, SemanticModel semanticModel, CancellationToken cancellationToken)
+    {
+        if (property.IsAutoProperty() ||
+            !property.TrySingleDeclaration(cancellationToken, out SyntaxNode? declaration))
+        {
+            return false;
+        }
+
+        using var walker = Gu.Roslyn.AnalyzerExtensions.ReturnValueWalker.Borrow(declaration);
+        foreach (var returnValue in walker.ReturnValues)
+        {
+            if (!IsCreatedOrDefault(returnValue))
+            {
+                return false;
+            }
+        }
+
+        return walker.ReturnValues.Count > 0;
+
+        // A returned expression without known values, such as a pattern variable, may be an existing value.
+        bool IsCreatedOrDefault(ExpressionSyntax returnValue)
+        {
+            using var values = RecursiveValues.Borrow(new[] { returnValue }, semanticModel, cancellationToken);
+            var hasValue = false;
+            while (values.MoveNext())
+            {
+                if (values.Current is not (DefaultExpressionSyntax or LiteralExpressionSyntax) &&
+                    !IsCreationCore(values.Current, semanticModel, cancellationToken))
+                {
+                    return false;
+                }
+
+                hasValue = true;
+            }
+
+            return hasValue;
+        }
     }
 
     private static bool IsInjectedCore(ISymbol symbol, ExpressionSyntax location, SemanticModel semanticModel, CancellationToken cancellationToken)

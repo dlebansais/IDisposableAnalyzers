@@ -19,6 +19,14 @@ Don't dispose disposables you do not own.
 
 Disposing `IDisposables` that you have not created and do not own can be a bug.
 
+The value of a static property is shared, so it is not disposed by the code that reads it. The exception is a computed property declared in source that only returns values it creates, or `default`: each read gives a new value, and the reader disposes it.
+
+```C#
+public static FileStream Shared { get; } = File.OpenRead("a"); // using (Shared) is reported.
+public static FileStream Log => field ??= File.OpenRead("b"); // using (Log) is reported.
+public static FileStream New => File.OpenRead("c"); // using (New) is not reported.
+```
+
 ## How to fix violations
 
 Don't dispose them.
