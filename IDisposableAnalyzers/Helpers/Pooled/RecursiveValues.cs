@@ -235,11 +235,14 @@ internal sealed class RecursiveValues : IEnumerator<ExpressionSyntax>
                 case IPropertySymbol property
                     when property is { ContainingType.MetadataName: "Task`1", MetadataName: "Result" } &&
                      assignedValue is MemberAccessExpressionSyntax { Expression: { } expression }:
-                    return this.AddRecursiveValues(Await.AsTask(expression, this.semanticModel, this.cancellationToken) ?? expression);
+                    return this.AddRecursiveValues(expression);
                 case IMethodSymbol method
                     when method is { ContainingType.MetadataName: "TaskAwaiter`1", MetadataName: "GetResult" } &&
                          assignedValue is InvocationExpressionSyntax { Expression: MemberAccessExpressionSyntax { Expression: InvocationExpressionSyntax { Expression: MemberAccessExpressionSyntax { Expression: { } expression, Name: IdentifierNameSyntax { Identifier.ValueText: "GetAwaiter" } } } } }:
-                    return this.AddRecursiveValues(Await.AsTask(expression, this.semanticModel, this.cancellationToken) ?? expression);
+                    return this.AddRecursiveValues(expression);
+                case IMethodSymbol _
+                    when Await.AsTask(assignedValue, this.semanticModel, this.cancellationToken) is { } valueTask:
+                    return this.AddRecursiveValues(valueTask);
                 case IMethodSymbol method
                     when method is { ContainingType.MetadataName: "Interlocked", MetadataName: "Exchange" } &&
                          assignedValue is InvocationExpressionSyntax invocation &&

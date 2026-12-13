@@ -99,13 +99,14 @@ internal class CreationAnalyzer : DiagnosticAnalyzer
         };
     }
 
-    // A method that returns its receiver passes on the created receiver, which is checked itself.
+    // A method that returns its receiver, or ValueTask<T>.AsTask, passes on the created receiver, which is checked itself.
     // This is checked before the search for a creation, which follows the whole chain of calls, so that the search does not start at each link.
     private static bool ReturnsReceiver(ExpressionSyntax expression, SemanticModel semanticModel, CancellationToken cancellationToken)
     {
         return expression is InvocationExpressionSyntax { Expression: MemberAccessExpressionSyntax _ } invocation &&
                Disposable.IsPotentiallyAssignableFrom(invocation, semanticModel, cancellationToken) &&
-               Disposable.ReturnsReceiver(invocation, semanticModel, cancellationToken);
+               (Await.AsTask(invocation, semanticModel, cancellationToken) is not null ||
+                Disposable.ReturnsReceiver(invocation, semanticModel, cancellationToken));
     }
 
     private static bool IsStaticInitializer(ExpressionSyntax objectCreation) => IsStaticFieldInitializer(objectCreation) || IsStaticPropertyInitializer(objectCreation);

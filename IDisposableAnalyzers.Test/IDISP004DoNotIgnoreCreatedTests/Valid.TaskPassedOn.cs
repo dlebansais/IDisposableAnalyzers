@@ -35,6 +35,8 @@ internal static partial class Valid
     [TestCase("using var d = factory.OpenAsync().AsTask().GetAwaiter().GetResult();")]
     [TestCase("using (await factory.OpenAsync().AsTask()) { }")]
     [TestCase("var task = factory.OpenAsync().AsTask(); using var d = await task;")]
+    [TestCase("var task = factory.OpenAsync().AsTask(); using var d = task.Result;")]
+    [TestCase("var task = factory.OpenAsync().AsTask(); await task.ContinueWith(t => t.Result.Dispose());")]
     public static void AsTask(string statements)
     {
         ValidTask(statements);

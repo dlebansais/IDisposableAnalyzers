@@ -133,6 +133,34 @@ internal static partial class Diagnostics
             RoslynAssert.Diagnostics(Analyzer, ExpectedDiagnostic, Types, code);
         }
 
+        // The task is held by a local, the value that it returns is created.
+        [TestCase("var task = factory.CreateAsync();", "await task")]
+        [TestCase("var task = factory.OpenAsync().AsTask();", "await task")]
+        [TestCase("var task = factory.OpenAsync().AsTask();", "await task.ConfigureAwait(false)")]
+        [TestCase("var task = factory.OpenAsync().AsTask();", "task.Result")]
+        [TestCase("var task = factory.OpenAsync().AsTask();", "task.GetAwaiter().GetResult()")]
+        public static void TaskInLocal(string statements, string expression)
+        {
+            var code = """
+                namespace N
+                {
+                    using System.Threading.Tasks;
+
+                    public class C
+                    {
+                        public async Task<string?> M(IFactory factory)
+                        {
+                            await Task.Yield();
+                            STATEMENTS
+                            ↓var value = EXPRESSION;
+                            return value?.ToString();
+                        }
+                    }
+                }
+                """.AssertReplace("STATEMENTS", statements).AssertReplace("EXPRESSION", expression);
+            RoslynAssert.Diagnostics(Analyzer, ExpectedDiagnostic, Types, code);
+        }
+
         [TestCase("this.Expression()")]
         [TestCase("this.Local()")]
         [TestCase("this.Block(true)")]
