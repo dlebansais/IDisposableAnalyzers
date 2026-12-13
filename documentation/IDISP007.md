@@ -29,6 +29,8 @@ public static FileStream New => File.OpenRead("c"); // using (New) is not report
 
 However, a static method can dispose a static field or property of its own type, with a call to `Dispose` or with `using (field)`, because the type manages the value.
 
+When an implicit user-defined conversion creates the value, as in `using Number number = n;` where `n` is an `int`, the value belongs to the code that converts, and disposing it is not reported.
+
 ## How to fix violations
 
 Don't dispose them.

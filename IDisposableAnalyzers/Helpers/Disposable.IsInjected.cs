@@ -5,6 +5,7 @@ using System.Threading;
 using Gu.Roslyn.AnalyzerExtensions;
 
 using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 
 internal static partial class Disposable
@@ -14,6 +15,11 @@ internal static partial class Disposable
         if (ConfiguredDisposable(value, semanticModel, cancellationToken) is { } configured)
         {
             return IsCachedOrInjectedOnly(configured, location, semanticModel, cancellationToken);
+        }
+
+        if (IsCreatedByConversion(value, semanticModel, cancellationToken))
+        {
+            return false;
         }
 
         if (semanticModel.TryGetSymbol(value, cancellationToken, out var symbol))
@@ -101,6 +107,11 @@ internal static partial class Disposable
         values.Reset();
         while (values.MoveNext())
         {
+            if (IsCreatedByConversion(values.Current, semanticModel, cancellationToken))
+            {
+                continue;
+            }
+
             if (values.Current is ElementAccessExpressionSyntax elementAccess &&
                 semanticModel.TryGetSymbol(elementAccess.Expression, cancellationToken, out var symbol))
             {
@@ -156,32 +167,47 @@ internal static partial class Disposable
         using var walker = Gu.Roslyn.AnalyzerExtensions.ReturnValueWalker.Borrow(declaration);
         foreach (var returnValue in walker.ReturnValues)
         {
-            if (!IsCreatedOrDefault(returnValue))
+            if (!IsCreatedOrDefault(returnValue, semanticModel, cancellationToken))
             {
                 return false;
             }
         }
 
         return walker.ReturnValues.Count > 0;
+    }
 
-        // A returned expression without known values, such as a pattern variable, may be an existing value.
-        bool IsCreatedOrDefault(ExpressionSyntax returnValue)
+    // A returned expression without known values, such as a pattern variable, may be an existing value.
+    private static bool IsCreatedOrDefault(ExpressionSyntax expression, SemanticModel semanticModel, CancellationToken cancellationToken)
+    {
+        using var values = RecursiveValues.Borrow(new[] { expression }, semanticModel, cancellationToken);
+        var hasValue = false;
+        while (values.MoveNext())
         {
-            using var values = RecursiveValues.Borrow(new[] { returnValue }, semanticModel, cancellationToken);
-            var hasValue = false;
-            while (values.MoveNext())
+            if (values.Current is not (DefaultExpressionSyntax or LiteralExpressionSyntax) &&
+                !IsCreationCore(values.Current, semanticModel, cancellationToken))
             {
-                if (values.Current is not (DefaultExpressionSyntax or LiteralExpressionSyntax) &&
-                    !IsCreationCore(values.Current, semanticModel, cancellationToken))
-                {
-                    return false;
-                }
-
-                hasValue = true;
+                return false;
             }
 
-            return hasValue;
+            hasValue = true;
         }
+
+        return hasValue;
+    }
+
+    // An implicit user-defined conversion has no syntax node of its own: the symbol of the expression is the operand, such as an int, not the converted value.
+    private static bool IsCreatedByConversion(ExpressionSyntax expression, SemanticModel semanticModel, CancellationToken cancellationToken)
+    {
+        if (semanticModel.SemanticModelFor(expression)?.GetConversion(expression, cancellationToken) is not { IsUserDefined: true, IsImplicit: true, MethodSymbol: { } method })
+        {
+            return false;
+        }
+
+        // Without source, the conversion of a value that is not disposable is assumed to create the disposable.
+        return method.DeclaringSyntaxReferences.IsEmpty
+            ? !IsPotentiallyAssignableFrom(method.Parameters[0].Type, semanticModel.Compilation)
+            : IsCreation(expression, semanticModel, cancellationToken) ||
+              IsCreatedOrDefault(expression, semanticModel, cancellationToken);
     }
 
     private static bool IsInjectedCore(ISymbol symbol, ExpressionSyntax location, SemanticModel semanticModel, CancellationToken cancellationToken)
