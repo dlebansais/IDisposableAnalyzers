@@ -1,7 +1,59 @@
 #### 5.1.0
 
-* An interface or abstract method declared in source is taken for one that creates the value it returns when its name starts with `Create` or `Open`, as for a method of a library ([#521](https://github.com/DotNetAnalyzers/IDisposableAnalyzers/issues/521)). Code that does not dispose a value returned by such a method gets new diagnostics, mainly IDISP001, IDISP002, IDISP004 and IDISP006. Other names, such as `Get`, are still not reported.
-* The name must start with the whole word: `CreatedItem` and `OpenedFile` do not count.
+Methods without a body are judged by their name, and a fifth review of the analyzers found 51 problems, all fixed with regression tests: 4 crashes or very slow analyses, 34 false positives, 5 missed leaks and 8 wrong code fixes. Most code gets fewer diagnostics. These can be new in existing code:
+
+* IDISP001, IDISP002, IDISP004 and IDISP006 for a value returned by an interface, abstract or `extern` method named `Create...` or `Open...`, and for one returned by a static library method named `Parse...`, `Load...` or `From...`, such as `JsonDocument.Parse`.
+* IDISP001 for a value assigned with `??=`, and for a wrapper that replaces the value it wraps, as in `stream = new GZipStream(stream, mode);`, when nothing disposes it.
+* IDISP003 for a value that replaces one disposed only in a branch that leaves the method, and for a value created after the call to a method that disposed the previous one, then replaced without being disposed.
+* IDISP011 for a value returned after `Close()` or after `using (stream) { }`.
+
+The changes:
+
+* **Methods without a body.**
+  * An interface, abstract or `extern` method declared in source, such as a `[DllImport]` method that returns a `SafeHandle`, is taken for one that creates the value it returns when its name starts with `Create` or `Open`, as for a method of a library ([#521](https://github.com/DotNetAnalyzers/IDisposableAnalyzers/issues/521)). Code that does not dispose a value returned by such a method gets new diagnostics, mainly IDISP001, IDISP002, IDISP004 and IDISP006. Other names, such as `Get`, are not reported, and IDISP004 no longer reports them when the call is an argument.
+  * The name must start with the whole word: `CreatedItem` and `OpenedFile` do not count.
+  * The value is also created when another method, property, local function or async method declared in source returns the result of the call, and when the method returns a tuple: each disposable element is created.
+* **Crashes and speed.**
+  * IDISP015 no longer throws an exception (AD0001) when a method returns the result of a method in another file that creates the value in a local.
+  * A chain of more than a thousand calls, such as `builder.Add(x).Add(y)`, no longer overflows the stack, which stopped the compiler.
+  * The analysis time no longer explodes for methods that call each other and have `out` or `ref` parameters, or return the results of each other, as in a generated parser.
+  * The analysis time of IDISP007, IDISP016 and IDISP017 no longer grows with the square of the size of a large table of objects in a field initializer.
+* **False positives: libraries.**
+  * IDISP001 and IDISP004 accept `Close()` on a `Stream`, `TextReader`, `TextWriter`, `BinaryReader` or `BinaryWriter`, as in `File.Create(path).Close()`.
+  * IDISP001 and IDISP004 accept a value given to `ChannelWriter<T>.WriteAsync` or `TryWrite`, `TaskCompletionSource<T>.SetResult` or `TrySetResult`, `PriorityQueue<TElement, TPriority>.Enqueue`, the add methods of `LinkedList<T>`, `AddRange` of a collection, or a `KeyValuePair<TKey, TValue>` that is returned or stored.
+  * `PEReader` and `MetadataReaderProvider` own the stream they are given, unless the `LeaveOpen` option is passed (IDISP001, IDISP004).
+  * The transaction returned by `GetDbTransaction` of Entity Framework Core, the client returned by `IHttpClientFactory.CreateClient`, and the result of `JsonElement.EnumerateArray` and `JsonElement.EnumerateObject` do not have to be disposed.
+  * IDISP004 is no longer reported for a call that configures or checks a substitute of NSubstitute, such as `factory.Create().Returns(x)`, or for a created task passed to `AsTask`, `Task.WhenAll` or `ContinueWith` when its value is used. A value lost through `ValueTask<T>.AsTask` is now reported by IDISP001 on the local that gets it.
+* **False positives: IDISP001.**
+  * A local is not reported when another local for the same instance disposes it, returns it or gives it away, as in `using var file = File.OpenRead(path); Stream stream = file;` or `last?.Dispose(); last = current;`. IDISP003 is not reported either for the second variable.
+  * When the condition of an `if` statement creates the value, as in `if (TryOpen(path, out var stream))`, only the branch that runs then has to handle it.
+  * A condition can give the value away, as in `if (Interlocked.CompareExchange(ref this.source, next, null) is null)`, when the other path disposes it.
+  * A local can be returned, disposed or given away under a condition that is false only when it is null, such as `x is not null || timeout`.
+* **False positives: IDISP003.**
+  * The previous value can have another owner: the new value that wraps it, as in `stream = new GZipStream(stream, mode)`, or a reader, a collection or a member that received it before. With `leaveOpen: true`, it is still reported.
+  * The previous value can be moved to a local that is then disposed, returned or given away, such as in a `Detach` method.
+  * The previous value can be disposed by `using (stream) { }`, by a static method for a static member, or by a helper that receives it by `ref`, such as `Release(ref stream)`.
+  * A condition can say that the previous value is null: in an `else` branch, in an `if`, `switch` or `try` statement nested in the null check, in a loop that checks the value, or in `x = x is null ? Create() : x`.
+  * A `ref` argument is not reported when the method, declared in source, does not assign it, or assigns it only when it is null. `Volatile.Read` only reads its argument.
+  * A constructor is not reported because of a value assigned by another constructor when the type creates an instance of itself.
+* **False positives: test classes.**
+  * IDISP003 and IDISP006 accept a cleanup method that sets the member to null after disposing it, and a setup method that assigns the member in several branches or through a private method.
+  * IDISP003 and IDISP006 know `InitializeAsync` and `DisposeAsync` of `IAsyncLifetime` in xUnit 2 and 3.
+  * A member assigned in a `[TestInitialize]` method of MSTest can be disposed in `Dispose` or `DisposeAsync` (IDISP002, IDISP003), and so can one assigned in `[OneTimeSetUp]` of NUnit (IDISP003).
+* **False positives: other rules.**
+  * IDISP002 and IDISP006 accept a member disposed in an override of `DisposeAsyncCore` that `DisposeAsync` of the base type calls. When the override does not dispose the member, IDISP002 is reported instead of IDISP006, and its code fix adds the call to the override.
+  * IDISP007 is no longer reported for a static property declared in source that creates a new value on each read, for `using (field)` on a static member in a static method of its type, or for a value created by an implicit user-defined conversion.
+  * IDISP010 is no longer reported for an abstract override of `Dispose`.
+  * IDISP011 is no longer reported for a value disposed in a branch that leaves the method or the loop, or replaced by null or another value before the return.
+  * IDISP015 is no longer reported for a method that only returns the result of a method that creates and caches its value through a local.
+  * IDISP016 is no longer reported for a `catch` clause that only disposes the value again or compares it with null, or when nothing can throw after the dispose in the `try` block.
+  * IDISP017 is no longer reported for an early `Dispose` of a local declared with `using`.
+* **Code fixes.**
+  * The using fix of IDISP001 is no longer offered when its result would not compile or would dispose a value still in use: a local that is assigned again, passed by `ref` or `out`, read after the block, returned, stored or given away, an `out` or `ref` argument of a call that is not the condition of an `if` statement, and a local whose type is not disposable. The one of IDISP004 is no longer offered when the result is kept in a member or in a local that is used after the block.
+  * The fix of IDISP003 is no longer offered when the statement reads the previous value, as in `this.stream = File.OpenRead(this.stream.Name)`.
+  * Fix All of IDISP017 no longer throws an exception when the statements of two disposed locals overlap. The fix keeps comments and directives, and is not offered when an `#if` contains only the declaration or only the dispose call.
+  * The fix of IDISP025 and IDISP026 that seals a type keeps the comments and directives before the members it changes, and handles events, indexers, constructors and `private protected` accessors.
+  * The fixes that implement `IDisposable` add braces to a type declared without a body, such as `class C : IDisposable;`.
 
 #### 5.0.1
 

@@ -9,7 +9,7 @@ Roslyn analyzers and code fixes for `IDisposable` and `IAsyncDisposable`: they r
 
 + This is a fork of [DotNetAnalyzers/IDisposableAnalyzers](https://github.com/DotNetAnalyzers/IDisposableAnalyzers), credits to Johan Larsson.
 + The analyzer includes bugs fixes imported from other forks, credits to [Bouke](https://github.com/Bouke/IDisposableAnalyzers), [Corniel](https://github.com/DotNetAnalyzers/IDisposableAnalyzers/pull/574), [GioAbq](https://github.com/GioAbq/IDisposableAnalyzers.Reloaded) and [ycherkes](https://github.com/ycherkes/IDisposableAnalyzers).
-+ Over 120 bugs were fixed, credits to Claude Opus 5.5 (and myself for a few of them).
++ Over 170 bugs were fixed, credits to Claude Opus 5.5 (and myself for a few of them).
 + A new feature has been added: [ownership transfer](documentation/OwnershipTransfer.md).
 
 ## Installation

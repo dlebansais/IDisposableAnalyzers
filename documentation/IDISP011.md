@@ -25,6 +25,8 @@ public FileStream M(string fileName)
 }
 ```
 
+A value disposed by a `using (stream) { }` statement before the return, or closed with the `Close` method of a stream, reader or writer of `System.IO`, is reported too.
+
 ## How to fix violations
 
 Don't dispose an instance that is returned. Caller is responsible for disposing.
