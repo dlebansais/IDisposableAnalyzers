@@ -59,9 +59,7 @@ internal static partial class Disposable
     // The local must still hold the value then.
     private static bool IsHandledByHolder(ILocalSymbol holder, ExpressionSyntax value, ExpressionSyntax location, Recursion recursion)
     {
-        if (holder.TrySingleDeclaration(recursion.CancellationToken, out var declaration) &&
-            declaration is { Parent: VariableDeclarationSyntax { Parent: UsingStatementSyntax _ } }
-                        or { Parent: VariableDeclarationSyntax { Parent: LocalDeclarationStatementSyntax { UsingKeyword.ValueText: "using" } } })
+        if (IsDeclaredWithUsing(holder, recursion.CancellationToken))
         {
             return true;
         }
@@ -74,17 +72,6 @@ internal static partial class Disposable
                                       (Disposes(x, Restart(recursion)) ||
                                        DisposedByReturnValue(x, Restart(recursion), out _) ||
                                        IsHandedOff(x, recursion)));
-
-        static bool IsWritten(ExpressionSyntax usage)
-        {
-            return usage.Parent switch
-            {
-                AssignmentExpressionSyntax assignment => assignment.Left == usage,
-                ArgumentSyntax { Parent: TupleExpressionSyntax { Parent: AssignmentExpressionSyntax assignment } tuple } => assignment.Left == tuple,
-                ArgumentSyntax argument => argument.RefKindKeyword.IsEither(SyntaxKind.RefKeyword, SyntaxKind.OutKeyword),
-                _ => false,
-            };
-        }
 
         bool IsAssignmentOfValue(ExpressionSyntax usage) => usage.Parent is AssignmentExpressionSyntax { Right: { } right } && right.Contains(value);
 

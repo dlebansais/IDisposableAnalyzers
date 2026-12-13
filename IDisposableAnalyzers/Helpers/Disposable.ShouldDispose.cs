@@ -26,7 +26,7 @@ internal static partial class Disposable
             return false;
         }
 
-        if (Scope() is BlockSyntax localBlock && IsVariableDeclarationWithDisposeAsExtensionCall(localBlock, semanticModel, cancellationToken))
+        if (ScopeOf(localOrParameter, cancellationToken) is BlockSyntax localBlock && IsVariableDeclarationWithDisposeAsExtensionCall(localBlock, semanticModel, cancellationToken))
         {
             return false;
         }
@@ -36,19 +36,7 @@ internal static partial class Disposable
         IReadOnlyList<ExpressionSyntax> usages = creation is AssignmentExpressionSyntax assignment
             ? walker.Usages.Where(x => !IsPreviousValue(x, assignment)).ToArray()
             : walker.Usages;
-        return ShouldDispose(usages, Scope, localOrParameter.Name, creation, ShouldNotDispose, recursion);
-
-        SyntaxNode? Scope()
-        {
-            return localOrParameter.Symbol switch
-            {
-                IParameterSymbol { ContainingSymbol.DeclaringSyntaxReferences: { Length: 1 } references }
-                    => references[0].GetSyntax(cancellationToken),
-                ILocalSymbol { DeclaringSyntaxReferences: { Length: 1 } references }
-                    => LocalScope(references[0].GetSyntax(cancellationToken)),
-                _ => throw new InvalidOperationException("Should never get here."),
-            };
-        }
+        return ShouldDispose(usages, () => ScopeOf(localOrParameter, cancellationToken), localOrParameter.Name, creation, ShouldNotDispose, recursion);
 
         // In the statement x = new Wrapper(x), the argument is the previous value of x, and the new value still has to be disposed.
         static bool IsPreviousValue(ExpressionSyntax usage, AssignmentExpressionSyntax assignment)
@@ -57,6 +45,18 @@ internal static partial class Disposable
                    assignment.Right.Contains(usage) &&
                    !usage.Ancestors().TakeWhile(x => x != assignment).Any(x => x is AnonymousFunctionExpressionSyntax);
         }
+    }
+
+    private static SyntaxNode? ScopeOf(LocalOrParameter localOrParameter, CancellationToken cancellationToken)
+    {
+        return localOrParameter.Symbol switch
+        {
+            IParameterSymbol { ContainingSymbol.DeclaringSyntaxReferences: { Length: 1 } references }
+                => references[0].GetSyntax(cancellationToken),
+            ILocalSymbol { DeclaringSyntaxReferences: { Length: 1 } references }
+                => LocalScope(references[0].GetSyntax(cancellationToken)),
+            _ => throw new InvalidOperationException("Should never get here."),
+        };
     }
 
     // True when no usage disposes or hands off the instance. A usage in one branch of an if statement only counts when the other branch handles the instance too,

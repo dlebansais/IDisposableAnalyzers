@@ -42,6 +42,15 @@ The code fix that adds `using` is not offered when its result would be wrong:
 - The value is an `out` or `ref` argument of a call that is not the condition of an `if` statement, as in `TryOpen(path, out var stream);`. Add `using (stream)` after the call.
 - The type of the local is not disposable, such as `object`.
 
+## A second variable for the same instance
+
+When a local that disposes the instance, returns it or gives it away is assigned to another variable, the other variable is not reported: the instance has an owner.
+
+```c#
+using var file = File.OpenRead(fileName);
+Stream stream = file; // Not reported.
+```
+
 ## IAsyncDisposable
 
 A type that implements only `IAsyncDisposable` is disposable too: dispose it with `await using` or `await x.DisposeAsync()`.

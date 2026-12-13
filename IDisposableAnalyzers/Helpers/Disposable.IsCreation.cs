@@ -95,7 +95,7 @@ internal static partial class Disposable
 
         if (symbol.IsEither<IParameterSymbol, ILocalSymbol>())
         {
-            assignedValues.RemoveAll(x => IsReturnedBefore(x));
+            assignedValues.RemoveAll(x => IsReturnedBefore(x) || IsHandledByOtherLocal(x, symbol, semanticModel, cancellationToken));
         }
 
         // The value that a parameter receives is like the initializer of a local.
