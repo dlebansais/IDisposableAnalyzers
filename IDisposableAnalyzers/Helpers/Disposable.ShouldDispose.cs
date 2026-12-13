@@ -82,7 +82,7 @@ internal static partial class Disposable
     }
 
     // True when no usage disposes or hands off the instance. A usage in one branch of an if statement only counts when the other branch handles the instance too,
-    // unless the instance is created before it in the same branch: the other branch has nothing to handle.
+    // unless the instance is created before it in the same branch, or in the condition: the other branch has nothing to handle.
     private static bool ShouldDispose(IReadOnlyList<ExpressionSyntax> usages, Func<SyntaxNode?> scopeOf, string name, SyntaxNode? creation, Func<ExpressionSyntax, Recursion, bool> shouldNotDispose, Recursion recursion)
     {
         foreach (var usage in usages)
@@ -99,7 +99,8 @@ internal static partial class Disposable
                         return false;
                     }
 
-                    if (IsCreatedBeforeInBranch(ifStatement, usage))
+                    if (IsCreatedBeforeInBranch(ifStatement, usage) ||
+                        IsInBranchWhereCreated(ifStatement, creation, usage, name))
                     {
                         return false;
                     }

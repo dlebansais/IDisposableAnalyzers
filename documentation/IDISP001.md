@@ -89,6 +89,24 @@ public static void M(string path, Stream? stream = null)
 }
 ```
 
+## A value created in the condition of an if statement
+
+When the condition creates the value, only the branch that runs when the value is created has to handle it. The other branch has nothing to dispose.
+
+```c#
+if (TryOpen(path, out var stream))
+{
+    using (stream) // Not reported.
+    {
+        return stream.ReadByte();
+    }
+}
+
+return -1;
+```
+
+A method that returns `bool` is taken for one that creates the value when it returns `true`, and an assignment such as `(stream = Open()) != null` creates it when it is not null. With another operand, as in `if (TryOpen(path, out var stream) && stream.Length > 0)`, the branch may not run although the value is created, so the value must be disposed on the other path too.
+
 ## IAsyncDisposable
 
 A type that implements only `IAsyncDisposable` is disposable too: dispose it with `await using` or `await x.DisposeAsync()`.
