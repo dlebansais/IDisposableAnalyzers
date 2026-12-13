@@ -27,6 +27,8 @@ public static FileStream Log => field ??= File.OpenRead("b"); // using (Log) is 
 public static FileStream New => File.OpenRead("c"); // using (New) is not reported.
 ```
 
+However, a static method can dispose a static field or property of its own type, with a call to `Dispose` or with `using (field)`, because the type manages the value.
+
 ## How to fix violations
 
 Don't dispose them.

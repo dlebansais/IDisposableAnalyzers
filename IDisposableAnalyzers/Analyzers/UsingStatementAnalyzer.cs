@@ -43,7 +43,8 @@ internal class UsingStatementAnalyzer : DiagnosticAnalyzer
 
                     break;
                 case { Expression: { } expression }
-                    when Disposable.IsCachedOrInjectedOnly(expression, expression, context.SemanticModel, context.CancellationToken):
+                    when Disposable.IsCachedOrInjectedOnly(expression, expression, context.SemanticModel, context.CancellationToken) &&
+                         !Disposable.IsStaticMemberManagedBy(context.ContainingSymbol, expression, context.SemanticModel, context.CancellationToken):
                     context.ReportDiagnostic(Diagnostic.Create(Descriptors.IDISP007DoNotDisposeInjected, usingStatement.Expression.GetLocation()));
 
                     break;

@@ -11,11 +11,9 @@ internal static partial class Disposable
 {
     internal static bool IsCachedOrInjectedOnly(ExpressionSyntax value, ExpressionSyntax location, SemanticModel semanticModel, CancellationToken cancellationToken)
     {
-        // An await using over x.ConfigureAwait(...) disposes x.
-        if (value is InvocationExpressionSyntax { Expression: MemberAccessExpressionSyntax { Expression: { } receiver }, ArgumentList.Arguments.Count: 1 } invocation &&
-            invocation.IsSymbol(KnownSymbols.TaskAsyncEnumerableExtensions.ConfigureAwait, semanticModel, cancellationToken))
+        if (ConfiguredDisposable(value, semanticModel, cancellationToken) is { } configured)
         {
-            return IsCachedOrInjectedOnly(receiver, location, semanticModel, cancellationToken);
+            return IsCachedOrInjectedOnly(configured, location, semanticModel, cancellationToken);
         }
 
         if (semanticModel.TryGetSymbol(value, cancellationToken, out var symbol))
@@ -52,6 +50,27 @@ internal static partial class Disposable
             using var recursive = RecursiveValues.Borrow(walker.Values, semanticModel, cancellationToken);
             return IsAnyCachedOrInjected(recursive, semanticModel, cancellationToken) &&
                    !IsAnyCreation(recursive, semanticModel, cancellationToken);
+        }
+
+        return false;
+    }
+
+    // A static method of the type that declares a static member manages its value: it can dispose it, for example before it assigns another one.
+    internal static bool IsStaticMemberManagedBy(ISymbol? containingSymbol, ExpressionSyntax disposed, SemanticModel semanticModel, CancellationToken cancellationToken)
+    {
+        if (containingSymbol is not { IsStatic: true } ||
+            semanticModel.GetSymbolSafe(ConfiguredDisposable(disposed, semanticModel, cancellationToken) ?? disposed, cancellationToken) is not { IsStatic: true } member ||
+            member is not (IFieldSymbol or IPropertySymbol))
+        {
+            return false;
+        }
+
+        for (var type = containingSymbol.ContainingType; type is not null; type = type.ContainingType)
+        {
+            if (SymbolEqualityComparer.Default.Equals(type.OriginalDefinition, member.ContainingType?.OriginalDefinition))
+            {
+                return true;
+            }
         }
 
         return false;
@@ -114,6 +133,15 @@ internal static partial class Disposable
         using var walker = AssignedValueWalker.Borrow(symbol, location, semanticModel, cancellationToken);
         using var recursive = RecursiveValues.Borrow(walker.Values, semanticModel, cancellationToken);
         return IsAnyCachedOrInjected(recursive, semanticModel, cancellationToken);
+    }
+
+    // An await using over x.ConfigureAwait(...) disposes x.
+    private static ExpressionSyntax? ConfiguredDisposable(ExpressionSyntax value, SemanticModel semanticModel, CancellationToken cancellationToken)
+    {
+        return value is InvocationExpressionSyntax { Expression: MemberAccessExpressionSyntax { Expression: { } receiver }, ArgumentList.Arguments.Count: 1 } invocation &&
+               invocation.IsSymbol(KnownSymbols.TaskAsyncEnumerableExtensions.ConfigureAwait, semanticModel, cancellationToken)
+                   ? receiver
+                   : null;
     }
 
     // A computed property that only returns values it creates, or default, gives each reader its own value. One that can also return an existing value may share the one it creates.
