@@ -108,4 +108,15 @@ internal static partial class Diagnostics
 
         RoslynAssert.Diagnostics(Analyzer, ExpectedDiagnostic, code);
     }
+
+    [TestCase("if (this.stream is null) { switch (n) { case 6: this.stream = File.OpenRead(path); goto case 7; case 7: ↓this.stream = File.OpenRead(path); break; } }")]
+    [TestCase("if (this.stream is null) { switch (n) { case 6: this.stream = File.OpenRead(path); goto default; default: ↓this.stream = File.OpenRead(path); break; } }")]
+    [TestCase("if (this.stream is null) { switch (n) { case 6: this.stream = File.OpenRead(path); goto case 7; case 7: n++; goto case 8; case 8: ↓this.stream = File.OpenRead(path); break; } }")]
+    [TestCase("if (this.stream is null) { switch (n) { case 6: if (b) { this.stream = File.OpenRead(path); } goto case 7; case 7: ↓this.stream = File.OpenRead(path); break; } }")]
+    public static void AssignedInSectionThatJumpsToOther(string statements)
+    {
+        var code = NullCheckCode.AssertReplace("STATEMENTS", statements);
+
+        RoslynAssert.Diagnostics(Analyzer, ExpectedDiagnostic, code);
+    }
 }

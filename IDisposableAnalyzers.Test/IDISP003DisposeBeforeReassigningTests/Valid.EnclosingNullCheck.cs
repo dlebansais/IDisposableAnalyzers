@@ -131,4 +131,16 @@ internal static partial class Valid<T>
 
         RoslynAssert.Valid(Analyzer, code);
     }
+
+    // The section that assigns the member does not jump to the other one.
+    [TestCase("if (this.stream is null) { switch (n) { case 6: this.stream = File.OpenRead(path); goto default; case 7: this.stream = File.OpenRead(path); break; default: n++; break; } }")]
+    [TestCase("if (this.stream is null) { switch (n) { case 6: n++; goto case 7; case 7: this.stream = File.OpenRead(path); break; } }")]
+    [TestCase("if (this.stream is null) { switch (n) { case 6: if (b) { this.stream = File.OpenRead(path); return this.stream; } goto case 7; case 7: this.stream = File.OpenRead(path); break; } }")]
+    [TestCase("if (this.stream is null) { switch (n) { case 6: if (b) { goto case 7; } this.stream = File.OpenRead(path); break; case 7: this.stream = File.OpenRead(path); break; } }")]
+    public static void WhenInSectionsThatDoNotFollow(string statements)
+    {
+        var code = EnclosingNullCheckCode.AssertReplace("STATEMENTS", statements);
+
+        RoslynAssert.Valid(Analyzer, code);
+    }
 }

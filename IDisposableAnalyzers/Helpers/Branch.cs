@@ -1,8 +1,10 @@
 ﻿namespace IDisposableAnalyzers;
 
+using System.Collections.Generic;
 using System.Linq;
 
 using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 
 internal static class Branch
@@ -22,7 +24,9 @@ internal static class Branch
                         when child == ifStatement.Statement => !IsAround(elseClause),
                     ConditionalExpressionSyntax conditional
                         when child == conditional.WhenTrue => !IsAround(conditional.WhenFalse),
-                    SwitchStatementSyntax => child is not SwitchSectionSyntax,
+                    SwitchStatementSyntax switchStatement
+                        when child is SwitchSectionSyntax section => !isExiting && JumpsToSectionOfNode(switchStatement, section),
+                    SwitchStatementSyntax => true,
                     SwitchExpressionSyntax => child is not SwitchExpressionArmSyntax,
                     TryStatementSyntax => true,
                     _ => !isExiting,
@@ -50,6 +54,48 @@ internal static class Branch
         }
 
         return true;
+
+        // Another section runs after the one of the earlier node only when goto case or goto default leads to it, directly or through other sections.
+        bool JumpsToSectionOfNode(SwitchStatementSyntax switchStatement, SwitchSectionSyntax from)
+        {
+            var visited = new HashSet<SwitchSectionSyntax>();
+            var pending = new Queue<SwitchSectionSyntax>();
+            pending.Enqueue(from);
+            while (pending.Count > 0)
+            {
+                var section = pending.Dequeue();
+                foreach (var jump in section.DescendantNodes().OfType<GotoStatementSyntax>())
+                {
+                    // The jumps before the earlier node leave the section without running it.
+                    if ((section == from && jump.SpanStart < earlier.SpanStart) ||
+                        jump.FirstAncestorOrSelf<SwitchStatementSyntax>() != switchStatement ||
+                        switchStatement.Sections.FirstOrDefault(x => IsTarget(x, jump)) is not { } target ||
+                        !visited.Add(target))
+                    {
+                        continue;
+                    }
+
+                    if (IsAround(target))
+                    {
+                        return true;
+                    }
+
+                    pending.Enqueue(target);
+                }
+            }
+
+            return false;
+        }
+
+        static bool IsTarget(SwitchSectionSyntax section, GotoStatementSyntax jump)
+        {
+            return jump.Kind() switch
+            {
+                SyntaxKind.GotoDefaultStatement => section.Labels.Any(x => x is DefaultSwitchLabelSyntax),
+                SyntaxKind.GotoCaseStatement => section.Labels.Any(x => x is CaseSwitchLabelSyntax label && label.Value.IsEquivalentTo(jump.Expression)),
+                _ => false,
+            };
+        }
 
         // Like candidate.Contains(node), without the time it takes to visit the ancestors of a deep node.
         bool IsAround(SyntaxNode candidate)
