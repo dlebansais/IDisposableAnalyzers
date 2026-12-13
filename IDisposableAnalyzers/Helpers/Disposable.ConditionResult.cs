@@ -1,6 +1,10 @@
 ﻿namespace IDisposableAnalyzers;
 
 using System;
+using System.Collections.Generic;
+using System.Linq;
+
+using Gu.Roslyn.AnalyzerExtensions;
 
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
@@ -66,6 +70,53 @@ internal static partial class Disposable
             };
         }
     }
+
+    // True when the usage in the condition is always evaluated, and is not an argument of a method that can refuse the instance.
+    private static bool IsHandedOffAlways(ExpressionSyntax usage, ExpressionSyntax condition, Recursion recursion)
+    {
+        return AncestorsInCondition(usage, condition).All(x => !IsSkippable(x.Parent, x) && !CanRefuse(x));
+
+        // Interlocked.CompareExchange(ref location, value, comparand), and methods such as TryAdd(key, value) or Add(item) of a set, tell whether they took the instance.
+        bool CanRefuse(SyntaxNode node)
+        {
+            return node is InvocationExpressionSyntax invocation &&
+                   recursion.SemanticModel.TryGetSymbol(invocation, recursion.CancellationToken, out var method) &&
+                   (method is { Name: "CompareExchange" } ||
+                    (method is { ReturnType.SpecialType: SpecialType.System_Boolean } &&
+                     (method.Name == "Add" || method.Name.StartsWith("Try", StringComparison.Ordinal))));
+        }
+
+        static bool IsSkippable(SyntaxNode? parent, SyntaxNode child)
+        {
+            return parent switch
+            {
+                BinaryExpressionSyntax { RawKind: (int)SyntaxKind.LogicalAndExpression or (int)SyntaxKind.LogicalOrExpression or (int)SyntaxKind.CoalesceExpression } binary
+                    => binary.Right == child,
+                AssignmentExpressionSyntax { RawKind: (int)SyntaxKind.CoalesceAssignmentExpression } assignment
+                    => assignment.Right == child,
+                ConditionalExpressionSyntax conditional
+                    => conditional.Condition != child,
+                ConditionalAccessExpressionSyntax conditionalAccess
+                    => conditionalAccess.WhenNotNull == child,
+                SwitchExpressionSyntax switchExpression
+                    => switchExpression.GoverningExpression != child,
+                AnonymousFunctionExpressionSyntax
+                    => true,
+                _ => false,
+            };
+        }
+    }
+
+    // True when the condition is false if a && or || operator does not evaluate the operand that contains the usage.
+    private static bool IsFalseWhenSkipped(ExpressionSyntax usage, ExpressionSyntax condition, string name)
+    {
+        return AncestorsInCondition(usage, condition).All(x => x.Parent is not BinaryExpressionSyntax { RawKind: (int)SyntaxKind.LogicalAndExpression or (int)SyntaxKind.LogicalOrExpression } binary ||
+                                                               binary.Right != x ||
+                                                               ConditionResult(binary, binary.IsKind(SyntaxKind.LogicalOrExpression), condition, name) == false);
+    }
+
+    // The usage and its ancestors, up to the condition.
+    private static IEnumerable<SyntaxNode> AncestorsInCondition(ExpressionSyntax usage, ExpressionSyntax condition) => usage.AncestorsAndSelf().TakeWhile(x => x != condition.Parent);
 
     // The value of the condition when the expression in it was evaluated to the value, or null when it depends on something else.
     private static bool? ConditionResult(ExpressionSyntax expression, bool value, ExpressionSyntax condition, string name)

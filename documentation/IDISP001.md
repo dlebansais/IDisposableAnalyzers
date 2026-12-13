@@ -107,6 +107,20 @@ return -1;
 
 A method that returns `bool` is taken for one that creates the value when it returns `true`, and an assignment such as `(stream = Open()) != null` creates it when it is not null. With another operand, as in `if (TryOpen(path, out var stream) && stream.Length > 0)`, the branch may not run although the value is created, so the value must be disposed on the other path too.
 
+## A value given away in the condition of an if statement
+
+The condition runs before both branches, so a value that it gives away does not have to be disposed in them. The value must still be disposed when the method can refuse it, which is how `Interlocked.CompareExchange` and the methods that return `bool` and are named `Add` or `Try...` are taken.
+
+```c#
+var next = new CancellationTokenSource(); // Not reported: the field has the instance, or it is disposed.
+if (Interlocked.CompareExchange(ref this.source, next, null) is null)
+{
+    return;
+}
+
+next.Dispose();
+```
+
 ## IAsyncDisposable
 
 A type that implements only `IAsyncDisposable` is disposable too: dispose it with `await using` or `await x.DisposeAsync()`.

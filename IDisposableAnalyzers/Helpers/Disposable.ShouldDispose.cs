@@ -89,9 +89,11 @@ internal static partial class Disposable
         {
             if (shouldNotDispose(usage, recursion))
             {
-                if (scopeOf() is { } scope &&
-                    usage.FirstAncestor<IfStatementSyntax>() is { Statement: { } statement } ifStatement &&
-                    scope.Contains(ifStatement))
+                // A usage in the condition of an if statement that always runs belongs to the branch that contains the if statement.
+                SyntaxNode location = usage;
+                while (scopeOf() is { } scope &&
+                       location.FirstAncestor<IfStatementSyntax>() is { Statement: { } statement } ifStatement &&
+                       scope.Contains(ifStatement))
                 {
                     if (usage.Parent is IsPatternExpressionSyntax &&
                         ifStatement.Condition.Contains(usage))
@@ -126,20 +128,32 @@ internal static partial class Disposable
                         return true;
                     }
 
-                    if (!statement.Contains(usage))
+                    // check that other branch is handled.
+                    foreach (var other in usages)
                     {
-                        // check that other branch is handled.
-                        foreach (var other in usages)
+                        if (statement.Contains(other) &&
+                            shouldNotDispose(other, recursion))
                         {
-                            if (statement.Contains(other) &&
-                                shouldNotDispose(other, recursion))
-                            {
-                                return false;
-                            }
+                            return false;
                         }
+                    }
 
+                    if (!ifStatement.Condition.Contains(usage))
+                    {
                         return true;
                     }
+
+                    if (IsHandledWhenSkippedOrRefused(ifStatement, usage))
+                    {
+                        return false;
+                    }
+
+                    if (!IsHandedOffAlways(usage, ifStatement.Condition, recursion))
+                    {
+                        return true;
+                    }
+
+                    location = ifStatement;
                 }
 
                 return false;
@@ -147,6 +161,14 @@ internal static partial class Disposable
         }
 
         return true;
+
+        // In if (flag && TryStore(x)) { return; } x.Dispose(); the instance is disposed when the method is not called, and when it does not take the instance.
+        bool IsHandledWhenSkippedOrRefused(IfStatementSyntax ifStatement, ExpressionSyntax usage)
+        {
+            return IsFalseWhenSkipped(usage, ifStatement.Condition, name) &&
+                   usages.Any(x => x.SpanStart > ifStatement.Statement.Span.End &&
+                                   shouldNotDispose(x, recursion));
+        }
 
         bool IsCreatedBeforeInBranch(IfStatementSyntax ifStatement, ExpressionSyntax usage)
         {
