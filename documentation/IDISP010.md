@@ -32,7 +32,7 @@ public class Derived : Base
 }
 ```
 
-The rule always reports an override of a method declared in a compiled assembly, since its body cannot be checked. When the base class is declared in source, it reports the override only if the base method disposes members that the override does not dispose.
+The rule always reports an override of a method declared in a compiled assembly, since its body cannot be checked. When the base class is declared in source, it reports the override only if the base method disposes members that the override does not dispose. An abstract override is not reported, because it has no body to call the base method from.
 
 ## How to fix violations
 
@@ -76,4 +76,4 @@ Or put this at the top of the file to disable all instances.
     "IDISP010:Call base.Dispose(disposing)", 
     Justification = "Reason...")]
 ```
-<!-- end generated config severity -->
+<!-- end generated config severity -->

@@ -1063,4 +1063,55 @@ namespace N
             """;
         RoslynAssert.Valid(Analyzer, code);
     }
+
+    // An abstract method has no body to call the base method from.
+    [Test]
+    public static void WhenAbstractOverrideOfDispose()
+    {
+        var baseCode = """
+            namespace N
+            {
+                using System;
+
+                public abstract class BaseClass : IDisposable
+                {
+                    private readonly Disposable disposable = new Disposable();
+
+                    public virtual void Dispose()
+                    {
+                        this.disposable.Dispose();
+                        GC.SuppressFinalize(this);
+                    }
+                }
+            }
+            """;
+
+        var code = """
+            namespace N
+            {
+                public abstract class C : BaseClass
+                {
+                    public abstract override void Dispose();
+                }
+            }
+            """;
+        RoslynAssert.Valid(Analyzer, DisposableCode, baseCode, code);
+    }
+
+    [Test]
+    public static void WhenAbstractOverrideOfDisposeOfBaseWithoutSource()
+    {
+        var code = """
+            namespace N
+            {
+                using System.IO;
+
+                public abstract class C : Stream
+                {
+                    protected abstract override void Dispose(bool disposing);
+                }
+            }
+            """;
+        RoslynAssert.Valid(Analyzer, code);
+    }
 }
