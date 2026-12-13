@@ -41,12 +41,6 @@ public abstract class PooledWalker<T> : CSharpSyntaxWalker, IDisposable
         Cache.Enqueue(this);
     }
 
-    /// <summary>
-    /// Returns a walker that have visited <paramref name="node"/>.
-    /// </summary>
-    /// <param name="node">The <see cref="SyntaxNode"/>.</param>
-    /// <param name="create">The factory for creating a walker if not found in cache.</param>
-    /// <returns>The walker that have visited <paramref name="node"/>.</returns>
     /// <inheritdoc />
     /// <remarks>
     /// Generated code can chain thousands of calls, so the calls that are the receiver of another one are visited in a loop: a recursion exhausts the stack.
@@ -84,6 +78,12 @@ public abstract class PooledWalker<T> : CSharpSyntaxWalker, IDisposable
         }
     }
 
+    /// <summary>
+    /// Returns a walker that have visited <paramref name="node"/>.
+    /// </summary>
+    /// <param name="node">The <see cref="SyntaxNode"/>.</param>
+    /// <param name="create">The factory for creating a walker if not found in cache.</param>
+    /// <returns>The walker that have visited <paramref name="node"/>.</returns>
     protected static T BorrowAndVisit(SyntaxNode node, Func<T> create)
     {
         var walker = Borrow(create);
