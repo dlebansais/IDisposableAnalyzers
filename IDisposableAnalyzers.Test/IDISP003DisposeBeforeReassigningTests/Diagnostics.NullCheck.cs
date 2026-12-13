@@ -94,4 +94,18 @@ internal static partial class Diagnostics
 
         RoslynAssert.Diagnostics(Analyzer, ExpectedDiagnostic, code);
     }
+
+    // A method of the type that is called between the check and the assignment creates the value.
+    [TestCase("if (this.stream is null) { this.Init(path); if (b) { ↓this.stream = File.OpenRead(path); } }")]
+    [TestCase("if (this.stream is null) { Init(path); if (b) { ↓this.stream = File.OpenRead(path); } }")]
+    [TestCase("if (this.stream is null) { this.Nested(path); if (b) { ↓this.stream = File.OpenRead(path); } }")]
+    [TestCase("if (this.stream is null) { if (n > 6) { this.Init(path); } if (b) { ↓this.stream = File.OpenRead(path); } }")]
+    [TestCase("if (this.stream != null) { n++; } else { this.Init(path); ↓this.stream = File.OpenRead(path); }")]
+    public static void AssignedInMethodAfterNullCheck(string statements)
+    {
+        var code = NullCheckCode.AssertReplace("STATEMENTS", statements)
+                                .AssertReplace("private static Stream? Open(int n)", "private void Nested(string path) => this.Init(path);\n\n    private void Init(string path) { if (this.stream is null) { this.stream = File.OpenRead(path); } }\n\n    private static Stream? Open(int n)");
+
+        RoslynAssert.Diagnostics(Analyzer, ExpectedDiagnostic, code);
+    }
 }

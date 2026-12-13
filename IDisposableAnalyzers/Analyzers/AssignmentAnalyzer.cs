@@ -466,9 +466,30 @@ internal class AssignmentAnalyzer : DiagnosticAnalyzer
                 {
                     return true;
                 }
+
+                if (node is InvocationExpressionSyntax invocation &&
+                    !IsAround(invocation) &&
+                    Branch.CanRunAfter(context, invocation) &&
+                    IsGivenCreatedValueInCall(invocation))
+                {
+                    return true;
+                }
             }
 
             return false;
+
+            // A method of the type, or one that it calls, can assign the member.
+            bool IsGivenCreatedValueInCall(InvocationExpressionSyntax invocation)
+            {
+                if (symbol is not (IFieldSymbol or IPropertySymbol))
+                {
+                    return false;
+                }
+
+                using var walker = AssignmentExecutionWalker.For(symbol, invocation, symbol.IsStatic ? SearchScope.Type : SearchScope.Instance, semanticModel, cancellationToken);
+                return walker.Assignments.Any(x => !invocation.Contains(x) &&
+                                                   Disposable.IsCreation(x.Right, semanticModel, cancellationToken));
+            }
 
             bool IsGivenValueBy(SyntaxNode node)
             {

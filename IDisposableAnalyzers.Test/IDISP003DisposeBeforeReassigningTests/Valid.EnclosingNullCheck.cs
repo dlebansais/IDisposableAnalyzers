@@ -118,4 +118,17 @@ internal static partial class Valid<T>
 
         RoslynAssert.Valid(new ArgumentAnalyzer(), code);
     }
+
+    [TestCase("if (this.stream is null) { this.Reset(); if (b) { this.stream = File.OpenRead(path); } }")]
+    [TestCase("if (this.stream is null) { _ = Open(n); if (b) { this.stream = File.OpenRead(path); } }")]
+    [TestCase("if (this.stream is null) { if (b) { this.Init(path); } else { this.stream = File.OpenRead(path); } }")]
+    [TestCase("if (this.stream is null) { if (b) { this.Init(path); return this.stream; } if (n > 6) { this.stream = File.OpenRead(path); } }")]
+    [TestCase("if (this.stream is null) { if (b) { this.stream = File.OpenRead(path); } this.Init(path); }")]
+    public static void WhenMethodDoesNotAssignBefore(string statements)
+    {
+        var code = EnclosingNullCheckCode.AssertReplace("STATEMENTS", statements)
+                                         .AssertReplace("private static Stream? Open(int n)", "private void Init(string path) { if (this.stream is null) { this.stream = File.OpenRead(path); } }\n\n    private static Stream? Open(int n)");
+
+        RoslynAssert.Valid(Analyzer, code);
+    }
 }
