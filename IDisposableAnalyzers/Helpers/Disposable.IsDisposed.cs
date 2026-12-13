@@ -36,7 +36,8 @@ internal static partial class Disposable
                     return true;
                 }
 
-                if (IsDisposedByHelper(invocation))
+                if (IsDisposedByHelper(invocation) &&
+                    !IsReassignedAfter(block, invocation))
                 {
                     return true;
                 }

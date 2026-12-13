@@ -39,6 +39,50 @@ internal static partial class Diagnostics
         }
         """;
 
+    private const string ReassignedAfterHelperCode = """
+        namespace N;
+
+        using System;
+        using System.IO;
+
+        public sealed class C : IDisposable
+        {
+            private static Stream? stream;
+            private Stream? instance;
+
+            public static void Open(string path)
+            {
+                STATIC
+            }
+
+            public void OpenInstance(string path)
+            {
+                INSTANCE
+            }
+
+            public void Dispose() => this.instance?.Dispose();
+
+            private static void Off()
+            {
+                stream?.Dispose();
+                stream = null;
+            }
+
+            private static void Use()
+            {
+                using (stream)
+                {
+                }
+            }
+
+            private void Close()
+            {
+                this.instance?.Dispose();
+                this.instance = null;
+            }
+        }
+        """;
+
     [TestCase("", "stream?.Dispose();")]
     [TestCase("Off();", "stream?.Flush();")]
     [TestCase("Off();", "stream?.Dispose(); stream = new MemoryStream();")]
@@ -85,6 +129,29 @@ internal static partial class Diagnostics
                 private static void Off(C c) => c.stream?.Dispose();
             }
             """;
+
+        RoslynAssert.Diagnostics(Analyzer, ExpectedDiagnostic, code);
+    }
+
+    // The helper disposed the value that the member had before the call, not the one created after it.
+    [TestCase("Off(); stream = File.OpenRead(path); ↓stream = File.OpenRead(path);")]
+    [TestCase("Off(); stream = File.OpenRead(path); ↓stream = null;")]
+    [TestCase("Use(); stream = File.OpenRead(path); ↓stream = null;")]
+    [TestCase("Off(); stream = File.OpenRead(path); if (path.Length > 3) { ↓stream = null; }")]
+    [TestCase("Off(); try { stream = File.OpenRead(path); stream.ReadByte(); } catch (IOException) { ↓stream = null; }")]
+    [TestCase("Off(); try { stream = File.OpenRead(path); stream.ReadByte(); } finally { ↓stream = null; }")]
+    public static void StaticMemberCreatedAfterHelper(string statements)
+    {
+        var code = ReassignedAfterHelperCode.AssertReplace("STATIC", statements).AssertReplace("INSTANCE", string.Empty);
+
+        RoslynAssert.Diagnostics(Analyzer, ExpectedDiagnostic, code);
+    }
+
+    [TestCase("this.Close(); this.instance = File.OpenRead(path); ↓this.instance = File.OpenRead(path);")]
+    [TestCase("this.Close(); try { this.instance = File.OpenRead(path); this.instance.ReadByte(); } catch (IOException) { ↓this.instance = null; }")]
+    public static void InstanceMemberCreatedAfterHelper(string statements)
+    {
+        var code = ReassignedAfterHelperCode.AssertReplace("STATIC", string.Empty).AssertReplace("INSTANCE", statements);
 
         RoslynAssert.Diagnostics(Analyzer, ExpectedDiagnostic, code);
     }
