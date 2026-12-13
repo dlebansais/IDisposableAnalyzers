@@ -27,6 +27,9 @@ internal static class KnownSymbols
     internal static readonly QualifiedType ZipArchive = Create("System.IO.Compression.ZipArchive");
     internal static readonly QualifiedType BufferedStream = Create("System.IO.BufferedStream");
     internal static readonly QualifiedType StreamContent = Create("System.Net.Http.StreamContent");
+    internal static readonly QualifiedType PEReader = Create("System.Reflection.PortableExecutable.PEReader");
+    internal static readonly QualifiedType PEStreamOptions = Create("System.Reflection.PortableExecutable.PEStreamOptions");
+    internal static readonly QualifiedType MetadataStreamOptions = Create("System.Reflection.Metadata.MetadataStreamOptions");
     internal static readonly QualifiedType StreamMemoryBlockProvider = Create("System.Reflection.Internal.StreamMemoryBlockProvider");
     internal static readonly QualifiedType ECDsaCng = Create("System.Security.Cryptography.ECDsaCng");
     internal static readonly QualifiedType ConstructorInfo = Create("System.Reflection.ConstructorInfo");

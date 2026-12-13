@@ -206,6 +206,7 @@ internal static partial class Disposable
             constructor.ContainingType == KnownSymbols.BufferedStream ||
             constructor.ContainingType == KnownSymbols.StreamContent ||
             constructor.ContainingType == KnownSymbols.StreamMemoryBlockProvider ||
+            constructor.ContainingType == KnownSymbols.PEReader ||
             constructor.ContainingType == KnownSymbols.ECDsaCng ||
             constructor.ContainingType == KnownSymbols.SslStream ||
             constructor.ContainingType == KnownSymbols.NegotiateStream ||
@@ -262,22 +263,30 @@ internal static partial class Disposable
             if (parameter.Type.SpecialType == SpecialType.System_Boolean &&
                 IsOwnershipFlag(parameter.Name, out var ownsWhen))
             {
-                return EffectiveValue(parameter) == ownsWhen;
+                return EffectiveValue(parameter) is bool value &&
+                       value == ownsWhen;
+            }
+
+            // PEReader and MetadataReaderProvider have a LeaveOpen option.
+            if ((parameter.Type == KnownSymbols.PEStreamOptions || parameter.Type == KnownSymbols.MetadataStreamOptions) &&
+                parameter.Type.GetMembers("LeaveOpen").TrySingle(out var member) &&
+                member is IFieldSymbol { ConstantValue: int leaveOpen })
+            {
+                return EffectiveValue(parameter) is int options &&
+                       (options & leaveOpen) == 0;
             }
         }
 
         return null;
 
-        bool? EffectiveValue(IParameterSymbol parameter)
+        object? EffectiveValue(IParameterSymbol parameter)
         {
             if (argumentList.TryFind(parameter, out var argument))
             {
-                return recursion.SemanticModel.TryGetConstantValue(argument.Expression, recursion.CancellationToken, out bool value)
-                    ? value
-                    : null;
+                return recursion.SemanticModel.SemanticModelFor(argument.Expression)?.GetConstantValue(argument.Expression, recursion.CancellationToken).Value;
             }
 
-            return parameter.HasExplicitDefaultValue ? parameter.ExplicitDefaultValue as bool? : null;
+            return parameter.HasExplicitDefaultValue ? parameter.ExplicitDefaultValue : null;
         }
     }
 

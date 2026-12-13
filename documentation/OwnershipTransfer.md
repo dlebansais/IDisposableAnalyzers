@@ -22,6 +22,8 @@ A method that returns a disposable, directly or through an `out` parameter, alwa
 | `ownsStream` | `true` | `XmlDictionaryWriter.CreateTextWriter`, `JsonReaderWriterFactory.CreateJsonWriter`, `IXmlTextWriterInitializer.SetOutput`
 | `closeAfterWrite` | `true` | `ResourceWriter.AddResource`
 
+The `LeaveOpen` flag of the `PEStreamOptions` of `PEReader`, and of the `MetadataStreamOptions` of `MetadataReaderProvider.FromPortablePdbStream` and `MetadataReaderProvider.FromMetadataStream`, is read the same way: without it, the reader owns its stream.
+
 When the argument is not a constant, such as a variable or a `static readonly` field, the analyzers cannot know its value, and assume that the caller keeps ownership.
 
 The parameter is recognized by its name, in any constructor or method, so a type of your own or of a library that follows the same convention is handled the same way. It applies to the arguments of the call, and to the receiver of an extension method such as `stream.Wrap(leaveOpen: true)`.
