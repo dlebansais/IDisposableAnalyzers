@@ -135,12 +135,12 @@ internal static partial class Disposable
                 case BinaryExpressionSyntax { RawKind: (int)SyntaxKind.LogicalAndExpression } logicalAnd
                     when value &&
                          logicalAnd.Left == expression &&
-                         NullCheckResult(logicalAnd.Right, IsVariable) != true:
+                         NullCheckResult(logicalAnd.Right, x => IsVariable(x, name)) != true:
                     return null;
                 case BinaryExpressionSyntax { RawKind: (int)SyntaxKind.LogicalOrExpression } logicalOr
                     when !value &&
                          logicalOr.Left == expression &&
-                         NullCheckResult(logicalOr.Right, IsVariable) != false:
+                         NullCheckResult(logicalOr.Right, x => IsVariable(x, name)) != false:
                     return null;
                 case BinaryExpressionSyntax { RawKind: (int)SyntaxKind.LogicalAndExpression or (int)SyntaxKind.LogicalOrExpression }:
                     break;
@@ -164,9 +164,36 @@ internal static partial class Disposable
         }
 
         return value;
-
-        bool IsVariable(ExpressionSyntax candidate) => candidate is IdentifierNameSyntax identifier && identifier.Identifier.ValueText == name;
     }
+
+    // True when the variable is known to be null if the condition has the value: x is not null || other is only false when x is null.
+    private static bool IsNullWhen(bool conditionValue, ExpressionSyntax condition, SyntaxNode? creation, string name)
+    {
+        return condition switch
+        {
+            ParenthesizedExpressionSyntax parenthesized
+                => IsNullWhen(conditionValue, parenthesized.Expression, creation, name),
+            PrefixUnaryExpressionSyntax { RawKind: (int)SyntaxKind.LogicalNotExpression } logicalNot
+                => IsNullWhen(!conditionValue, logicalNot.Operand, creation, name),
+
+            // x is not null || (x = Create()).IsEmpty: the check on the left is about the previous value.
+            BinaryExpressionSyntax { RawKind: (int)SyntaxKind.LogicalAndExpression or (int)SyntaxKind.LogicalOrExpression } binary
+                when creation is not null && binary.Right.Contains(creation)
+                => IsNullWhen(conditionValue, binary.Right, creation, name),
+
+            // Both operands of || are false when the result is false, and both operands of && are true when the result is true.
+            BinaryExpressionSyntax { RawKind: (int)SyntaxKind.LogicalAndExpression or (int)SyntaxKind.LogicalOrExpression } binary
+                when binary.IsKind(SyntaxKind.LogicalAndExpression) == conditionValue
+                => IsNullWhen(conditionValue, binary.Left, creation, name) ||
+                   IsNullWhen(conditionValue, binary.Right, creation, name),
+            BinaryExpressionSyntax { RawKind: (int)SyntaxKind.LogicalAndExpression or (int)SyntaxKind.LogicalOrExpression } binary
+                => IsNullWhen(conditionValue, binary.Left, creation, name) &&
+                   IsNullWhen(conditionValue, binary.Right, creation, name),
+            _ => NullCheckResult(condition, x => IsVariable(x, name)) == !conditionValue,
+        };
+    }
+
+    private static bool IsVariable(ExpressionSyntax candidate, string name) => candidate is IdentifierNameSyntax identifier && identifier.Identifier.ValueText == name;
 
     // True for x != null, false for x == null and null when the expression is not a null check of x.
     private static bool? NullCheckResult(ExpressionSyntax expression, Func<ExpressionSyntax, bool> isChecked)

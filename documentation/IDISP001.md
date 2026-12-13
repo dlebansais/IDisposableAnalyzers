@@ -132,6 +132,25 @@ return -1;
 
 A method that returns `bool` is taken for one that creates the value when it returns `true`, and an assignment such as `(stream = Open()) != null` creates it when it is not null. With another operand, as in `if (TryOpen(path, out var stream) && stream.Length > 0)`, the branch may not run although the value is created, so the value must be disposed on the other path too.
 
+## A value returned after a null check
+
+When the condition of an `if` statement is false only if the local is null, the branch that does not run has nothing to dispose. This is so for `x is not null`, also when it is an operand of `||`.
+
+```c#
+while (true)
+{
+    var stream = TryOpen(path); // Not reported: the stream is null when the loop continues.
+    if (stream is not null || watch.ElapsedMilliseconds > 1000)
+    {
+        return stream;
+    }
+
+    Thread.Sleep(1);
+}
+```
+
+With `&&`, as in `if (stream is not null && stream.Length > 0)`, the branch may not run although there is a value, so the value must be disposed on the other path too.
+
 ## A value given away in the condition of an if statement
 
 The condition runs before both branches, so a value that it gives away does not have to be disposed in them. The value must still be disposed when the method can refuse it, which is how `Interlocked.CompareExchange` and the methods that return `bool` and are named `Add` or `Try...` are taken.

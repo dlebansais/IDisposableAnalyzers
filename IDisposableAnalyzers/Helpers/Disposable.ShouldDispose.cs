@@ -109,7 +109,7 @@ internal static partial class Disposable
 
                     if (statement.Contains(usage))
                     {
-                        if (IsNotNullCheck(ifStatement.Condition, name))
+                        if (IsNullWhen(conditionValue: false, ifStatement.Condition, creation, name))
                         {
                             return false;
                         }
@@ -178,22 +178,6 @@ internal static partial class Disposable
                    branch.Contains(usage) &&
                    branch.Contains(creation) &&
                    creation.Span.End < usage.SpanStart;
-        }
-
-        static bool IsNotNullCheck(ExpressionSyntax condition, string name)
-        {
-            return condition switch
-            {
-                BinaryExpressionSyntax { RawKind: (int)SyntaxKind.NotEqualsExpression, Left: IdentifierNameSyntax left, Right: LiteralExpressionSyntax { RawKind: (int)SyntaxKind.NullLiteralExpression } }
-                    => left.Identifier.ValueText == name,
-                BinaryExpressionSyntax { RawKind: (int)SyntaxKind.NotEqualsExpression, Left: LiteralExpressionSyntax { RawKind: (int)SyntaxKind.NullLiteralExpression }, Right: IdentifierNameSyntax right }
-                    => right.Identifier.ValueText == name,
-                IsPatternExpressionSyntax { Expression: IdentifierNameSyntax identifier, Pattern: UnaryPatternSyntax { Pattern: ConstantPatternSyntax { Expression: LiteralExpressionSyntax { RawKind: (int)SyntaxKind.NullLiteralExpression } } } }
-                    => identifier.Identifier.ValueText == name,
-                IsPatternExpressionSyntax { Expression: IdentifierNameSyntax identifier, Pattern: RecursivePatternSyntax { Designation: null, PositionalPatternClause: null, PropertyPatternClause.Subpatterns.Count: 0, Type: null } }
-                    => identifier.Identifier.ValueText == name,
-                _ => false,
-            };
         }
     }
 
