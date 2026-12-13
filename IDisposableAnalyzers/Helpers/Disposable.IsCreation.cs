@@ -3,6 +3,7 @@
 using System;
 using System.Collections.Immutable;
 using System.Diagnostics.CodeAnalysis;
+using System.Linq;
 using System.Threading;
 
 using Gu.Roslyn.AnalyzerExtensions;
@@ -95,7 +96,7 @@ internal static partial class Disposable
 
         if (symbol.IsEither<IParameterSymbol, ILocalSymbol>())
         {
-            assignedValues.RemoveAll(x => IsReturnedBefore(x) || IsHandledByOtherLocal(x, symbol, semanticModel, cancellationToken));
+            assignedValues.RemoveAll(x => IsReturnedBefore(x));
         }
 
         // The value that a parameter receives is like the initializer of a local.
@@ -106,7 +107,9 @@ internal static partial class Disposable
         }
 
         using var recursive = RecursiveValues.Borrow(assignedValues.Values, semanticModel, cancellationToken);
-        return IsAnyCreation(recursive, semanticModel, cancellationToken);
+        return IsAnyCreation(recursive, semanticModel, cancellationToken) &&
+               !(symbol is ILocalSymbol or IParameterSymbol &&
+                 assignedValues.Values.All(x => IsHandledByOtherLocal(x, symbol, semanticModel, cancellationToken)));
 
         // A property that stores the values it acquires may hold one that the instance received before, unless the instance is being constructed.
         bool IsStorageOfThis()

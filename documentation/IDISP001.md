@@ -51,6 +51,20 @@ using var file = File.OpenRead(fileName);
 Stream stream = file; // Not reported.
 ```
 
+The first local is not reported either when it is assigned to another local that disposes the instance, returns it or gives it away later, before it gets another value.
+
+```c#
+FileStream? last = null;
+foreach (var fileName in fileNames)
+{
+    var current = File.OpenRead(fileName); // Not reported.
+    last?.Dispose();
+    last = current;
+}
+
+return last;
+```
+
 ## IAsyncDisposable
 
 A type that implements only `IAsyncDisposable` is disposable too: dispose it with `await using` or `await x.DisposeAsync()`.

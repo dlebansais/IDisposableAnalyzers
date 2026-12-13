@@ -154,6 +154,32 @@ internal static class AnalysisTimeTests
         }
     }
 
+    // The instance is followed from a local to the ones that it is assigned to, in both directions.
+    [Test]
+    public static void LocalsThatAreAssignedToEachOther()
+    {
+        var builder = new StringBuilder();
+        builder.AppendLine("namespace N;");
+        builder.AppendLine("using System.IO;");
+        builder.AppendLine("public static class C");
+        builder.AppendLine("{");
+        builder.AppendLine("    public static Stream M(string path, Stream other)");
+        builder.AppendLine("    {");
+        builder.AppendLine("        Stream last;");
+        builder.AppendLine("        var first = File.OpenRead(path);");
+        for (var i = 0; i < 100; i++)
+        {
+            builder.AppendLine(CultureInfo.InvariantCulture, $"        Stream s{i}; s{i} = first; last = s{i};");
+        }
+
+        builder.AppendLine("        last = other;");
+        builder.AppendLine("        last.Flush();");
+        builder.AppendLine("        return first;");
+        builder.AppendLine("    }");
+        builder.AppendLine("}");
+        AssertIsFast(builder.ToString());
+    }
+
     private static void AssertIsFast(string code)
     {
         AssertIsFast(code, AllAnalyzers.ToArray());

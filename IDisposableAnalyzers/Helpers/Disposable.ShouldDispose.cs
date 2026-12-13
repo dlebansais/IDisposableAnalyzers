@@ -36,7 +36,7 @@ internal static partial class Disposable
         IReadOnlyList<ExpressionSyntax> usages = creation is AssignmentExpressionSyntax assignment
             ? walker.Usages.Where(x => !IsPreviousValue(x, assignment)).ToArray()
             : walker.Usages;
-        return ShouldDispose(usages, () => ScopeOf(localOrParameter, cancellationToken), localOrParameter.Name, creation, ShouldNotDispose, recursion);
+        return ShouldDispose(usages, () => ScopeOf(localOrParameter, cancellationToken), localOrParameter.Name, creation, x => LocalMoves.For(semanticModel.Compilation).IsMovedToHandledLocal(x, recursion), recursion);
 
         // In the statement x = new Wrapper(x), the argument is the previous value of x, and the new value still has to be disposed.
         static bool IsPreviousValue(ExpressionSyntax usage, AssignmentExpressionSyntax assignment)
@@ -57,6 +57,14 @@ internal static partial class Disposable
                 => LocalScope(references[0].GetSyntax(cancellationToken)),
             _ => throw new InvalidOperationException("Should never get here."),
         };
+    }
+
+    // As below, where a usage can also assign the instance to a local that handles it.
+    private static bool ShouldDispose(IReadOnlyList<ExpressionSyntax> usages, Func<SyntaxNode?> scopeOf, string name, SyntaxNode? creation, Func<ExpressionSyntax, bool> isMovedToHandledLocal, Recursion recursion)
+    {
+        return ShouldDispose(usages, scopeOf, name, creation, ShouldNotDispose, recursion) &&
+               (!usages.Any(isMovedToHandledLocal) ||
+                ShouldDispose(usages, scopeOf, name, creation, (x, r) => ShouldNotDispose(x, r) || isMovedToHandledLocal(x), recursion));
     }
 
     // True when no usage disposes or hands off the instance. A usage in one branch of an if statement only counts when the other branch handles the instance too,

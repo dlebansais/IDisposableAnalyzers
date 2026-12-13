@@ -31,30 +31,33 @@ internal static partial class Disposable
 
     private static bool IsHandledByOtherLocal(ExpressionSyntax value, PooledSet<ISymbol> visited, Recursion recursion)
     {
-        return Operands(value, recursion).All(x => IsHandledLocal(x) || !IsCreation(x, recursion.SemanticModel, recursion.CancellationToken));
+        return Operands(value, recursion).All(x => IsHandledOperand(x));
 
-        bool IsHandledLocal(ExpressionSyntax operand)
+        bool IsHandledOperand(ExpressionSyntax operand)
         {
-            return operand is IdentifierNameSyntax identifier &&
-                   recursion.SemanticModel.TryGetSymbol(identifier, recursion.CancellationToken, out var symbol) &&
-                   LocalOrParameter.TryCreate(symbol, out var source) &&
-                   (!visited.Add(symbol) ||
-                    IsHandledAfter(source, identifier, visited, recursion) ||
-                    HasHandledValues(source, identifier));
-        }
-
-        // The other local is itself a second variable for the instance of a third one.
-        bool HasHandledValues(LocalOrParameter source, IdentifierNameSyntax location)
-        {
-            if (source.Symbol is not ILocalSymbol)
+            if (operand is not IdentifierNameSyntax identifier ||
+                !recursion.SemanticModel.TryGetSymbol(identifier, recursion.CancellationToken, out var symbol) ||
+                !LocalOrParameter.TryCreate(symbol, out var source))
             {
-                return false;
+                return !IsCreation(operand, recursion.SemanticModel, recursion.CancellationToken);
             }
 
-            using var walker = AssignedValueWalker.Borrow(location, recursion.SemanticModel, recursion.CancellationToken);
-            return walker.Values.Count > 0 &&
-                   walker.Values.All(x => x.Parent is EqualsValueClauseSyntax or AssignmentExpressionSyntax &&
-                                          IsHandledByOtherLocal(x, visited, recursion));
+            if (!visited.Add(symbol) ||
+                IsHandledAfter(source, identifier, visited, recursion))
+            {
+                return true;
+            }
+
+            // The other local can itself be a second variable for the instance of a third one.
+            using var walker = AssignedValueWalker.Borrow(identifier, recursion.SemanticModel, recursion.CancellationToken);
+            if (symbol is ILocalSymbol &&
+                walker.Values.Count > 0 &&
+                walker.Values.All(x => x.Parent is EqualsValueClauseSyntax or AssignmentExpressionSyntax))
+            {
+                return walker.Values.All(x => IsHandledByOtherLocal(x, visited, recursion));
+            }
+
+            return !IsCreation(operand, recursion.SemanticModel, recursion.CancellationToken);
         }
     }
 
@@ -67,46 +70,19 @@ internal static partial class Disposable
             return true;
         }
 
-        // The usages before the last assignment, or after the next one, are those of other instances.
-        using var walker = UsagesWalker.Borrow(source, recursion.SemanticModel, recursion.CancellationToken);
-        SyntaxNode? assignment = null;
-        var usages = new List<ExpressionSyntax>();
-        foreach (var usage in walker.Usages)
+        var moves = LocalMoves.For(recursion.SemanticModel.Compilation);
+        var usages = moves.UsagesOfInstance(source, location, recursion, out var assignment);
+
+        // This does not depend on the excluded symbols, and is usually enough.
+        if (moves.IsHandledWithoutMove(location, () => !ShouldDispose(usages.Where(x => moves.MovedTo(x, recursion) is null).ToArray(), ScopeOfSource, source.Name, assignment ?? location, ShouldNotDispose, recursion)))
         {
-            if (!IsWritten(usage))
-            {
-                if (usage != location &&
-                    !IsMovedToExcluded(usage))
-                {
-                    usages.Add(usage);
-                }
-            }
-            else if (usage.SpanStart < location.SpanStart)
-            {
-                assignment = usage.Parent;
-                usages.Clear();
-            }
-            else if (location.IsExecutedBefore(usage) != ExecutedBefore.No)
-            {
-                break;
-            }
+            return true;
         }
 
-        return !ShouldDispose(usages, () => ScopeOf(source, recursion.CancellationToken), source.Name, assignment ?? location, ShouldNotDispose, recursion);
+        var otherUsages = usages.Where(x => !(moves.MovedTo(x, recursion) is { } holder && excluded.Contains(holder))).ToArray();
+        return !ShouldDispose(otherUsages, ScopeOfSource, source.Name, assignment ?? location, x => moves.IsMovedToHandledLocal(x, excluded, recursion), recursion);
 
-        bool IsMovedToExcluded(ExpressionSyntax usage)
-        {
-            var outermost = Identity(usage, Restart(recursion)) ?? usage;
-            var holder = outermost.Parent switch
-            {
-                EqualsValueClauseSyntax { Parent: VariableDeclaratorSyntax declarator } => recursion.SemanticModel.SemanticModelFor(declarator)?.GetDeclaredSymbol(declarator, recursion.CancellationToken),
-                AssignmentExpressionSyntax { Left: { } left, Right: { } right } when right == outermost => recursion.SemanticModel.GetSymbolSafe(left, recursion.CancellationToken),
-                _ => null,
-            };
-
-            return holder is not null &&
-                   excluded.Contains(holder);
-        }
+        SyntaxNode? ScopeOfSource() => ScopeOf(source, recursion.CancellationToken);
     }
 
     // The expressions that can be the value, such as a and b in condition ? a : b.
