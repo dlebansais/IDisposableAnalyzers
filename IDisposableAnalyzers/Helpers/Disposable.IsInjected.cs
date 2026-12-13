@@ -1,5 +1,6 @@
 ﻿namespace IDisposableAnalyzers;
 
+using System.Linq;
 using System.Threading;
 
 using Gu.Roslyn.AnalyzerExtensions;
@@ -155,7 +156,7 @@ internal static partial class Disposable
                    : null;
     }
 
-    // A computed property that only returns values it creates, or default, gives each reader its own value. One that can also return an existing value may share the one it creates.
+    // A computed property that only returns values it creates and does not keep, or default, gives each reader its own value. One that can also return an existing value may share the one it creates.
     private static bool IsCreatingOnEachRead(IPropertySymbol property, SemanticModel semanticModel, CancellationToken cancellationToken)
     {
         if (property.IsAutoProperty() ||
@@ -167,13 +168,60 @@ internal static partial class Disposable
         using var walker = Gu.Roslyn.AnalyzerExtensions.ReturnValueWalker.Borrow(declaration);
         foreach (var returnValue in walker.ReturnValues)
         {
-            if (!IsCreatedOrDefault(returnValue, semanticModel, cancellationToken))
+            if (!IsCreatedOrDefault(returnValue, semanticModel, cancellationToken) ||
+                IsKept(returnValue))
             {
                 return false;
             }
         }
 
         return walker.ReturnValues.Count > 0;
+
+        // A created value that is also stored, for example in a static field or a dictionary, is shared.
+        bool IsKept(ExpressionSyntax returnValue)
+        {
+            using var recursion = Recursion.Borrow(property.ContainingType, semanticModel, cancellationToken);
+            using var values = RecursiveValues.Borrow(new[] { returnValue }, semanticModel, cancellationToken);
+            while (values.MoveNext())
+            {
+                if (Assigns(values.Current, Restart(recursion), out _) ||
+                    Stores(values.Current, Restart(recursion), out _) ||
+                    (AssignsRefParameter(values.Current, recursion) && PassesFieldByRef(recursion)))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        static bool AssignsRefParameter(ExpressionSyntax value, Recursion recursion)
+        {
+            if (value.Parent is EqualsValueClauseSyntax { Parent: VariableDeclaratorSyntax declarator } &&
+                recursion.SemanticModel.TryGetSymbol(declarator, recursion.CancellationToken, out ILocalSymbol? local))
+            {
+                using var usages = UsagesWalker.Borrow(new LocalOrParameter(local), recursion.SemanticModel, recursion.CancellationToken);
+                return usages.Usages.Any(x => IsAssignedToRefParameter(x));
+            }
+
+            return IsAssignedToRefParameter(value);
+
+            bool IsAssignedToRefParameter(ExpressionSyntax candidate)
+            {
+                return candidate.Parent is AssignmentExpressionSyntax { Left: { } left, Right: { } right } &&
+                       right == candidate &&
+                       recursion.SemanticModel.GetSymbolSafe(left, recursion.CancellationToken) is IParameterSymbol { RefKind: RefKind.Ref };
+            }
+        }
+
+        // The method called by the property stores the value in a field, as in Get(ref cached).
+        bool PassesFieldByRef(Recursion recursion)
+        {
+            return declaration.DescendantNodes()
+                              .OfType<ArgumentSyntax>()
+                              .Any(x => x.RefKindKeyword.IsKind(SyntaxKind.RefKeyword) &&
+                                        recursion.SemanticModel.GetSymbolSafe(x.Expression, recursion.CancellationToken) is IFieldSymbol);
+        }
     }
 
     // A returned expression without known values, such as a pattern variable, may be an existing value.

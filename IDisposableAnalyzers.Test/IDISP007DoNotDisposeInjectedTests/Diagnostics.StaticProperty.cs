@@ -22,6 +22,13 @@ internal static partial class Diagnostics
         [TestCase("public static FileStream Shared => stream is { } existing ? existing : stream = File.OpenRead(\"a\");")]
         [TestCase("public static FileStream Shared => System.Threading.LazyInitializer.EnsureInitialized(ref stream, () => File.OpenRead(\"a\"));")]
         [TestCase("private static readonly System.Lazy<FileStream> Lazy = new(() => File.OpenRead(\"a\")); public static FileStream Shared => Lazy.Value;")]
+        [TestCase("public static FileStream Shared => stream = File.OpenRead(\"a\");")]
+        [TestCase("public static FileStream Shared { get { var created = File.OpenRead(\"a\"); stream = created; return created; } }")]
+        [TestCase("public static FileStream Shared => Get(); private static FileStream Get() { var created = File.OpenRead(\"a\"); stream = created; return created; }")]
+        [TestCase("public static FileStream Shared => Get(ref stream); private static FileStream Get(ref FileStream? location) { location ??= File.OpenRead(\"a\"); return location; }")]
+        [TestCase("private static readonly System.Collections.Generic.Dictionary<int, FileStream> Map = new(); public static FileStream Shared { get { var created = File.OpenRead(\"a\"); Map[1] = created; return created; } }")]
+        [TestCase("private static readonly System.Collections.Generic.Dictionary<int, FileStream> Map = new(); public static FileStream Shared { get { var created = File.OpenRead(\"a\"); Map.Add(1, created); return created; } }")]
+        [TestCase("private static readonly System.Collections.Concurrent.ConcurrentDictionary<int, FileStream> Map = new(); public static FileStream Shared { get { var created = File.OpenRead(\"a\"); Map.TryAdd(1, created); return created; } }")]
         public static void UsingSharedValue(string property)
         {
             var declaration = """
@@ -78,6 +85,50 @@ internal static partial class Diagnostics
                 """;
 
             RoslynAssert.Diagnostics(new LocalDeclarationAnalyzer(), ExpectedDiagnostic, code);
+        }
+
+        [TestCase("last = stream;")]
+        public static void UsingValueKeptInOtherFile(string statement)
+        {
+            var factory = """
+                namespace N;
+
+                using System.IO;
+
+                public static class Factory
+                {
+                    private static FileStream? last;
+
+                    public static int Length => (int)(last?.Length ?? 0);
+
+                    public static void Reset() => last = null;
+
+                    public static FileStream Make()
+                    {
+                        var stream = File.OpenRead("a");
+                        STATEMENT
+                        return stream;
+                    }
+                }
+                """.AssertReplace("STATEMENT", statement);
+
+            var code = """
+                namespace N;
+
+                using System.IO;
+
+                public static class C
+                {
+                    private static FileStream P => Factory.Make();
+
+                    public static void M()
+                    {
+                        using var stream = ↓P;
+                    }
+                }
+                """;
+
+            RoslynAssert.Diagnostics(new LocalDeclarationAnalyzer(), ExpectedDiagnostic, factory, code);
         }
     }
 }
