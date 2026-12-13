@@ -567,7 +567,9 @@ internal class AssignmentAnalyzer : DiagnosticAnalyzer
                     when binary.IsKind(SyntaxKind.LogicalOrExpression):
                     return IsNotNullCheck(binary.Left) || IsNotNullCheck(binary.Right);
                 default:
-                    return false;
+                    return NullValue.IsObjectCheck(candidate, out var value, out var isNotNull) &&
+                           isNotNull &&
+                           IsSymbol(value);
             }
         }
 
@@ -598,6 +600,9 @@ internal class AssignmentAnalyzer : DiagnosticAnalyzer
                 case PrefixUnaryExpressionSyntax negation
                     when negation.IsKind(SyntaxKind.LogicalNotExpression):
                     return IsNotNullCheck(negation.Operand);
+                case IsPatternExpressionSyntax
+                    when NullValue.IsObjectCheck(candidate, out var value, out var isNotNull):
+                    return !isNotNull && IsSymbol(value);
                 case IsPatternExpressionSyntax { Pattern: UnaryPatternSyntax { Pattern: RecursivePatternSyntax { Type: null, PositionalPatternClause: null, PropertyPatternClause.Subpatterns.Count: 0 } } unaryPattern } isPattern
                     when unaryPattern.OperatorToken.IsKind(SyntaxKind.NotKeyword):
                     return IsSymbol(isPattern.Expression);

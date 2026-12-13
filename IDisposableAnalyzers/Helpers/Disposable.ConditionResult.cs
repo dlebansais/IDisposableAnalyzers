@@ -215,6 +215,8 @@ internal static partial class Disposable
             IsPatternExpressionSyntax { Pattern: RecursivePatternSyntax { Type: null, PositionalPatternClause: null, PropertyPatternClause.Subpatterns.Count: 0 } } isPattern
                 when isChecked(isPattern.Expression)
                 => true,
+            _ when NullValue.IsObjectCheck(expression, out var value, out var isNotNull) && isChecked(value)
+                => isNotNull,
             _ => null,
         };
 
