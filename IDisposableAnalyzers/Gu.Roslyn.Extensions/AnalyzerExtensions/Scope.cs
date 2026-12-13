@@ -3,6 +3,7 @@
 namespace Gu.Roslyn.AnalyzerExtensions;
 
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Runtime.CompilerServices;
 using Microsoft.CodeAnalysis;
@@ -562,9 +563,8 @@ public static class Scope
                 parent is BlockSyntax or SwitchSectionSyntax &&
                 parent == other.Parent)
             {
-                var statements = Statements(parent);
-                var jumpOutCounts = FindJumps(parent).JumpOutCounts;
-                return jumpOutCounts[statements.IndexOf(ancestor)] == jumpOutCounts[statements.IndexOf(other)];
+                var jumps = FindJumps(parent);
+                return jumps.JumpOutCounts[jumps.Indices[ancestor]] == jumps.JumpOutCounts[jumps.Indices[other]];
             }
         }
 
@@ -631,10 +631,14 @@ public static class Scope
     // The return, throw, yield break, continue or break that is always executed after the node, in the same list of statements.
     private static StatementSyntax? JumpAfter(SyntaxNode node)
     {
-        return node is StatementSyntax statement &&
-               node.Parent is BlockSyntax or SwitchSectionSyntax
-            ? FindJumps(node.Parent).JumpsAfter[Statements(node.Parent).IndexOf(statement)]
-            : null;
+        if (node is StatementSyntax statement &&
+            node.Parent is BlockSyntax or SwitchSectionSyntax)
+        {
+            var jumps = FindJumps(node.Parent);
+            return jumps.JumpsAfter[jumps.Indices[statement]];
+        }
+
+        return null;
     }
 
     private static SyntaxList<StatementSyntax> Statements(SyntaxNode parent) => parent is BlockSyntax block ? block.Statements : ((SwitchSectionSyntax)parent).Statements;
@@ -645,6 +649,12 @@ public static class Scope
 
         static ListJumps FindAll(SyntaxList<StatementSyntax> statements)
         {
+            var indices = new Dictionary<StatementSyntax, int>(statements.Count);
+            foreach (var statement in statements)
+            {
+                indices.Add(statement, indices.Count);
+            }
+
             var jumpsAfter = new StatementSyntax?[statements.Count];
             var jumpOutCounts = new int[statements.Count + 1];
             for (var i = 0; i < statements.Count; i++)
@@ -659,7 +669,7 @@ public static class Scope
                     : IsJump(statements[i + 1]) ? statements[i + 1] : jumpsAfter[i + 1];
             }
 
-            return new ListJumps(jumpsAfter, jumpOutCounts);
+            return new ListJumps(indices, jumpsAfter, jumpOutCounts);
         }
 
         static bool IsJump(StatementSyntax statement)
@@ -733,11 +743,15 @@ public static class Scope
     // The jumps of a list of statements.
     private sealed class ListJumps
     {
-        internal ListJumps(StatementSyntax?[] jumpsAfter, int[] jumpOutCounts)
+        internal ListJumps(Dictionary<StatementSyntax, int> indices, StatementSyntax?[] jumpsAfter, int[] jumpOutCounts)
         {
+            this.Indices = indices;
             this.JumpsAfter = jumpsAfter;
             this.JumpOutCounts = jumpOutCounts;
         }
+
+        // The index of each statement. Searching the list for each pair of statements makes the analysis of a long block cubic.
+        internal Dictionary<StatementSyntax, int> Indices { get; }
 
         // The jump that always follows the statement at each index, null if there is none.
         internal StatementSyntax?[] JumpsAfter { get; }

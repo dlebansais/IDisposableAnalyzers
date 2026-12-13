@@ -180,6 +180,34 @@ internal static class AnalysisTimeTests
         AssertIsFast(builder.ToString());
     }
 
+    // The place of each statement in the block was searched for each pair of statements that is compared.
+    [Test]
+    public static void LongListOfStatements()
+    {
+        var builder = new StringBuilder();
+        builder.AppendLine("namespace N;");
+        builder.AppendLine("using System.IO;");
+        builder.AppendLine("public static class C");
+        builder.AppendLine("{");
+        builder.AppendLine("    public static void M()");
+        builder.AppendLine("    {");
+        builder.AppendLine("        var s = File.OpenRead(\"a\");");
+        for (var i = 0; i < 10000; i++)
+        {
+            builder.AppendLine("        ;");
+        }
+
+        for (var i = 0; i < 350; i++)
+        {
+            builder.AppendLine("        s.Dispose(); s = File.OpenRead(\"a\");");
+        }
+
+        builder.AppendLine("        s.Dispose();");
+        builder.AppendLine("    }");
+        builder.AppendLine("}");
+        AssertIsFast(builder.ToString(), new DisposeCallAnalyzer());
+    }
+
     private static void AssertIsFast(string code)
     {
         AssertIsFast(code, AllAnalyzers.ToArray());
