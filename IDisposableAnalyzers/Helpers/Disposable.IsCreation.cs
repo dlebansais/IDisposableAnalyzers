@@ -377,6 +377,7 @@ internal static partial class Disposable
                 IMethodSymbol { ContainingType.MetadataName: "ActivatorUtilities", MetadataName: "CreateInstance", IsGenericMethod: true } method => InferFromReturnType(method),
                 IMethodSymbol { ContainingType.MetadataName: "Control", MetadataName: "FromHandle" } => false,
                 IMethodSymbol { ContainingType.MetadataName: "Control", MetadataName: "FromChildHandle" } => false,
+                IMethodSymbol { ContainingType.MetadataName: "HwndSource", MetadataName: "FromHwnd" } => false,
                 IMethodSymbol { ContainingType.MetadataName: "Process", MetadataName: "Start" } => true,
                 IMethodSymbol { MetadataName: "GetService" } => false,
                 IMethodSymbol { MetadataName: "GetRequiredService" } => false,
@@ -525,7 +526,8 @@ internal static partial class Disposable
             return false;
         }
 
-        if (TypeSymbolComparer.Equal(method.ContainingType, createdType))
+        if (TypeSymbolComparer.Equal(method.ContainingType, createdType) &&
+            !IsNamedAsFactoryOfItsType(method))
         {
             return false;
         }
@@ -548,6 +550,16 @@ internal static partial class Disposable
     {
         return StartsWithWord(method.Name, "Open") ||
                StartsWithWord(method.Name, "Create");
+    }
+
+    // A static method of a library such as JsonDocument.Parse or Image.FromFile creates an instance of its own type.
+    // The name must tell it: an instance method often returns its own instance, and a method such as Process.GetCurrentProcess may return a shared one.
+    private static bool IsNamedAsFactoryOfItsType(IMethodSymbol method)
+    {
+        return method is { IsStatic: true, DeclaringSyntaxReferences.IsEmpty: true } &&
+               (StartsWithWord(method.Name, "Parse") ||
+                StartsWithWord(method.Name, "Load") ||
+                StartsWithWord(method.Name, "From"));
     }
 
     // A method such as GetOrCreate, GetOrAdd or GetOrSet returns a value that a cache keeps and gives to other callers, so this caller does not dispose it.

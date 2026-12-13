@@ -188,6 +188,13 @@ The value is also created when another method, such as an extension method or a 
 
 A method of a library has no body either. It is taken for one that creates the disposable it returns, with some exceptions, such as a name that starts with `Find` or with `GetOr`: `GetOrCreate`, `GetOrAdd` and the like return a value that a cache keeps.
 
+A library method that returns its own type often returns a value that exists already, such as the instance it is called on, so it is not taken for one that creates it. The exception is a static method whose name starts with the word `Parse`, `Load` or `From`, such as `JsonDocument.Parse` and `Image.FromFile`.
+
+```c#
+var document = JsonDocument.Parse(json); // Reported: the document uses pooled memory, which Dispose gives back.
+var process = Process.GetCurrentProcess(); // Not reported.
+```
+
 These methods of libraries are known not to give a value to dispose, so their result is not reported:
 
 | Method | Reason
