@@ -65,5 +65,55 @@ internal static partial class Valid
 
             RoslynAssert.Valid(Analyzer, Descriptor, code);
         }
+
+        [TestCase("if (flag) { stream.Dispose(); stream = null; } return stream;")]
+        [TestCase("if (flag) { stream?.Dispose(); stream = null; } if (other) { return stream; } return null;")]
+        [TestCase("stream = null; try { stream = File.OpenRead(fileName); stream.ReadByte(); } catch (IOException) { stream?.Dispose(); stream = null; } return stream;")]
+        [TestCase("if (flag) { if (stream != null) { stream.Dispose(); } stream = null; } return stream;")]
+        [TestCase("if (flag) { try { stream.Dispose(); } finally { System.Console.WriteLine(); } stream = null; } return stream;")]
+        [TestCase("foreach (var c in fileName) { if (flag) { return stream; } stream?.Dispose(); stream = null; } return null;")]
+        [TestCase("if (flag) { System.Threading.Interlocked.Exchange(ref stream, null)?.Dispose(); } return stream;")]
+        public static void SetToNullAfterDispose(string statements)
+        {
+            var code = """
+                namespace N
+                {
+                    using System.IO;
+
+                    public sealed class C
+                    {
+                        public static FileStream? M(string fileName, bool flag, bool other)
+                        {
+                            FileStream? stream = File.OpenRead(fileName);
+                            STATEMENTS
+                        }
+                    }
+                }
+                """.AssertReplace("STATEMENTS", statements);
+
+            RoslynAssert.Valid(Analyzer, Descriptor, code);
+        }
+
+        [TestCase("FileStream? second = File.OpenRead(fileName); if (flag) { stream.Dispose(); stream = second; } return stream;")]
+        public static void ReplacedByAnotherValueAfterDispose(string statements)
+        {
+            var code = """
+                namespace N
+                {
+                    using System.IO;
+
+                    public sealed class C
+                    {
+                        public static FileStream? M(string fileName, bool flag, bool other)
+                        {
+                            FileStream? stream = File.OpenRead(fileName);
+                            STATEMENTS
+                        }
+                    }
+                }
+                """.AssertReplace("STATEMENTS", statements);
+
+            RoslynAssert.Valid(Analyzer, Descriptor, code);
+        }
     }
 }

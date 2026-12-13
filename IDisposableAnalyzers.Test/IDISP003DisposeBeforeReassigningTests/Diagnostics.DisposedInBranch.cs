@@ -28,4 +28,27 @@ internal static partial class Diagnostics
 
         RoslynAssert.Diagnostics(Analyzer, ExpectedDiagnostic, code);
     }
+
+    [TestCase("if (flag) { if (other) { stream.Dispose(); } stream.Dispose(); stream = File.OpenRead(fileName); } ↓stream = File.OpenRead(fileName);")]
+    public static void DisposedInNestedBranchThenReassigned(string statements)
+    {
+        var code = """
+            namespace N
+            {
+                using System.IO;
+
+                public sealed class C
+                {
+                    public static void M(string fileName, bool flag, bool other)
+                    {
+                        FileStream? stream = File.OpenRead(fileName);
+                        STATEMENTS
+                        stream?.Dispose();
+                    }
+                }
+            }
+            """.AssertReplace("STATEMENTS", statements);
+
+        RoslynAssert.Diagnostics(Analyzer, ExpectedDiagnostic, code);
+    }
 }

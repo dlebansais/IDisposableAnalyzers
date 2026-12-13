@@ -65,5 +65,32 @@ internal static partial class Diagnostics
 
             RoslynAssert.Diagnostics(Analyzer, ExpectedDiagnostic, code);
         }
+
+        [TestCase("stream.Dispose(); if (flag) { stream = null; } return ↓stream;")]
+        [TestCase("if (flag) { stream.Dispose(); if (other) { stream = null; } } return ↓stream;")]
+        [TestCase("if (flag) { stream = null; } else { stream.Dispose(); } return ↓stream;")]
+        [TestCase("foreach (var c in fileName) { stream?.Dispose(); if (flag) { return ↓stream; } stream = null; } return null;")]
+        [TestCase("foreach (var c in fileName) { if (flag) { stream?.Dispose(); if (other) { break; } } stream = null; } return ↓stream;")]
+        [TestCase("if (flag) { FileStream? second = stream; stream.Dispose(); second = null; } return ↓stream;")]
+        public static void NotAlwaysSetToNullAfterDispose(string statements)
+        {
+            var code = """
+                namespace N
+                {
+                    using System.IO;
+
+                    public sealed class C
+                    {
+                        public static FileStream? M(string fileName, bool flag, bool other)
+                        {
+                            FileStream? stream = File.OpenRead(fileName);
+                            STATEMENTS
+                        }
+                    }
+                }
+                """.AssertReplace("STATEMENTS", statements);
+
+            RoslynAssert.Diagnostics(Analyzer, ExpectedDiagnostic, code);
+        }
     }
 }

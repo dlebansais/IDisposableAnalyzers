@@ -18,7 +18,7 @@ public static class Scope
     private static readonly ConditionalWeakTable<SyntaxNode, object> GotoCache = new();
 
     // The jumps that follow the statements of a list, found once for all the pairs of statements that are compared.
-    private static readonly ConditionalWeakTable<SyntaxNode, object> JumpCache = new();
+    private static readonly ConditionalWeakTable<SyntaxNode, ListJumps> JumpCache = new();
 
     /// <summary>
     /// Check if the current scope has a parameter named <paramref name="name"/>.
@@ -544,6 +544,34 @@ public static class Scope
     }
 
     /// <summary>
+    /// Check if <paramref name="other"/> is always executed after <paramref name="statement"/>, unless a return or a throw leaves the member.
+    /// </summary>
+    /// <param name="statement">The <see cref="StatementSyntax"/>.</param>
+    /// <param name="other">The other <see cref="StatementSyntax"/>.</param>
+    /// <returns>True if <paramref name="other"/> follows <paramref name="statement"/>, or a statement that contains it, in the same list of statements.</returns>
+    internal static bool IsAlwaysFollowedBy(StatementSyntax statement, StatementSyntax other)
+    {
+        if (statement.SpanStart >= other.SpanStart)
+        {
+            return false;
+        }
+
+        for (SyntaxNode node = statement; node.Parent is { } parent && !IsFunctionOrMember(parent); node = parent)
+        {
+            if (node is StatementSyntax ancestor &&
+                parent is BlockSyntax or SwitchSectionSyntax &&
+                parent == other.Parent)
+            {
+                var statements = Statements(parent);
+                var jumpOutCounts = FindJumps(parent).JumpOutCounts;
+                return jumpOutCounts[statements.IndexOf(ancestor)] == jumpOutCounts[statements.IndexOf(other)];
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>
     /// Check if a return or a throw always follows <paramref name="statement"/> and leaves the member before <paramref name="other"/>.
     /// </summary>
     /// <param name="statement">The <see cref="StatementSyntax"/>.</param>
@@ -605,22 +633,33 @@ public static class Scope
     {
         return node is StatementSyntax statement &&
                node.Parent is BlockSyntax or SwitchSectionSyntax
-            ? ((StatementSyntax?[])JumpCache.GetValue(node.Parent, x => FindAll(Statements(x))))[Statements(node.Parent).IndexOf(statement)]
+            ? FindJumps(node.Parent).JumpsAfter[Statements(node.Parent).IndexOf(statement)]
             : null;
+    }
 
-        static SyntaxList<StatementSyntax> Statements(SyntaxNode parent) => parent is BlockSyntax block ? block.Statements : ((SwitchSectionSyntax)parent).Statements;
+    private static SyntaxList<StatementSyntax> Statements(SyntaxNode parent) => parent is BlockSyntax block ? block.Statements : ((SwitchSectionSyntax)parent).Statements;
 
-        static StatementSyntax?[] FindAll(SyntaxList<StatementSyntax> statements)
+    private static ListJumps FindJumps(SyntaxNode blockOrSection)
+    {
+        return JumpCache.GetValue(blockOrSection, x => FindAll(Statements(x)));
+
+        static ListJumps FindAll(SyntaxList<StatementSyntax> statements)
         {
-            var jumps = new StatementSyntax?[statements.Count];
-            for (var i = statements.Count - 2; i >= 0; i--)
+            var jumpsAfter = new StatementSyntax?[statements.Count];
+            var jumpOutCounts = new int[statements.Count + 1];
+            for (var i = 0; i < statements.Count; i++)
             {
-                jumps[i] = CanJumpOut(statements[i])
-                    ? null
-                    : IsJump(statements[i + 1]) ? statements[i + 1] : jumps[i + 1];
+                jumpOutCounts[i + 1] = jumpOutCounts[i] + (CanJumpOut(statements[i]) ? 1 : 0);
             }
 
-            return jumps;
+            for (var i = statements.Count - 2; i >= 0; i--)
+            {
+                jumpsAfter[i] = jumpOutCounts[i + 1] > jumpOutCounts[i]
+                    ? null
+                    : IsJump(statements[i + 1]) ? statements[i + 1] : jumpsAfter[i + 1];
+            }
+
+            return new ListJumps(jumpsAfter, jumpOutCounts);
         }
 
         static bool IsJump(StatementSyntax statement)
@@ -689,5 +728,21 @@ public static class Scope
                 block.Contains(other)) ||
                (statement.Parent is GlobalStatementSyntax { Parent: CompilationUnitSyntax compilationUnit } &&
                 compilationUnit.Contains(other));
+    }
+
+    // The jumps of a list of statements.
+    private sealed class ListJumps
+    {
+        internal ListJumps(StatementSyntax?[] jumpsAfter, int[] jumpOutCounts)
+        {
+            this.JumpsAfter = jumpsAfter;
+            this.JumpOutCounts = jumpOutCounts;
+        }
+
+        // The jump that always follows the statement at each index, null if there is none.
+        internal StatementSyntax?[] JumpsAfter { get; }
+
+        // The number of statements before each index that may skip the statements after them.
+        internal int[] JumpOutCounts { get; }
     }
 }

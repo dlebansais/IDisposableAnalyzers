@@ -8,6 +8,8 @@ internal static partial class Valid<T>
     [TestCase("try { if (flag) { stream.Dispose(); return; } stream.Dispose(); } finally { stream = null; }")]
     [TestCase("foreach (var c in fileName) { try { stream?.Dispose(); continue; } finally { stream = null; } }")]
     [TestCase("if (flag) { stream.Dispose(); } else { stream.Dispose(); } stream = File.OpenRead(fileName);")]
+    [TestCase("foreach (var c in fileName) { stream?.Dispose(); if (flag) { stream = File.OpenRead(fileName); stream.Dispose(); } stream = File.OpenRead(fileName); }")]
+    [TestCase("if (flag) { stream.Dispose(); stream = null; } else { stream.Dispose(); } stream = File.OpenRead(fileName);")]
     public static void AssignedWhereTheDisposedValueIsStillHeld(string statements)
     {
         var code = """

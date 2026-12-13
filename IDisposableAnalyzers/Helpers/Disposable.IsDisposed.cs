@@ -322,22 +322,24 @@ internal static partial class Disposable
         bool IsExchangedWithCreation(DisposeCall disposeCall)
         {
             // Interlocked.Exchange(ref x, new T())?.Dispose() disposes the previous value of x, x then holds the created value.
+            // A returned value is not the disposed one after any exchange.
             return disposeCall.FindExchangedValue(semanticModel, cancellationToken) is { } value &&
-                   IsCreation(value, semanticModel, cancellationToken);
+                   (!IsAssigning() || IsCreation(value, semanticModel, cancellationToken));
         }
 
         bool IsReassignedAfter(SyntaxNode scope, ExpressionSyntax dispose)
         {
             // The dispose is the call, or the resource of a using statement: its value is read before the body runs.
+            var disposeStatement = dispose.Parent as UsingStatementSyntax ?? (StatementSyntax?)dispose.FirstAncestor<ExpressionStatementSyntax>();
             using var walker = AssignmentWalker.Borrow(scope);
             foreach (var assignment in walker.Assignments)
             {
                 if (assignment.TryFirstAncestor(out StatementSyntax? statement) &&
-                    dispose.IsExecutedBefore(statement) == ExecutedBefore.Yes &&
-                    IsExecutedBefore(statement) &&
+                    IsBetweenDisposeAndExpression(statement) &&
                     semanticModel.TryGetSymbol(assignment.Left, cancellationToken, out var assigned) &&
                     SymbolComparer.Equal(assigned, symbol) &&
-                    IsCreation(assignment.Right, semanticModel, cancellationToken))
+                    //// Any other value means that the disposed value is not the one that is returned. An assignment is about the created value that it replaces.
+                    (!IsAssigning() || IsCreation(assignment.Right, semanticModel, cancellationToken)))
                 {
                     return true;
                 }
@@ -345,29 +347,22 @@ internal static partial class Disposable
 
             return false;
 
-            bool IsExecutedBefore(StatementSyntax assignStatement)
+            bool IsBetweenDisposeAndExpression(StatementSyntax assignStatement)
             {
                 return assignStatement.IsExecutedBefore(expression) switch
                 {
-                    ExecutedBefore.Yes => true,
+                    ExecutedBefore.Yes when dispose.IsExecutedBefore(assignStatement) == ExecutedBefore.Yes => true,
                     ExecutedBefore.No => false,
-                    _ => WhenMaybe(),
+                    _ => AlwaysFollowsDispose(),
                 };
 
-                bool WhenMaybe()
+                // The assignment may be skipped, but then the dispose is skipped too.
+                bool AlwaysFollowsDispose()
                 {
-                    if (assignStatement.Contains(expression))
-                    {
-                        return false;
-                    }
-
-                    if ((dispose.Parent as UsingStatementSyntax ?? (StatementSyntax?)dispose.FirstAncestor<ExpressionStatementSyntax>()) is { } disposeStatement &&
-                        assignStatement.Parent == disposeStatement.Parent)
-                    {
-                        return true;
-                    }
-
-                    return false;
+                    return disposeStatement is not null &&
+                           !assignStatement.Contains(expression) &&
+                           !(dispose.SpanStart < expression.SpanStart && expression.SpanStart < assignStatement.SpanStart) &&
+                           Gu.Roslyn.AnalyzerExtensions.Scope.IsAlwaysFollowedBy(disposeStatement, assignStatement);
                 }
             }
         }

@@ -36,6 +36,24 @@ public FileStream M(string fileName)
 }
 ```
 
+## Dispose on failure
+
+A value that is disposed only in a branch that leaves the method, or that is set to another value such as `null` after it is disposed, is not reported.
+
+```cs
+public FileStream? M(string fileName)
+{
+    var stream = File.OpenRead(fileName);
+    if (stream.Length == 0)
+    {
+        stream.Dispose();
+        stream = null;
+    }
+
+    return stream;
+}
+```
+
 ## IAsyncDisposable
 
 A value disposed by `await using` is reported too, including a value whose type implements only `IAsyncDisposable`.
