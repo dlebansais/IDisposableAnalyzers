@@ -147,6 +147,7 @@ internal class DisposeCallAnalyzer : DiagnosticAnalyzer
                     Use(identifierName) is { } use &&
                     !IsAssigned(use) &&
                     !IsInNameof(identifierName) &&
+                    !IsCleanupInCatch(use) &&
                     IsExecutedAfterInvocation(use, block, null))
                 {
                     temp ??= new List<Location>();
@@ -214,7 +215,104 @@ internal class DisposeCallAnalyzer : DiagnosticAnalyzer
             }
 
             return invocation.IsExecutedBefore(location) == ExecutedBefore.Yes &&
+                   !(FindTryCaughtAt(location) is { } tryStatement && IsLastInTry(tryStatement, scope)) &&
                    !IsReassigned(location, reassignments ??= ReassignmentsAfterInvocation(scope));
+        }
+
+        // The try statement with the dispose in its block and the location in one of its catch clauses.
+        TryStatementSyntax? FindTryCaughtAt(ExpressionSyntax location)
+        {
+            return location.Ancestors()
+                           .OfType<CatchClauseSyntax>()
+                           .Select(x => x.Parent)
+                           .OfType<TryStatementSyntax>()
+                           .FirstOrDefault(x => x.Block.Contains(invocation));
+        }
+
+        // A catch clause that disposes again, or checks for null to do it, is written for an exception thrown before the dispose, and disposing twice is harmless.
+        bool IsCleanupInCatch(ExpressionSyntax use)
+        {
+            return FindTryCaughtAt(use) is not null &&
+                   (IsComparedWithNull(use) || IsDisposed(use));
+
+            static bool IsComparedWithNull(ExpressionSyntax use)
+            {
+                return use.Parent switch
+                {
+                    BinaryExpressionSyntax { RawKind: (int)SyntaxKind.EqualsExpression or (int)SyntaxKind.NotEqualsExpression } binary
+                        => binary.Left.IsKind(SyntaxKind.NullLiteralExpression) || binary.Right.IsKind(SyntaxKind.NullLiteralExpression),
+                    IsPatternExpressionSyntax { Pattern: ConstantPatternSyntax constant } => IsNull(constant),
+                    IsPatternExpressionSyntax { Pattern: UnaryPatternSyntax { Pattern: ConstantPatternSyntax constant } } => IsNull(constant),
+                    _ => false,
+                };
+
+                static bool IsNull(ConstantPatternSyntax pattern) => pattern.Expression.IsKind(SyntaxKind.NullLiteralExpression);
+            }
+
+            bool IsDisposed(ExpressionSyntax use)
+            {
+                var call = use.Parent switch
+                {
+                    MemberAccessExpressionSyntax { Parent: InvocationExpressionSyntax parent } memberAccess
+                        when memberAccess.Expression == use
+                        => parent,
+                    ConditionalAccessExpressionSyntax { WhenNotNull: InvocationExpressionSyntax { Expression: MemberBindingExpressionSyntax } whenNotNull } conditionalAccess
+                        when conditionalAccess.Expression == use
+                        => whenNotNull,
+                    _ => null,
+                };
+
+                return call is not null &&
+                       DisposeCall.MatchAny(call, context.SemanticModel, context.CancellationToken) is not null;
+            }
+        }
+
+        // When nothing that can throw runs between the dispose and the end of the try block, the exception that is caught was thrown before the dispose.
+        bool IsLastInTry(TryStatementSyntax tryStatement, SyntaxNode scope)
+        {
+            if (invocation.FirstAncestor<StatementSyntax>() is not ExpressionStatementSyntax { Expression: InvocationExpressionSyntax or ConditionalAccessExpressionSyntax or AwaitExpressionSyntax } disposeStatement)
+            {
+                return false;
+            }
+
+            // The exception can also be thrown in the next iteration, when the loop does not declare a new instance.
+            var isInLoop = tryStatement.Ancestors()
+                                       .TakeWhile(x => x != scope)
+                                       .Any(x => x is DoStatementSyntax or ForStatementSyntax or CommonForEachStatementSyntax or WhileStatementSyntax);
+            for (SyntaxNode node = disposeStatement; node != tryStatement.Block && node.Parent is { } parent; node = parent)
+            {
+                switch (parent)
+                {
+                    case BlockSyntax block
+                        when Next(block.Statements, node) is { } next:
+                        return IsSimpleExit(next, isInLoop);
+                    case SwitchSectionSyntax section
+                        when Next(section.Statements, node) is { } next and not BreakStatementSyntax:
+                        return IsSimpleExit(next, isInLoop);
+                    case BlockSyntax or SwitchSectionSyntax or SwitchStatementSyntax or IfStatementSyntax or ElseClauseSyntax:
+                        break;
+                    default:
+                        return false;
+                }
+            }
+
+            return !isInLoop;
+
+            static StatementSyntax? Next(SyntaxList<StatementSyntax> statements, SyntaxNode node)
+            {
+                return statements.SkipWhile(x => x != node).ElementAtOrDefault(1);
+            }
+
+            static bool IsSimpleExit(StatementSyntax statement, bool isInLoop)
+            {
+                return statement switch
+                {
+                    ReturnStatementSyntax { Expression: null or LiteralExpressionSyntax or DefaultExpressionSyntax or IdentifierNameSyntax } => true,
+                    YieldStatementSyntax { Expression: null } => true,
+                    ContinueStatementSyntax => !isInLoop,
+                    _ => false,
+                };
+            }
         }
 
         static bool IsAssigned(ExpressionSyntax identifier)

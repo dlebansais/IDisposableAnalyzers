@@ -38,6 +38,33 @@ namespace N
 
 Dispose after last usage.
 
+## Try and catch
+
+A use in a `catch` clause is not reported when nothing can throw after the value is disposed in the `try` block. A `catch` clause that only compares the value with `null` or disposes it again is not reported either.
+
+```cs
+public FileStream? M(string fileName)
+{
+    FileStream? stream = null;
+    try
+    {
+        stream = File.OpenRead(fileName);
+        if (stream.Length == 0)
+        {
+            stream.Dispose();
+            return null;
+        }
+
+        return stream;
+    }
+    catch (IOException)
+    {
+        stream?.Dispose();
+        return null;
+    }
+}
+```
+
 ## Ownership transfer
 
 Locals and the parameters that acquire ownership, for example with the `[AcquireOwnership]` attribute, are checked. Disposing another parameter is reported by [IDISP007](IDISP007.md). See [Ownership transfer](OwnershipTransfer.md).
