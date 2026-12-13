@@ -36,7 +36,21 @@ internal static partial class Disposable
         IReadOnlyList<ExpressionSyntax> usages = creation is AssignmentExpressionSyntax assignment
             ? walker.Usages.Where(x => !IsPreviousValue(x, assignment)).ToArray()
             : walker.Usages;
+        if (creation is AssignmentExpressionSyntax { RawKind: (int)SyntaxKind.CoalesceAssignmentExpression } coalesceAssignment)
+        {
+            return !IsCoalescedValueHandled(coalesceAssignment);
+        }
+
         return ShouldDispose(usages, () => ScopeOf(localOrParameter, cancellationToken), localOrParameter.Name, creation, x => LocalMoves.For(semanticModel.Compilation).IsMovedToHandledLocal(x, recursion), recursion);
+
+        // After x ??= value, the previous value can be one that something else owns, so it is normal to dispose x in one branch only.
+        // The assignment is often the value that a lambda returns, as in () => cached ??= Create().
+        bool IsCoalescedValueHandled(AssignmentExpressionSyntax coalesce)
+        {
+            return (Identity(coalesce, Restart(recursion)) ?? coalesce).Parent is LambdaExpressionSyntax ||
+                   usages.Append(coalesce).Any(x => ShouldNotDispose(x, recursion) ||
+                                                    LocalMoves.For(semanticModel.Compilation).IsMovedToHandledLocal(x, recursion));
+        }
 
         // In the statement x = new Wrapper(x), the argument is the previous value of x, and the new value still has to be disposed.
         static bool IsPreviousValue(ExpressionSyntax usage, AssignmentExpressionSyntax assignment)

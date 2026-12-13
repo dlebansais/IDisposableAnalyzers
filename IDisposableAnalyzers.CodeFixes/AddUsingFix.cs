@@ -214,12 +214,13 @@ internal class AddUsingFix : DocumentEditorCodeFixProvider
     }
 
     // The using statement disposes the value of the declaration or of the assignment. The diagnostic can also be about an argument, or about an assignment in a lambda, which it would not dispose.
+    // It would also dispose a value that stream ??= File.OpenRead(path) does not replace, and that the caller can own.
     private static bool IsResource(Diagnostic diagnostic, StatementSyntax statement)
     {
         return statement switch
         {
             LocalDeclarationStatementSyntax { Declaration: { } declaration } => declaration.Span == diagnostic.Location.SourceSpan,
-            ExpressionStatementSyntax { Expression: { } expression } => LocalFlow.Assignments(expression).Any(x => x.Span == diagnostic.Location.SourceSpan),
+            ExpressionStatementSyntax { Expression: { } expression } => LocalFlow.Assignments(expression).Any(x => x.Span == diagnostic.Location.SourceSpan && !x.IsKind(SyntaxKind.CoalesceAssignmentExpression)),
             _ => false,
         };
     }

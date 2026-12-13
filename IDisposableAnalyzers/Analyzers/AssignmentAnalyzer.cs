@@ -28,6 +28,7 @@ internal class AssignmentAnalyzer : DiagnosticAnalyzer
         {
             OwnershipTransfer.Register(start.Compilation, start.Options, start.CancellationToken);
             start.RegisterSyntaxNodeAction(c => Handle(c), SyntaxKind.SimpleAssignmentExpression);
+            start.RegisterSyntaxNodeAction(c => HandleCoalesce(c), SyntaxKind.CoalesceAssignmentExpression);
         });
     }
 
@@ -153,13 +154,7 @@ internal class AssignmentAnalyzer : DiagnosticAnalyzer
             !left.IsKind(SyntaxKind.ElementAccessExpression) &&
             context.SemanticModel.TryGetSymbol(left, context.CancellationToken, out var assignedSymbol))
         {
-            if (LocalOrParameter.TryCreate(assignedSymbol, out var localOrParameter) &&
-                Disposable.IsCreation(right, context.SemanticModel, context.CancellationToken) &&
-                Disposable.ShouldDispose(localOrParameter, assignment, context.SemanticModel, context.CancellationToken) &&
-                !Disposable.IsHandledByOtherLocal(right, assignedSymbol, context.SemanticModel, context.CancellationToken))
-            {
-                context.ReportDiagnostic(Diagnostic.Create(Descriptors.IDISP001DisposeCreated, assignment.GetLocation()));
-            }
+            HandleCreated(assignment, right, assignedSymbol, context);
 
             if (IsReassignedWithCreated(assignment, context))
             {
@@ -173,6 +168,28 @@ internal class AssignmentAnalyzer : DiagnosticAnalyzer
             {
                 context.ReportDiagnostic(Diagnostic.Create(Descriptors.IDISP008DoNotMixInjectedAndCreatedForMember, context.Node.GetLocation()));
             }
+        }
+    }
+
+    // No previous value is lost: x ??= value assigns only when x is null.
+    private static void HandleCoalesce(SyntaxNodeAnalysisContext context)
+    {
+        if (!context.IsExcludedFromAnalysis() &&
+            context.Node is AssignmentExpressionSyntax { Left: { } left, Right: { } right } assignment &&
+            context.SemanticModel.TryGetSymbol(left, context.CancellationToken, out var assignedSymbol))
+        {
+            HandleCreated(assignment, right, assignedSymbol, context);
+        }
+    }
+
+    private static void HandleCreated(AssignmentExpressionSyntax assignment, ExpressionSyntax right, ISymbol assignedSymbol, SyntaxNodeAnalysisContext context)
+    {
+        if (LocalOrParameter.TryCreate(assignedSymbol, out var localOrParameter) &&
+            Disposable.IsCreation(right, context.SemanticModel, context.CancellationToken) &&
+            Disposable.ShouldDispose(localOrParameter, assignment, context.SemanticModel, context.CancellationToken) &&
+            !Disposable.IsHandledByOtherLocal(right, assignedSymbol, context.SemanticModel, context.CancellationToken))
+        {
+            context.ReportDiagnostic(Diagnostic.Create(Descriptors.IDISP001DisposeCreated, assignment.GetLocation()));
         }
     }
 

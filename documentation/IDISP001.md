@@ -41,6 +41,7 @@ The code fix that adds `using` is not offered when its result would be wrong:
 - The value is returned, stored in a member or a collection, or given away, even in one branch only. Dispose it on the other paths instead.
 - The value is an `out` or `ref` argument of a call that is not the condition of an `if` statement, as in `TryOpen(path, out var stream);`. Add `using (stream)` after the call.
 - The type of the local is not disposable, such as `object`.
+- The value is assigned with `??=`. The previous value, when there is one, can belong to the caller.
 
 ## A second variable for the same instance
 
@@ -63,6 +64,29 @@ foreach (var fileName in fileNames)
 }
 
 return last;
+```
+
+## Null-coalescing assignment
+
+A value that `??=` creates must be disposed too. Dispose it when it was created, not when the caller gave it.
+
+```c#
+public static void M(string path, Stream? stream = null)
+{
+    var isOwner = stream is null;
+    stream ??= File.OpenRead(path); // Reported when nothing disposes the stream.
+    try
+    {
+        stream.Flush();
+    }
+    finally
+    {
+        if (isOwner)
+        {
+            stream.Dispose();
+        }
+    }
+}
 ```
 
 ## IAsyncDisposable
