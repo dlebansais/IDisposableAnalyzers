@@ -82,6 +82,15 @@ foreach (var fileName in fileNames)
 return last;
 ```
 
+## A value given to a collection, a channel or a task
+
+A value that is added to a collection, or given to `PriorityQueue<TElement, TPriority>.Enqueue`, `ChannelWriter<T>.WriteAsync`, `ChannelWriter<T>.TryWrite`, `TaskCompletionSource<T>.SetResult` or `TaskCompletionSource<T>.TrySetResult`, is not reported: the code that reads it there gets the value and disposes it. `List<T>.AddRange` stores the elements of its argument, and a `KeyValuePair<TKey, TValue>` gives access to its value like a tuple.
+
+```c#
+var stream = File.OpenRead(fileName); // Not reported.
+await channel.Writer.WriteAsync(stream);
+```
+
 ## Null-coalescing assignment
 
 A value that `??=` creates must be disposed too. Dispose it when it was created, not when the caller gave it.

@@ -88,6 +88,10 @@ internal static partial class Disposable
                         switch (parameter.ContainingSymbol.Name)
                         {
                             case "Add":
+                            case "AddAfter":
+                            case "AddBefore":
+                            case "AddFirst":
+                            case "AddLast":
                             case "AddOrUpdate":
                             case "Insert":
                             case "Push":
@@ -95,6 +99,11 @@ internal static partial class Disposable
                             case "GetOrAdd":
                             case "TryAdd":
                             case "TryUpdate":
+
+                            // Only the elements are stored, not the collection that holds them.
+                            case "AddRange"
+                                when recursion.SemanticModel.GetTypeInfoSafe(candidate, recursion.CancellationToken).Type is not { } type ||
+                                     !IsAssignableFrom(type, recursion.SemanticModel.Compilation):
                                 return recursion.SemanticModel.TryGetSymbol(memberAccess.Expression, recursion.CancellationToken, out container);
                         }
                     }
@@ -109,6 +118,11 @@ internal static partial class Disposable
                             case { ContainingType.MetadataName: "ServiceCollection" }:
                             case { ContainingType.MetadataName: "IServiceCollection" }:
                             case { ContainingType.MetadataName: "ServiceCollectionServiceExtensions" }:
+
+                            // The code that reads the channel, the task or the queue gets the value and disposes it.
+                            case { ContainingType.MetadataName: "ChannelWriter`1", MetadataName: "WriteAsync" or "TryWrite" }:
+                            case { ContainingType.MetadataName: "TaskCompletionSource`1", MetadataName: "SetResult" or "TrySetResult" }:
+                            case { ContainingType.MetadataName: "PriorityQueue`2", MetadataName: "Enqueue" }:
                             case { MetadataName: "RegisterForDispose" }:
                             case { MetadataName: "RegisterForDisposeAsync" }:
                                 return recursion.SemanticModel.TryGetSymbol(memberAccess.Expression, recursion.CancellationToken, out container);
@@ -215,6 +229,7 @@ internal static partial class Disposable
                 {
                     return method == KnownSymbols.Tuple.Create ||
                            method == KnownSymbols.ValueTuple.Create ||
+                           method is { MetadataName: "Create", ContainingType.MetadataName: "KeyValuePair" } ||
                            IsImmutableCollectionFactory(method);
                 }
 
@@ -242,7 +257,8 @@ internal static partial class Disposable
                 return false;
 
             case { Symbol.ContainingSymbol: { } constructor, Source.Parent: ArgumentListSyntax { Parent: BaseObjectCreationExpressionSyntax objectCreation } }:
-                if (constructor.ContainingType.MetadataName.StartsWith("Tuple`", StringComparison.Ordinal))
+                if (constructor.ContainingType.MetadataName.StartsWith("Tuple`", StringComparison.Ordinal) ||
+                    constructor.ContainingType.MetadataName == "KeyValuePair`2")
                 {
                     creation = objectCreation;
                     return true;

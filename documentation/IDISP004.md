@@ -55,6 +55,15 @@ The `Close` method of `Stream`, `TextReader`, `TextWriter`, `BinaryReader`, `Bin
 File.Create("file.txt").Close(); // Not reported.
 ```
 
+## A value given to a collection, a channel or a task
+
+A value that is added to a collection, or given to `PriorityQueue<TElement, TPriority>.Enqueue`, `ChannelWriter<T>.WriteAsync`, `ChannelWriter<T>.TryWrite`, `TaskCompletionSource<T>.SetResult` or `TaskCompletionSource<T>.TrySetResult`, is not reported: the code that reads it there gets the value and disposes it. `List<T>.AddRange` stores the elements of its argument, and a `KeyValuePair<TKey, TValue>` gives access to its value like a tuple.
+
+```c#
+source.SetResult(File.OpenRead(fileName)); // Not reported.
+return new KeyValuePair<string, Stream>(fileName, File.OpenRead(fileName)); // Not reported.
+```
+
 ## IAsyncDisposable
 
 A created value whose type implements only `IAsyncDisposable` is reported too. The code fix adds `await using` in an async function, and is not offered in a method that is not async.

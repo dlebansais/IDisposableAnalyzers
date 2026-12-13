@@ -229,7 +229,8 @@ internal static partial class Disposable
                 if (!Ignores(parentExpression, recursion))
                 {
                     return !DisposedByReturnValue(target, recursion, out _) &&
-                           !AccessibleInReturnValue(target, recursion, out _);
+                           (!AccessibleInReturnValue(target, recursion, out _) ||
+                            IsLeftInKeyValuePair(parentExpression, recursion));
                 }
 
                 return true;
@@ -252,6 +253,37 @@ internal static partial class Disposable
         }
 
         return false;
+    }
+
+    // The local that holds a created KeyValuePair is only used to read from the pair or from its value, so nothing gets the value.
+    private static bool IsLeftInKeyValuePair(ExpressionSyntax creation, Recursion recursion)
+    {
+        if (creation.Parent is EqualsValueClauseSyntax { Parent: VariableDeclaratorSyntax declarator } &&
+            recursion.SemanticModel.GetTypeInfoSafe(creation, recursion.CancellationToken).Type is { MetadataName: "KeyValuePair`2" } &&
+            recursion.SemanticModel.TryGetSymbol(declarator, recursion.CancellationToken, out ILocalSymbol? local))
+        {
+            using var walker = UsagesWalker.Borrow(new LocalOrParameter(local), recursion.SemanticModel, recursion.CancellationToken);
+            return walker.Usages.All(x => IsOnlyRead(x));
+        }
+
+        return false;
+
+        bool IsOnlyRead(ExpressionSyntax usage)
+        {
+            if (usage.Parent is not MemberAccessExpressionSyntax access)
+            {
+                return false;
+            }
+
+            return access.Name.Identifier.ValueText switch
+            {
+                "Key" => true,
+                "Value" => access.Parent is MemberAccessExpressionSyntax or ConditionalAccessExpressionSyntax &&
+                           !Disposes(access, Restart(recursion)) &&
+                           !IsHandedOff(access, recursion),
+                _ => false,
+            };
+        }
     }
 
     // A flag such as leaveOpen tells that the constructor or method does not acquire ownership, and the caller has no access to the value through the result or the instance.
