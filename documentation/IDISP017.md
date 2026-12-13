@@ -45,6 +45,17 @@ public async Task Bar()
 }
 ```
 
+A local that is already declared with `using` is not reported. Disposing it early is deliberate, and disposing it again at the end of the block is harmless. [IDISP016](IDISP016.md) still reports a use after the early `Dispose()`.
+
+```cs
+using var server = new Server();
+using var client = new Client(server);
+
+server.Dispose(); // Not reported.
+
+client.Send();
+```
+
 ## How to fix violations
 
 ```cs

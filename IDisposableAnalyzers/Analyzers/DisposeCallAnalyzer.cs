@@ -458,6 +458,7 @@ internal class DisposeCallAnalyzer : DiagnosticAnalyzer
                local.TrySingleDeclaration(context.CancellationToken, out var declaration) &&
                declaration is VariableDeclaratorSyntax declarator &&
                declaration.TryFirstAncestor(out LocalDeclarationStatementSyntax? localDeclarationStatement) &&
+               !localDeclarationStatement.UsingKeyword.IsKind(SyntaxKind.UsingKeyword) &&
                invocation.TryFirstAncestor(out ExpressionStatementSyntax? expressionStatement) &&
                !IsMutated() &&
                (DeclarationIsAssignment() || IsTrivialTryFinally());
