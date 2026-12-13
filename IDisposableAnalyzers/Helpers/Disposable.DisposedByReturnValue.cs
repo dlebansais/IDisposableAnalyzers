@@ -272,8 +272,13 @@ internal static partial class Disposable
                 parameter.Type.GetMembers("LeaveOpen").TrySingle(out var member) &&
                 member is IFieldSymbol { ConstantValue: int leaveOpen })
             {
-                return EffectiveValue(parameter) is int options &&
-                       (options & leaveOpen) == 0;
+                if (EffectiveValue(parameter) is int options)
+                {
+                    return (options & leaveOpen) == 0;
+                }
+
+                // The body of a method declared in source tells what it does with the stream.
+                return method.DeclaringSyntaxReferences.IsEmpty ? false : null;
             }
         }
 

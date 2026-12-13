@@ -33,4 +33,41 @@ internal static partial class Diagnostics
 
         RoslynAssert.Diagnostics(new CreationAnalyzer(), ExpectedDiagnostic.Create(Descriptors.IDISP004DoNotIgnoreCreated), code);
     }
+
+    [TestCase("Wrap(↓File.OpenRead(path), PEStreamOptions.LeaveOpen)")]
+    [TestCase("Read(↓File.OpenRead(path), PEStreamOptions.LeaveOpen | PEStreamOptions.PrefetchMetadata)")]
+    public static void StreamLeftOpenByMethodWithOptions(string expression)
+    {
+        var code = """
+            namespace N
+            {
+                using System;
+                using System.IO;
+                using System.Reflection.PortableExecutable;
+
+                public sealed class Holder : IDisposable
+                {
+                    private readonly PEReader reader;
+
+                    public Holder(PEReader reader)
+                    {
+                        this.reader = reader;
+                    }
+
+                    public void Dispose() => this.reader.Dispose();
+                }
+
+                public static class C
+                {
+                    public static IDisposable M(string path) => EXPRESSION;
+
+                    private static Holder Wrap(Stream stream, PEStreamOptions options) => new Holder(new PEReader(stream, options));
+
+                    private static PEReader Read(Stream stream, PEStreamOptions options) => new PEReader(stream, options);
+                }
+            }
+            """.AssertReplace("EXPRESSION", expression);
+
+        RoslynAssert.Diagnostics(new CreationAnalyzer(), ExpectedDiagnostic.Create(Descriptors.IDISP004DoNotIgnoreCreated), code);
+    }
 }
