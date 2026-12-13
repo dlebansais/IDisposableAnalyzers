@@ -18,6 +18,9 @@ internal static partial class Valid<T>
     [TestCase("if (!(stream is null && flag)) { return stream; }")]
     [TestCase("if ((stream is not null || flag) && (n > 10 || stream is not null)) { return stream; }")]
     [TestCase("if (stream is not null || flag) { stream?.Dispose(); return null; }")]
+    [TestCase("if (stream is null) { n--; } else { return stream; }")]
+    [TestCase("if (stream == null) { n--; } else { stream.Dispose(); }")]
+    [TestCase("if (stream is null) { n--; } else if (flag) { return stream; } else { stream.Dispose(); }")]
     public static void NullCheckInCondition(string statement)
     {
         var code = """

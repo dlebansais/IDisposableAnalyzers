@@ -134,7 +134,7 @@ A method that returns `bool` is taken for one that creates the value when it ret
 
 ## A value returned after a null check
 
-When the condition of an `if` statement is false only if the local is null, the branch that does not run has nothing to dispose. This is so for `x is not null`, also when it is an operand of `||`.
+When the condition of an `if` statement is false only if the local is null, the branch that does not run has nothing to dispose. This is so for `x is not null`, also when it is an operand of `||`. In the same way, with `if (x is null) { } else { }`, only the `else` branch has to dispose.
 
 ```c#
 while (true)

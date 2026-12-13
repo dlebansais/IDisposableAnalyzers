@@ -17,6 +17,10 @@ internal static partial class Diagnostics
         [TestCase("if ((stream is not null && flag) || n > 10) { return stream; }")]
         [TestCase("if (!(stream is null || flag)) { return stream; }")]
         [TestCase("if ((stream is not null || flag) && n > 10) { return stream; }")]
+        [TestCase("if (stream is not null) { n--; } else { return stream; }")]
+        [TestCase("if (stream is null || flag) { n--; } else { return stream; }")]
+        [TestCase("if (flag) { n--; } else { return stream; }")]
+        [TestCase("if (stream is null) { n--; } else if (flag) { return stream; }")]
         public static void Local(string statement)
         {
             var code = """

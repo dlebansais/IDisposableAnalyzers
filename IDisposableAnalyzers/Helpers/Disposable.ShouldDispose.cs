@@ -128,6 +128,13 @@ internal static partial class Disposable
                         return true;
                     }
 
+                    // if (x is null) { } else { x.Dispose(); } has nothing to handle in the first branch.
+                    if (!ifStatement.Condition.Contains(usage) &&
+                        IsNullWhen(conditionValue: true, ifStatement.Condition, creation, name))
+                    {
+                        return false;
+                    }
+
                     // check that other branch is handled.
                     foreach (var other in usages)
                     {
